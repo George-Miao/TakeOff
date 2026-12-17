@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" width="1024" height="1024" role="img" aria-labelledby="to-title">
+  <title id="to-title">TakeOff — Dawn</title>
+  <defs>
+    <mask id="to-disc" maskUnits="userSpaceOnUse" x="0" y="0" width="1254" height="1254">
+      <circle fill="#fff" cx="627" cy="627" r="627"/>
+    </mask>
+    <linearGradient id="to-blue-hour" gradientUnits="userSpaceOnUse" x1="430" y1="0" x2="451" y2="980">
+      <stop offset="0%" stop-color="#0D1E47"/>
+      <stop offset="10.714%" stop-color="#10214C"/>
+      <stop offset="21.735%" stop-color="#142856"/>
+      <stop offset="31.939%" stop-color="#193062"/>
+      <stop offset="40.816%" stop-color="#1F386D"/>
+      <stop offset="48.469%" stop-color="#273F77"/>
+      <stop offset="55.204%" stop-color="#33477E"/>
+      <stop offset="61.224%" stop-color="#414E84"/>
+      <stop offset="66.429%" stop-color="#505488"/>
+      <stop offset="71.633%" stop-color="#635B89"/>
+      <stop offset="76.939%" stop-color="#78628A"/>
+      <stop offset="81.633%" stop-color="#88678A"/>
+      <stop offset="86.735%" stop-color="#9D6E89"/>
+      <stop offset="91.837%" stop-color="#B57687"/>
+      <stop offset="100%" stop-color="#CA817D"/>
+    </linearGradient>
+    <radialGradient id="to-first-light" gradientUnits="userSpaceOnUse" cx="1232" cy="921" r="838" gradientTransform="translate(0 386.82) scale(1 .58)">
+      <stop offset="0%" stop-color="#FFBD75" stop-opacity="0.96"/>
+      <stop offset="19%" stop-color="#F9A981" stop-opacity="0.83"/>
+      <stop offset="38.5%" stop-color="#F9A080" stop-opacity="0.565"/>
+      <stop offset="55%" stop-color="#EC9B89" stop-opacity="0.248"/>
+      <stop offset="71%" stop-color="#D696A1" stop-opacity="0.084"/>
+      <stop offset="87%" stop-color="#A589AC" stop-opacity="0.018"/>
+      <stop offset="100%" stop-color="#9581B6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="to-dawn" gradientUnits="userSpaceOnUse" x1="115" y1="1026" x2="975" y2="542">
+      <stop offset="0%" stop-color="#864572"/>
+      <stop offset="18%" stop-color="#A05171"/>
+      <stop offset="36%" stop-color="#C46974"/>
+      <stop offset="57%" stop-color="#DF806C"/>
+      <stop offset="78%" stop-color="#E38864"/>
+      <stop offset="100%" stop-color="#E78B60"/>
+    </linearGradient>
+    <radialGradient id="to-rose" gradientUnits="userSpaceOnUse" cx="157" cy="698" r="481" gradientTransform="translate(0 209.4) scale(1 .7)">
+      <stop offset="0%" stop-color="#DF7782" stop-opacity="0.74"/>
+      <stop offset="29%" stop-color="#D26C7C" stop-opacity="0.58"/>
+      <stop offset="66%" stop-color="#B75E7B" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#AE5A79" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="to-apricot" x1="940" y1="942" x2="1010" y2="756" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#BC493D" stop-opacity="0"/>
+      <stop offset=".36" stop-color="#D96B50" stop-opacity="0"/>
+      <stop offset=".56" stop-color="#E99C78" stop-opacity="0"/>
+      <stop offset=".85" stop-color="#FFA976" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#FFB079" stop-opacity=".56"/>
+    </linearGradient>
+    <linearGradient id="to-shadow" gradientUnits="userSpaceOnUse" x1="621" y1="876" x2="719" y2="1216">
+      <stop offset="0%" stop-color="#54426D"/>
+      <stop offset="18%" stop-color="#3D3662"/>
+      <stop offset="39%" stop-color="#2E305E"/>
+      <stop offset="59%" stop-color="#202957"/>
+      <stop offset="80%" stop-color="#142451"/>
+      <stop offset="100%" stop-color="#0C1D46"/>
+    </linearGradient>
+  </defs>
+  <g mask="url(#to-disc)">
+    <g id="sky">
+      <rect width="1254" height="1254" fill="url(#to-blue-hour)"/>
+      <rect width="1254" height="1254" fill="url(#to-first-light)"/>
+    </g>
+    <g id="sunlit-band">
+      <path fill="url(#to-dawn)" d="M-20 728C140 739 365 893 602 893C830 893 1012 744 1274 748V1274H-20Z"/>
+      <path fill="url(#to-rose)" d="M-20 728C140 739 365 893 602 893C830 893 1012 744 1274 748V1274H-20Z"/>
+      <path fill="url(#to-apricot)" d="M-20 728C140 739 365 893 602 893C830 893 1012 744 1274 748V1274H-20Z"/>
+    </g>
+    <path id="foreground" fill="url(#to-shadow)" d="M0 1147C167 1048 391 994 649 937C852 892 1067 850 1270 914V1274H0Z"/>
+    <g id="aircraft" transform="scale(2.85) translate(-60 -94)">
+      <path fill="#FFFFFF" transform="translate(8.2 32.56) scale(.96)" d="M44 420.08C67 361 115 345 187.6 327.5C175.8 330.1 174.2 323 185.5 309.7L144.9 280.8C129.4 269.4 147.3 251.7 169.1 259.6L222.8 279.2L263.8 250.9L177.3 213.2C157.9 205.3 172.8 183.1 211.6 186.7Q245.5 189.6 329.2 203.5L370.2 177.4C392.1 163.6 415.8 159.3 431.8 171.5C449.7 185.1 445 204.4 411.8 227.3Q395.9 238.4 376 249.6Q354.8 308.3 341.3 327.6C327.2 352.1 300.4 349.5 302.8 325.4L306.9 282.4L263 303.1C187.3 350.1 136.6 355 78 480.08L35 495Z"/>
+    </g>
+  </g>
+</svg>

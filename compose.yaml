@@ -1,0 +1,24 @@
+name: takeoff
+services:
+  takeoff:
+    build: .
+    init: true
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${PORT:-3000}:3000'
+    volumes:
+      - takeoff:/data
+    environment:
+      OWNER_PASSWORD: ${OWNER_PASSWORD:?Set a private owner password with at least 12 characters}
+      PUBLIC_URL: ${PUBLIC_URL:?Set the externally accessible HTTPS origin without a path}
+      PROFILE_NAME: ${PROFILE_NAME:-My travels}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      AERODATABOX_KEY: ${AERODATABOX_KEY:-}
+      AERODATABOX_UNITS: ${AERODATABOX_UNITS:-400}
+      FLIGHTAWARE_KEY: ${FLIGHTAWARE_KEY:-}
+      FLIGHTAWARE_UNITS: ${FLIGHTAWARE_UNITS:-1000}
+      VARIFLIGHT_KEY: ${VARIFLIGHT_KEY:-}
+      ODPT_KEY: ${ODPT_KEY:-}
+      TRACKS_ENABLED: ${TRACKS_ENABLED:-true}
+volumes:
+  takeoff:

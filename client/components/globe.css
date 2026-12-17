@@ -1,0 +1,118 @@
+.tg-globe {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 2 / 1;
+  min-width: 0;
+  overflow: hidden;
+  color: white;
+  background: radial-gradient(ellipse at center, var(--sky-glow), var(--navy) 75%);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tg-globe::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 17px 27px, #ffffff80 0.6px, transparent 1.1px) 0 0 / 193px 149px,
+    radial-gradient(circle at 61px 11px, #ffffff55 0.45px, transparent 0.95px) 0 0 / 139px 93px,
+    radial-gradient(circle at 31px 63px, #ffffff38 0.65px, transparent 1px) 0 0 / 111px 119px;
+}
+
+.tg-orbit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  color: var(--sky-text);
+}
+.tg-orbit > g {
+  transform-origin: center;
+  transform: rotate(25deg);
+  animation: orbit-in 1.25s var(--ease);
+}
+@keyframes orbit-in {
+  from {
+    opacity: 0;
+    transform: rotate(-32deg);
+  }
+}
+
+.tg-globe > canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.tg-globe > canvas:active {
+  cursor: grabbing;
+}
+
+.tg-globe > canvas:focus-visible,
+.tg-control:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -3px;
+}
+
+.tg-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--navy);
+}
+.tg-control {
+  position: absolute;
+  border: 1px solid #ffffff38;
+  background: #101923e6;
+  box-shadow: inset 0 1px #ffffff0d, 0 4px 16px #0002;
+  right: 10px;
+  border-radius: var(--radius-control);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+  color: var(--sky-text);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 160ms;
+}
+
+.tg-expand {
+  top: max(10px, env(safe-area-inset-top));
+}
+.tg-expanded .tg-expand {
+  top: 10px;
+}
+.tg-reset {
+  bottom: 10px;
+}
+.tg-control:is(:hover, :focus-visible) {
+  background: var(--blue);
+  color: white;
+}
+.tg-control:active {
+  background: var(--muted);
+}
+
+:is(.login-globe, .tf-world, .lb-map, .tf-map-surface) .tg-globe {
+  background: transparent;
+}
+:is(.login-globe, .tf-world, .lb-map, .tf-map-surface) .tg-globe::before {
+  mask-image: radial-gradient(ellipse, #000 48%, transparent 73%);
+}
+.login-globe .tg-control {
+  display: none;
+}

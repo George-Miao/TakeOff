@@ -1,0 +1,289 @@
+.tf-lookup-form,
+.tf-entry {
+  min-width: 0;
+  container: tf-form / inline-size;
+}
+.tf-lookup-form[hidden] {
+  display: none;
+}
+.tf-entry h3,
+.tf-lookup-form h3 {
+  color: var(--ink);
+  font-size: 1.02rem;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+.tf-entry small,
+.tf-lookup-form small {
+  font-weight: 470;
+  font-size: 0.79rem;
+  line-height: 1.45;
+}
+.tf-entry small {
+  color: var(--muted);
+}
+.tf-entry h3 small {
+  margin-left: 4px;
+  font-family: var(--font-body);
+}
+.tf-form-reset,
+.tf-extra,
+.tf-schedule,
+.tf-results {
+  min-inline-size: 0;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.tf-form-reset {
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.tf-form-reset:disabled {
+  opacity: 0.76;
+}
+.tf-form-reset .field {
+  min-width: 0;
+  align-content: start;
+}
+.tf-form-reset :is(input:not([type='checkbox']), textarea) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.tf-pair,
+.tf-event {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+.tf-pair-swap {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+}
+.tf-swap {
+  margin-top: 26px;
+}
+.tf-modes {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  border-radius: calc(var(--radius-control) + 4px);
+  background: var(--soft);
+  padding: 4px;
+  gap: 3px;
+}
+.tf-modes > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: color 160ms, background-color 160ms, box-shadow 160ms;
+  appearance: none;
+  background: transparent;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 620;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  padding: 10px 6px;
+  cursor: pointer;
+}
+.tf-modes > button:hover {
+  color: var(--ink);
+}
+.tf-modes > [aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--surface);
+  border-color: var(--line);
+  box-shadow: 0 1px 2px #102a460d, 0 3px 8px #102a4610;
+}
+.tf-modes > button:disabled {
+  cursor: progress;
+}
+.tf-airport-field small {
+  overflow-wrap: anywhere;
+}
+.tf-airport-field small:empty {
+  display: none;
+}
+.tf-airport-positioner {
+  width: min(var(--available-width), max(var(--anchor-width), min(320px, 92vw)));
+}
+.tf-airport-popup {
+  max-height: min(34svh, 260px, var(--available-height));
+}
+.tf-suggestions > [role='option'] {
+  grid-template-columns: 45px minmax(0, 1fr);
+  gap: 6px;
+  font-size: 0.83rem;
+}
+.tf-results {
+  margin-top: 18px;
+  gap: 10px;
+}
+.tf-results p {
+  margin: 0;
+  font-size: 0.93rem;
+}
+.tf-search-note {
+  text-align: center;
+  margin-top: -7px;
+}
+@container tf-form (max-width: 374px) {
+  .tf-modes svg {
+    display: none;
+  }
+}
+.tf-entry-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tf-entry-title strong {
+  font-family: var(--font-display);
+  font-size: 0.91rem;
+}
+.tf-entry-title .btn.quiet {
+  padding-inline: 4px;
+}
+.tf-schedule,
+.tf-extra {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  gap: 13px;
+}
+.tf-schedule > small {
+  margin-top: -6px;
+}
+.tf-event {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: end;
+}
+.tf-event > span {
+  font-size: 0.86rem;
+  font-weight: 580;
+  align-self: center;
+}
+.tf-more-times summary {
+  color: var(--blue);
+  font-size: 0.88rem;
+  cursor: pointer;
+  font-weight: 600;
+  padding: 7px 0;
+}
+.tf-more-times .tf-event {
+  margin: 10px 0;
+}
+.tf-check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  cursor: pointer;
+  font-weight: 620;
+  font-size: 0.94rem;
+}
+.tf-check > svg {
+  color: var(--muted);
+}
+.tf-check small,
+.tf-suggestion small {
+  display: block;
+  margin-top: 3px;
+}
+.tf-check input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--blue);
+  margin: 0;
+  cursor: pointer;
+}
+.tf-suggestion {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: var(--soft);
+  padding: 12px;
+  border-radius: 13px;
+  font-size: 0.86rem;
+}
+.tf-suggestion > div {
+  flex: 1 1 160px;
+}
+.tf-suggestion > svg {
+  color: var(--muted);
+}
+.tf-delete {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 13px;
+  background: #fff1f3;
+  color: #882039;
+  font-size: 0.9rem;
+}
+.tf-submit {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+@container tf-form (max-width: 470px) {
+  .tf-form-reset :is(input:not([type='checkbox']), .dropdown, textarea) {
+    font-size: 1rem;
+    padding-inline: 9px;
+  }
+  .tf-form-reset .notes-input textarea {
+    padding-inline: 4px;
+  }
+  .tf-pair,
+  .tf-event {
+    column-gap: 8px;
+  }
+  .tf-pair-swap {
+    gap: 4px;
+  }
+  .tf-modes > button {
+    font-size: 0.83rem;
+  }
+  .tf-event {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+  .tf-event > :first-child {
+    grid-column: 1 / -1;
+  }
+  .tf-more-times .tf-event {
+    margin-block: 16px;
+  }
+  .tf-form-reset .tf-actions .btn {
+    font-size: 0.85rem;
+    padding-inline: 11px;
+  }
+}
+@container tf-form (max-width: 335px) {
+  .tf-pair:not(.tf-pair-swap) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tf-pair-swap {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tf-pair-swap .tf-swap {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-top: 0;
+    justify-self: center;
+  }
+  .tf-submit > .btn {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+  .tf-submit > .tf-action-main {
+    order: -1;
+  }
+}

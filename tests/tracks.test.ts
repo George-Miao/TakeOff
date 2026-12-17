@@ -1,0 +1,279 @@
+import { Database } from 'bun:sqlite';
+import { expect, test } from 'bun:test';
+import { gzipSync } from 'node:zlib';
+import { pack } from 'tar-stream';
+import type { Flight, Point, Report } from '../shared/model';
+import { createStore } from '../server/store';
+import { createTracker } from '../server/tracks';
+import { parseReleases, scan, type Cursor } from '../server/provider/adsblol/archive';
+import { attachment } from '../server/tracks/attachments';
+import { createPositionBudget, position, target } from '../server/provider/adsblol/live';
+import { collect, decide, type Matches } from '../server/provider/adsblol/match';
+import { compact, itinerary, minute } from '../server/tracks/paths';
+
+const trip: Flight = {
+  id: 'dd1aba48-ddcd-47a4-9176-45e37d628e4e',
+  number: 'AA123',
+  date: '2025-12-31',
+  from: 'SFO',
+  to: 'LAX',
+  source: 'manual',
+  outcome: 'flown',
+  registration: 'N123AA',
+  takeoff: '2025-12-31T23:30:00Z',
+  landing: '2026-01-01T00:30:00Z',
+};
+const start = Date.parse(trip.takeoff!);
+const fixes = Array.from({ length: 7 }, (_, i) => [
+  i * 600,
+  37.62 - (i * 3.68) / 6,
+  -122.38 + (i * 3.97) / 6,
+  3000,
+  320,
+  140,
+  0,
+  0,
+  i % 2 ? null : { flight: 'AAL123  ' },
+]);
+
+async function* chunks(bytes: Buffer) {
+  // Break headers, gzip members and tar padding at unrelated boundaries.
+  for (let i = 0; i < bytes.length; i += 113) yield bytes.subarray(i, i + 113);
+}
+
+async function archive(doc: unknown) {
+  const file = pack();
+  file.entry({ name: 'heatmap/other.json' }, Buffer.from('{}'));
+  file.entry({ name: '../../traces/cd/trace_full_ab12cd.json' }, Buffer.from('invalid'));
+  file.entry({ name: './2025/12/31/traces/cd/trace_full_ab12cd.json' }, gzipSync(JSON.stringify(doc)));
+  file.finalize();
+  const blocks: Buffer[] = [];
+  for await (const block of file) if (Buffer.isBuffer(block)) blocks.push(block);
+  return Buffer.concat(blocks);
+}
+
+test('chooses a single complete ordered asset set by embedded date, not repository year', () => {
+  const tag = 'v2025.12.31-planes-readsb-prod-0';
+  const base = `https://github.com/adsblol/globe_history_2026/releases/download/${tag}/${tag}.tar`;
+  expect(parseReleases(`${base}.ab,${base}.aa`, 2026).get('2025-12-31')).toEqual([`${base}.aa`, `${base}.ab`]);
+  expect(parseReleases(`${base}.aa,${base}.ac`, 2026).size).toBe(0);
+  expect(parseReleases(base.replace('github.com', 'example.com'), 2026).size).toBe(0);
+  expect(parseReleases(base.replaceAll('prod', 'mlatonly'), 2026).size).toBe(0);
+});
+
+test('reads gzip inside split tar, combines only the selected UTC slices and ignores a prior leg', async () => {
+  const plan = itinerary(trip)!;
+  expect(plan.days).toEqual(['2025-12-31', '2026-01-01']);
+  const bytes = await archive({
+    icao: 'ab12cd',
+    r: 'N123AA',
+    timestamp: start / 1000 - 5.125,
+    trace: [
+      [-9000, 34, -118, 5000, 100, 0, 0, 0, { flight: 'AAL456' }],
+      [-3000, 37.61, -122.4, 'ground'],
+      ...fixes.map((row) => [Number(row[0]) + 5.125, ...row.slice(1)]),
+    ],
+  });
+  const days: Matches[] = [];
+  for (const date of plan.days) {
+    const cursor: Cursor = { offset: 0, valid: 0, corrupt: 0, release: 'local', sizes: [] };
+    const hits: Matches = { fragments: [], overflow: false };
+    await scan(chunks(bytes), date, cursor, new Map([[plan, hits]]), () => {
+      throw new Error('Unexpected large archive');
+    });
+    expect(cursor.corrupt).toBe(0);
+    days.push(hits);
+  }
+  const result = decide(plan, days, false);
+  expect(result.state).toBe('ready');
+  expect(result.track?.paths[0].map((p) => p[2])).toEqual(fixes.map((_, i) => start + i * 600_000));
+  expect(result.track?.distanceKm).toBeGreaterThan(500);
+  expect(decide(plan, [days[0]], true).state).toBe('review');
+});
+
+test('an interrupted archive resumes at a header, not inside the next aircraft’s compressed trace', async () => {
+  const plan = itinerary(trip)!;
+  const cursor: Cursor = { offset: 0, valid: 0, corrupt: 0, release: 'local', sizes: [] };
+  const matches: Matches = { fragments: [], overflow: false };
+  const legs = new Map([[plan, matches]]);
+  const bytes = await archive({ icao: 'ab12cd', r: 'N123AA', timestamp: start / 1000, trace: fixes });
+  const checkpoint = () => {
+    expect(cursor.offset % 512).toBe(0);
+  };
+  const cut = bytes.indexOf(Buffer.from([0x1f, 0x8b])) + 10;
+  await expect(scan(chunks(bytes.subarray(0, cut)), plan.days[0], cursor, legs, checkpoint)).rejects.toThrow();
+  expect(cursor.offset).toBeGreaterThan(0);
+  expect(cursor.offset).toBeLessThan(cut);
+  await scan(chunks(bytes.subarray(cursor.offset)), plan.days[0], cursor, legs, checkpoint);
+  expect(matches.fragments[0].points[0][2]).toBe(start);
+  expect(matches.fragments).toHaveLength(1);
+});
+
+test('route and number suffix alone are not enough to adopt another aircraft', () => {
+  const time = Date.parse('2025-12-31T20:00:00Z');
+  const f = {
+    ...trip,
+    takeoff: new Date(time).toISOString(),
+    landing: new Date(time + 60 * minute).toISOString(),
+  };
+  const unknown = itinerary({ ...f, registration: undefined })!;
+  const known = itinerary(f)!;
+  const options: Matches = { fragments: [], overflow: false };
+  const rejected: Matches = { fragments: [], overflow: false };
+  for (const [hex, r] of [
+    ['abc001', 'N444XX'],
+    ['abc002', 'N555XX'],
+  ]) {
+    collect(
+      { icao: hex, r, timestamp: time / 1000, trace: fixes },
+      hex,
+      Date.parse(f.date),
+      new Map([
+        [unknown, options],
+        [known, rejected],
+      ]),
+    );
+  }
+  expect(decide(known, [rejected], false).state).toBe('missing');
+  const review = decide(unknown, [options], false);
+  expect(review.track).toBeUndefined();
+  expect(review.candidates).toHaveLength(2);
+  expect(review.candidates?.[0]).toMatchObject({ callSign: 'AAL123', registration: 'N444XX' });
+});
+
+test('a provider cooldown and the rolling IP allowance survive midnight and tracker restarts', () => {
+  const db = new Database(':memory:');
+  try {
+    const budget = createPositionBudget(db);
+    const now = Date.parse('2025-01-01T23:58:00Z');
+    expect(budget.reserve('first', now)).toBe(true);
+    expect(budget.reserve('first', now + minute)).toBeUndefined();
+    budget.limited('first', now, '600', now);
+    const restarted = createPositionBudget(db);
+    expect(typeof restarted.reserve('second', now + 5 * minute)).toBe('string');
+    for (let i = 0; i < 499; i++) expect(restarted.reserve(`leg-${i}`, now + 10 * minute)).toBe(true);
+    expect(typeof restarted.reserve('next', now + 1439 * minute)).toBe('string');
+    expect(restarted.reserve('next', now + 1440 * minute)).toBe(true);
+  } finally {
+    db.close();
+  }
+});
+
+test('only accepts a fresh, unique, corroborated in-flight fix and uses position age', () => {
+  const now = start + 15 * minute;
+  const f: Flight = { ...trip, landing: undefined, outcome: 'planned' };
+  const report: Report = {
+    source: 'AeroDataBox',
+    status: 'airborne',
+    hex: 'AB12CD',
+    registration: 'N123AA',
+    callSign: 'AAL123',
+    at: new Date(now).toISOString(),
+    fetched: new Date(now).toISOString(),
+    validUntil: new Date(now + minute).toISOString(),
+  };
+  const query = target(f, [report], now);
+  if (typeof query !== 'object') throw new Error('Should be tracking');
+  const ac = { hex: 'ab12cd', r: 'N123AA', flight: 'aal123  ', seen: 0, seen_pos: 17.5, lat: 36.6, lon: -121.4 };
+  expect(position(f, query, { now, ac: [ac] }, now)?.fix).toEqual([ac.lat, ac.lon, now - 17500]);
+  for (const list of [
+    [ac, ac],
+    [{ ...ac, seen_pos: 61 }],
+    [{ ...ac, r: 'N555AA' }],
+    [{ ...ac, flight: 'AAL124' }],
+  ]) {
+    expect(position(f, query, { now, ac: list }, now)).toBeUndefined();
+  }
+  expect(target(f, [{ ...report, status: 'arrived' }], now)).toBeUndefined();
+  expect(typeof target(f, [{ ...report, callSign: undefined }], now)).toBe('string');
+});
+
+test('attachment parsing preserves separate GPX segments, rejects entity declarations and reverses KML coordinate order', () => {
+  const gpx =
+    '<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="37.62" lon="-122.38"/><trkpt lat="37" lon="-122"/></trkseg><trkseg><trkpt lat="34" lon="-119"/><trkpt lat="33.94" lon="-118.41"/></trkseg></trk></gpx>';
+  expect(attachment(trip, gpx).track).toEqual({
+    source: 'GPX',
+    partial: true,
+    paths: [
+      [
+        [37.62, -122.38],
+        [37, -122],
+      ],
+      [
+        [34, -119],
+        [33.94, -118.41],
+      ],
+    ],
+  });
+  expect(() => attachment(trip, '<!DOCTYPE gpx [<!ENTITY test "x">]>' + gpx)).toThrow();
+  expect(() => attachment(trip, gpx.replace('37.62', '91'))).toThrow();
+  const kml = `<kml xmlns:gx="http://www.google.com/kml/ext/2.2"><gx:Track>
+    <when>${trip.takeoff}</when><when>2025-12-31T23:40:00Z</when>
+    <gx:coord>-122.38 37.62 0</gx:coord><gx:coord>-122 37 1000</gx:coord></gx:Track></kml>`;
+  const wrongEnd = attachment(trip, kml);
+  expect(wrongEnd.state).toBe('review');
+  expect(wrongEnd.candidates?.[0].paths[0][0]).toEqual([37.62, -122.38, start]);
+});
+
+test('offline samples break at the antimeridian without changing the stored observations', () => {
+  const path: Point[] = [
+    [10, 179, 1],
+    [10, -179, 2],
+  ];
+  const track = compact({ paths: [path], source: 'GPX', partial: true });
+  expect(track.paths).toEqual([
+    [
+      [10, 179, 1],
+      [10, 180],
+    ],
+    [
+      [10, -180],
+      [10, -179, 2],
+    ],
+  ]);
+  expect(path).toEqual([
+    [10, 179, 1],
+    [10, -179, 2],
+  ]);
+});
+
+test('a saved FlightAware flight cannot opt into ADS-B backfill after switching providers', async () => {
+  using db = new Database(':memory:', { strict: true });
+  const store = createStore(db);
+  store.replace([{ ...trip, source: 'flightaware' }]);
+  const tracker = createTracker(db, store, () => ({}), true);
+  await expect(tracker.change(trip.id, { action: 'retry' })).rejects.toThrow('disabled');
+  const xml = '<kml><LineString><coordinates>-122.38,37.62 -118.41,33.94</coordinates></LineString></kml>';
+  await tracker.change(trip.id, { action: 'upload', xml });
+  expect(tracker.list()[trip.id]).toMatchObject({ remoteDisabled: true, track: { source: 'KML' } });
+});
+
+test('an owner choice is bound to that candidate; backups keep full tracks and reject invalid restores atomically', async () => {
+  const db = new Database(':memory:');
+  try {
+    const store = createStore(db);
+    store.replace([trip]);
+    const tracker = createTracker(db, store, () => ({}), true);
+    const coords = Array.from({ length: 1200 }, (_, i) => `${i / 1200},1`).join(' ');
+    const xml = `<kml><LineString><coordinates>${coords}</coordinates></LineString></kml>`;
+    await tracker.change(trip.id, { action: 'upload', xml });
+    const candidate = tracker.list()[trip.id].candidates?.[0];
+    if (!candidate || !('key' in candidate)) throw new Error('Expected review of mismatched endpoints');
+    await tracker.change(trip.id, { action: 'choose', key: candidate.key });
+    expect(tracker.list()[trip.id].track?.paths[0].length).toBeLessThan(400);
+    const full = tracker.backup();
+    expect(full.records[0].info.track.paths[0]).toHaveLength(1200);
+    await tracker.change(trip.id, { action: 'skip' });
+    await expect(tracker.change(trip.id, { action: 'choose', key: candidate.key })).rejects.toThrow();
+    tracker.restore(full);
+    expect(tracker.list()[trip.id].track?.source).toBe('KML');
+    full.records[0].info.track.paths[0][0][0] = 1000;
+    expect(() => tracker.restore(full)).toThrow();
+    expect(tracker.list()[trip.id].track?.paths[0][0]).toEqual([1, 0]);
+    store.replace([]);
+    expect(tracker.list()).toEqual({});
+    expect(tracker.backup().records).toEqual([]);
+  } finally {
+    db.close();
+  }
+});

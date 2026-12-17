@@ -1,0 +1,15 @@
+# TakeOff
+
+Use the default Nix devshell through direnv or `nix develop`. Run `bun install --frozen-lockfile` on first setup and after dependency changes.
+
+Keep each external flight or tracking provider in its own module under `server/provider/`. Keep owner records separate from provider observations.
+
+Keep UI copy brief. Prefer clear labels and add explanatory text only when users need it to act.
+
+When debugging or checking the UI in a visible browser, keep it open and reuse the same window and tabs. Do not close and relaunch it between checks or when finished.
+
+## Finish every round
+
+1. Run `bun run check` and verify the requested behavior with the relevant tests or browser flow.
+2. Start `dev` from the project root, or restart the project's existing preview with `dev`. The command rebuilds the browser bundle before starting the server. Leave it running.
+3. Open the served app and demonstrate the requested change. Report the working URL and the shortest steps to see it. For environment-only changes, show the command that exercises them. Point to the local password file if needed, never print the password.
