@@ -32,13 +32,14 @@ function board(now: number, reports?: Report[]) {
   return renderToStaticMarkup(<FlightBoard flight={flight} reports={reports} now={now} />);
 }
 
-test('detail marks only the destination day relative to the departure date in the header', () => {
+test.each([false, true])('arrival shows the local day offset from the flight date (detail: %p)', (detail) => {
   const show = (leg: Partial<Flight>) => renderToStaticMarkup(
-    <FlightBoard flight={{ ...flight, ...leg }} now={Date.parse('2027-03-15T10:00:00Z')} detail />,
+    <FlightBoard flight={{ ...flight, ...leg }} now={Date.parse('2027-03-15T10:00:00Z')} detail={detail} />,
   ).replace(/<[^>]+>/g, '');
   const sameDay = show({ arrival: '2027-03-15T21:00:00Z' });
   expect(sameDay).toContain('21:00');
-  expect(sameDay).not.toMatch(/Mar 2027|21:00[+-]/);
+  expect(sameDay).not.toMatch(/21:00[+-]/);
+  expect(show({ to: 'ICN', arrival: '2027-03-16T07:15:00Z' })).toContain('16:15+1');
 
   // Tokyo has already crossed midnight twice, even though these UTC dates are one day apart.
   const delayed = show({
@@ -46,8 +47,14 @@ test('detail marks only the destination day relative to the departure date in th
     scheduledLanding: '2027-03-16T14:30:00Z', landing: '2027-03-16T15:20:00Z',
   });
   expect(delayed).toContain('00:30+2');
-  expect(delayed).not.toMatch(/Mar 2027|00:30[+]1|00:20[+]2/);
-  expect(show({ to: 'HND', landing: '2027-03-15T15:20:00Z' })).toContain('00:20+1');
+  expect(delayed).not.toMatch(/00:30[+]1|00:20[+]2/);
+  if (detail) {
+    expect(sameDay).not.toContain('Mar 2027');
+    expect(delayed).not.toContain('Mar 2027');
+    expect(show({ to: 'HND', landing: '2027-03-15T15:20:00Z' })).toContain('00:20+1');
+  } else {
+    expect(delayed).toContain('17 Mar 2027');
+  }
   expect(show({ from: 'HND', to: 'LAX', departure: '2027-03-14T15:30:00Z', arrival: '2027-03-15T01:30:00Z' }))
     .toContain('18:30-1');
 });

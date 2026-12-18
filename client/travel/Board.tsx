@@ -118,19 +118,20 @@ function TimeBlock({
   gate,
   terminal,
   belt,
-  detail,
+  offsetFrom,
+  runway,
 }: {
   side: 'departure' | 'arrival';
   event: Moment;
   gate?: string;
   terminal?: ReturnType<typeof terminalFor>;
   belt?: string;
-  detail?: { day: string; runway: RunwayEvent };
+  offsetFrom?: string;
+  runway?: RunwayEvent;
 }) {
   const { best, revisedCode, code, trend, difference } = event;
   const local = best && parts(best, revisedCode);
-  const date = !detail && local ? dateLabel(local.date) : undefined;
-  const offsetFrom = side === 'arrival' ? detail?.day : undefined;
+  const date = !runway && local ? dateLabel(local.date) : undefined;
   const place = airport(revisedCode);
   return (
     <div className="tf-stop" data-side={side} data-change={trend}>
@@ -171,8 +172,8 @@ function TimeBlock({
         {terminal && <span title={`${terminal.source} terminal`}>{terminal.label}</span>}
         {belt && <span><BaggageClaim size={16} aria-hidden /> Belt {belt}</span>}
       </div>
-      {detail && (
-        <RunwayTime event={detail.runway} side={side} code={code} offsetFrom={local ? undefined : offsetFrom} />
+      {runway && (
+        <RunwayTime event={runway} side={side} code={code} offsetFrom={local ? undefined : offsetFrom} />
       )}
     </div>
   );
@@ -375,13 +376,10 @@ export function FlightBoard({ flight, reports, now, detail, open }: BoardProps) 
             event={departure}
             gate={gateFor(flight, 'departure', report)}
             terminal={terminalFor(flight, 'departure', report, active)}
-            detail={detail ? {
-              day: flight.date,
-              runway: {
-                actual: booking?.takeoff ?? report?.takeoff,
-                scheduled: booking?.scheduledTakeoff,
-                airport: flight.from,
-              },
+            runway={detail ? {
+              actual: booking?.takeoff ?? report?.takeoff,
+              scheduled: booking?.scheduledTakeoff,
+              airport: flight.from,
             } : undefined}
           />
           {!detail && (
@@ -396,13 +394,11 @@ export function FlightBoard({ flight, reports, now, detail, open }: BoardProps) 
             gate={gateFor(flight, 'arrival', report)}
             terminal={terminalFor(flight, 'arrival', report, active)}
             belt={report?.belt}
-            detail={detail ? {
-              day: flight.date,
-              runway: {
-                actual: booking?.landing ?? report?.landing,
-                scheduled: diverted ? undefined : booking?.scheduledLanding,
-                airport: destination,
-              },
+            offsetFrom={flight.date}
+            runway={detail ? {
+              actual: booking?.landing ?? report?.landing,
+              scheduled: diverted ? undefined : booking?.scheduledLanding,
+              airport: destination,
             } : undefined}
           />
         </div>

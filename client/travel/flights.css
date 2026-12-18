@@ -1171,6 +1171,7 @@ div.tf-leg {
   line-height: 0;
   letter-spacing: normal;
   margin-left: 0.12em;
+  animation: fade 180ms ease-out;
 }
 .tf-detail .tf-revision b {
   background: color-mix(in srgb, currentColor 9%, white);
