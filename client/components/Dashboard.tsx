@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router';
-import { CircleAlert, CloudCheck, CloudOff, Plus, RefreshCw, X } from 'lucide-react';
+import { CircleAlert, Plus, X } from 'lucide-react';
 import type { Overview } from '@shared/http';
 import type { Flight, FlightActions } from '@shared/model';
 import { flightPath, flightRoute, paths } from '@shared/navigation';
@@ -8,6 +8,7 @@ import { Conflicts } from '@/components/Conflicts';
 import { Dialog, DialogPresence } from '@/components/Dialog';
 import { Shell, StatusPage } from '@/components/Shell';
 import { PageSkeleton } from '@/components/Skeleton';
+import { SyncButton } from '@/components/SyncButton';
 import { useDashboard } from '@/hooks/useDashboard';
 import { ImportFlights } from '@/import/ImportFlights';
 import { Flights } from '@/pages/Flights';
@@ -20,55 +21,6 @@ import { useMediaQuery } from '@base-ui/react/unstable-use-media-query';
 
 type Overlay = { type: 'edit'; flight?: Flight } | { type: 'import' } | { type: 'conflicts' };
 
-type SyncProps = Pick<ReturnType<typeof useDashboard>, 'store' | 'online' | 'busy' | 'sync'> & { pending: boolean };
-
-function SyncButton({ store, online, busy, sync, pending }: SyncProps) {
-  const [hold, setHold] = useState(false);
-  const syncing = online && (busy || !store.ready || (hold && !store.error && !pending));
-
-  // Time the visible spin, not the request. Other sync callers never have to wait.
-  useEffect(() => {
-    setHold(syncing);
-    if (!syncing) return;
-    const timer = window.setTimeout(() => setHold(false), 500);
-    return () => window.clearTimeout(timer);
-  }, [syncing]);
-
-  const badge = !online
-    ? 'Offline'
-    : syncing
-      ? 'Syncing'
-      : store.error
-        ? 'Sync failed'
-        : pending
-          ? 'Pending changes'
-          : 'Synced';
-  const iconOnly = syncing || badge === 'Synced';
-  const hint = `${badge}${store.pending ? ` · ${store.pending} pending` : ''}. Refresh now`;
-  return (
-    <button
-      className="btn sync-button"
-      data-synced={badge === 'Synced'}
-      disabled={busy || syncing}
-      title={syncing ? undefined : hint}
-      aria-label={syncing ? 'Syncing' : hint}
-      onClick={sync}
-    >
-      {iconOnly ? (
-        <>
-          <CloudCheck className="sync-cloud" />
-          <RefreshCw className="spin" />
-        </>
-      ) : (
-        <>
-          {!online ? <CloudOff /> : pending ? <RefreshCw /> : <CloudCheck />}
-          <span>{badge}</span>
-        </>
-      )}
-    </button>
-  );
-}
-
 export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: () => void; worker: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -78,7 +30,7 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
   const from: string | undefined = flightId && location.state?.from;
   const page = flightId ? from ?? paths.flights : location.pathname;
   const [overlay, setOverlay] = useState<Overlay | null>(null);
-  const { store, data, online, cached, error, setError, busy, sync, onChange, logout } = useDashboard(
+  const { store, data, online, cached, error, setError, busy, failed, sync, onChange, logout } = useDashboard(
     initial,
     exit,
     (id) => navigate(flightPath(id)),
@@ -154,10 +106,9 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
         </Dialog>
       );
   }
-  const pending = store.pending > 0 || store.conflicts.length > 0;
   const actions = (
     <div className="row flight-actions" role="group" aria-label="Flight actions">
-      <SyncButton store={store} online={online} busy={busy} sync={sync} pending={pending} />
+      <SyncButton online={online} busy={busy || (online && !store.ready)} failed={failed} pending={store.pending} onSync={sync} />
       <button className="btn primary" aria-label="Add flight" title="Add flight" onClick={() => props.edit()} disabled={!store.ready}>
         <Plus size={18} aria-hidden />
         <span>Add flight</span>
@@ -167,12 +118,6 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
   return (
     <>
       <Shell mobile={mobile} page={page} actions={actions}>
-        {!online && (
-          <div className="notice row" role="status">
-            <CloudOff size={17} />
-            Offline. Changes sync when you reconnect.
-          </div>
-        )}
         {store.conflicts.length > 0 && (
           <div className="notice row between">
             <span>{store.conflicts.length} conflicting changes</span>
@@ -213,7 +158,7 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
                   flights={store.flights}
                   onRefresh={refreshFlight}
                   online={online}
-                  pending={pending}
+                  pending={store.pending > 0}
                   offlineReady={worker && cached}
                   onChange={onChange}
                   onImport={() => setOverlay({ type: 'import' })}

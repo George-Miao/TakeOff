@@ -257,8 +257,7 @@ svg {
   font-size: 0.81rem;
 }
 .btn,
-.icon-btn,
-.sync-button {
+.icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -331,42 +330,9 @@ svg {
   border-color: transparent;
   color: var(--blue);
 }
-.sync-button {
-  position: relative;
-  min-width: 44px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.87rem;
-  border: 0;
-  font-weight: 550;
-  padding-inline: 8px;
-}
-.sync-button svg {
-  width: 18px;
-  height: 18px;
-}
-.sync-button:disabled {
-  opacity: 1;
-}
-.sync-button :is(.sync-cloud, .spin) {
-  transition: opacity 180ms ease-in-out, scale 220ms var(--ease);
-}
-.sync-button .sync-cloud {
-  color: var(--green);
-}
-.sync-button .spin {
-  position: absolute;
-}
-.sync-button[data-synced='false'] .sync-cloud,
-.sync-button[data-synced='true'] .spin {
-  opacity: 0;
-  scale: 0.65;
-  animation-play-state: paused;
-}
 @media (hover: hover) {
   .btn:enabled:hover,
   .icon-btn:enabled:hover,
-  .sync-button:enabled:hover,
   .btn[href]:hover {
     background: var(--soft);
     color: var(--blue);
@@ -390,8 +356,7 @@ svg {
   }
 }
 .btn:enabled:active,
-.icon-btn:enabled:active,
-.sync-button:enabled:active {
+.icon-btn:enabled:active {
   transform: scale(0.97);
   transition-duration: 75ms;
 }
@@ -1381,9 +1346,6 @@ footer.app-about {
 @media (max-width: 920px) {
   .wrap {
     padding-inline: 20px;
-  }
-  .sync-button span {
-    display: none;
   }
   nav a {
     padding-inline: 12px;

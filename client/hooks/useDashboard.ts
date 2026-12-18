@@ -8,7 +8,7 @@ import { forgetDevice, saveDevice } from '@/utils/device';
 export function useDashboard(initial: Overview, exit: () => void, onFlight: (id?: string) => void) {
   const store = useFlights();
   const [data, setData] = useState(initial);
-  const [online, setOnline] = useState(navigator.onLine);
+  const [connection, setConnection] = useState<'online' | 'offline' | 'failed'>(navigator.onLine ? 'online' : 'offline');
   const [cached, setCached] = useState(true);
   const [error, setError] = useState('');
   const openNotification = useEffectEvent(onFlight);
@@ -18,7 +18,7 @@ export function useDashboard(initial: Overview, exit: () => void, onFlight: (id?
   const { sync: syncStore } = store;
   const sync = useCallback(async () => {
     if (!navigator.onLine || !active.current) {
-      setOnline(false);
+      setConnection('offline');
       return;
     }
     const n = ++generation.current;
@@ -28,7 +28,7 @@ export function useDashboard(initial: Overview, exit: () => void, onFlight: (id?
       const result = await api<Overview>('/api/overview');
       if (n !== generation.current || !active.current) return;
       setData(result);
-      setOnline(true);
+      setConnection(navigator.onLine ? 'online' : 'offline');
       setError('');
       try {
         await saveDevice(result);
@@ -39,8 +39,12 @@ export function useDashboard(initial: Overview, exit: () => void, onFlight: (id?
       }
     } catch (err) {
       if (n === generation.current) {
-        setOnline(false);
-        if (err instanceof RequestError) setError(err.message);
+        if (navigator.onLine && err instanceof RequestError) {
+          setConnection('failed');
+          setError(err.message);
+        } else {
+          setConnection('offline');
+        }
       }
     } finally {
       if (n === generation.current) setBusy(false);
@@ -59,7 +63,8 @@ export function useDashboard(initial: Overview, exit: () => void, onFlight: (id?
       if (!document.hidden) void sync();
     }
     function offline() {
-      setOnline(false);
+      setConnection('offline');
+      setBusy(false);
     }
     function openFlight(event: MessageEvent) {
       if (event.data?.type !== 'flight') return;
@@ -110,5 +115,7 @@ export function useDashboard(initial: Overview, exit: () => void, onFlight: (id?
     }
   }
 
-  return { store, data, online, cached, error, setError, busy, sync, onChange, logout };
+  const online = connection !== 'offline';
+  const failed = connection === 'failed' || !!store.error || !cached;
+  return { store, data, online, cached, error, setError, busy, failed, sync, onChange, logout };
 }

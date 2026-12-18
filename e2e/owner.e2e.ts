@@ -53,6 +53,28 @@ test('the icon spins for at least half a second and stays active until sync fini
   await expect(synced).toBeEnabled();
 });
 
+test('a failed refresh with no pending edits shows a warning until a successful retry', async ({ owner }) => {
+  const synced = owner.getByRole('button', { name: /^Synced/ });
+  const failed = owner.getByRole('button', { name: /^Sync failed/ });
+  for (const endpoint of ['sync', 'overview']) {
+    await owner.route(`**/api/${endpoint}`, (route) => route.fulfill({
+      status: 503, json: { error: 'Try again later.' },
+    }), { times: 1 });
+    await synced.click();
+    await expect(owner.getByRole('alert')).toContainText('Try again later.');
+    await expect(failed).toHaveText('');
+    await expect(failed.locator('.lucide-cloud-alert')).toBeVisible();
+    await expect(failed.locator('.lucide-cloud-check')).toHaveCount(0);
+    if (endpoint === 'overview') {
+      await owner.getByRole('button', { name: 'Dismiss' }).click();
+      await expect(failed).toBeEnabled();
+    }
+    await failed.click();
+    await expect(synced).toBeEnabled();
+    await expect(owner.getByRole('alert')).toHaveCount(0);
+  }
+});
+
 test('the compact header keeps its controls accessible and expands on returning to the top', async ({ owner }) => {
   await owner.setViewportSize({ width: 980, height: 540 });
   const tabs = owner.getByRole('navigation', { name: 'Main' });
@@ -731,7 +753,9 @@ test('the saved logbook and flight details survive offline reloads', async ({ ow
   await owner.context().setOffline(true);
   await owner.reload();
   await currentPage(owner, 'Logbook');
-  await expect(owner.getByRole('button', { name: /^Offline/ })).toBeVisible();
+  const offline = owner.getByRole('button', { name: /^Offline/ });
+  await expect(offline).toBeVisible();
+  await expect(offline).toHaveText('');
   await expect(arrival(owner).getByRole('img', { name: 'British Airways' })).toBeVisible();
   await arrival(owner).click();
   const details = owner.getByRole('dialog', { name: 'Flight details' });
