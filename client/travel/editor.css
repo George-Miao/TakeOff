@@ -68,7 +68,7 @@
 }
 .tf-modes {
   display: grid;
-  grid-template-columns: 1.4fr 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   border-radius: calc(var(--radius-control) + 4px);
   background: var(--soft);
   padding: 4px;
@@ -79,6 +79,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
+  min-height: 44px;
   transition: color 160ms, background-color 160ms, box-shadow 160ms;
   appearance: none;
   background: transparent;
@@ -116,8 +117,7 @@
   max-height: min(34svh, 260px, var(--available-height));
 }
 .tf-suggestions > [role='option'] {
-  grid-template-columns: 45px minmax(0, 1fr);
-  gap: 6px;
+  grid-template-columns: max-content minmax(0, 1fr);
   font-size: 0.83rem;
 }
 .tf-results {
@@ -128,14 +128,44 @@
   margin: 0;
   font-size: 0.93rem;
 }
-.tf-search-note {
-  text-align: center;
-  margin-top: -7px;
+.tf-allowance {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  margin-inline: -4px auto;
+  border-radius: 50%;
+  outline-offset: 0;
+  color: var(--muted);
 }
-@container tf-form (max-width: 374px) {
-  .tf-modes svg {
-    display: none;
-  }
+.tf-allowance:is(:hover, :focus-visible, [data-popup-open]) {
+  color: var(--blue);
+  background: var(--soft);
+}
+.tf-allowance-tip {
+  max-width: min(24rem, var(--available-width));
+  padding: 10px 14px;
+  border-radius: var(--radius-control);
+  background: var(--navy);
+  color: white;
+  box-shadow: var(--shadow-raised);
+  font-size: 0.88rem;
+  font-weight: 500;
+  text-align: center;
+  text-wrap: balance;
+}
+.tf-allowance-arrow {
+  width: 9px;
+  height: 9px;
+  background: var(--navy);
+  rotate: 45deg;
+}
+.tf-allowance-arrow[data-side='top'] {
+  bottom: -4px;
+}
+.tf-allowance-arrow[data-side='bottom'] {
+  top: -4px;
 }
 .tf-entry-title {
   display: flex;
@@ -264,6 +294,15 @@
   .tf-form-reset .tf-actions .btn {
     font-size: 0.85rem;
     padding-inline: 11px;
+  }
+}
+@container tf-form (max-width: 400px) {
+  .tf-modes > button {
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 2px;
+    font-size: clamp(0.76rem, 4cqi, 0.83rem);
+    line-height: 1.3;
   }
 }
 @container tf-form (max-width: 335px) {

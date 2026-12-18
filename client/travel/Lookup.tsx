@@ -1,24 +1,24 @@
 import { type FormEvent, useState } from 'react';
-import { ArrowLeftRight, Pencil, Search as SearchIcon } from 'lucide-react';
-import type { Flight, Match, Provider, Search } from '@shared/model';
-import { SourceName } from '@/components/Shell';
+import { ArrowLeftRight, Hash, Pencil, Route, Search as SearchIcon } from 'lucide-react';
+import { v4 as uuid } from 'uuid';
+import type { Flight, Match, Search } from '@shared/model';
 import { api } from '@/utils/api';
 import { AirportField } from '@/travel/AirportField';
 import { FlightRow } from '@/travel/Board';
 import { today, useNow } from '@/travel/timing';
 
 export function manualFlight(date: string, from = '', to = '', number = ''): Flight {
-  return { id: crypto.randomUUID(), source: 'manual', date, from, to, number, outcome: 'planned' };
+  return { id: uuid(), source: 'manual', date, from, to, number, outcome: 'planned' };
 }
 
 export function Lookup({
   online,
-  provider,
+  searchEnabled,
   choose,
   hidden,
 }: {
   online: boolean;
-  provider?: Provider;
+  searchEnabled: boolean;
   choose: (flight: Flight) => void;
   hidden: boolean;
 }) {
@@ -38,7 +38,7 @@ export function Lookup({
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (searching || !online || !provider) return;
+    if (searching || !online || !searchEnabled) return;
     clear();
     if (route && from === to) {
       setError('Choose two different airports for a direct search.');
@@ -79,6 +79,7 @@ export function Lookup({
                 clear();
               }}
             >
+              <Hash size={16} aria-hidden />
               Flight number
             </button>
             <button
@@ -89,10 +90,11 @@ export function Lookup({
                 clear();
               }}
             >
+              <Route size={16} aria-hidden />
               Route
             </button>
             <button type="button" onClick={manual}>
-              <Pencil size={14} aria-hidden="true" />
+              <Pencil size={16} aria-hidden />
               Manual
             </button>
           </div>
@@ -162,14 +164,11 @@ export function Lookup({
               Local date at departure.{route && ' Direct flights only.'}
             </small>
           </label>
-          {online && provider ? (
-            <>
-              <button className="btn primary" type="submit">
-                <SearchIcon size={17} aria-hidden="true" />
-                {searching ? 'Searching…' : 'Search flights'}
-              </button>
-              <small className="tf-search-note muted">Uses your host’s <SourceName source={provider} /> allowance.</small>
-            </>
+          {online && searchEnabled ? (
+            <button className="btn primary" type="submit">
+              <SearchIcon size={17} aria-hidden="true" />
+              {searching ? 'Searching…' : 'Search flights'}
+            </button>
           ) : online ? (
             <p className="muted">Search needs a server key. See Settings for setup.</p>
           ) : (
@@ -185,7 +184,11 @@ export function Lookup({
       {results && (
         <div aria-live="polite" className="tf-results">
           {results.length === 0 ? (
-            <p>No matching flight was found. Check the date or enter your flight manually.</p>
+            <div className="empty-state">
+              <h3>No matching flights</h3>
+              <p>Check the departure date or enter the flight yourself.</p>
+              <button type="button" className="btn" onClick={manual}>Add manually</button>
+            </div>
           ) : (
             <>
               <h3>Choose your flight</h3>

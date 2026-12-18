@@ -700,24 +700,38 @@ nav a[aria-current] svg {
   max-height: 90dvh;
   border-radius: var(--radius-hero);
   box-shadow: 0 6px 18px -6px #091d3433, 0 32px 80px -20px #091d3466;
-  animation: sheet-in 260ms var(--ease);
-}
-@keyframes sheet-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--sheet-offset, 16px)) scale(0.985);
-  }
+  transition: transform 260ms var(--ease), opacity 260ms var(--ease);
 }
 .dialog-backdrop {
   position: fixed;
   inset: 0;
-  animation: fade 200ms ease-out;
+  transition: opacity 200ms ease-out;
   background: #08192e70;
   backdrop-filter: blur(5px);
 }
+@starting-style {
+  .dialog,
+  .dialog-backdrop {
+    opacity: 0;
+  }
+  .dialog {
+    transform: translateY(var(--sheet-offset, 16px)) scale(0.985);
+  }
+}
+.dialog[data-ending-style] {
+  opacity: 0;
+  transform: translateY(var(--sheet-offset, 16px)) scale(0.985);
+  /* Time reversal of --ease. */
+  transition-timing-function: cubic-bezier(0.75, 0, 0.8, 0.25);
+}
+.dialog-backdrop[data-ending-style] {
+  opacity: 0;
+  transition-timing-function: ease-in;
+}
 .dialog-head {
   flex: none;
-  padding: 20px 28px;
+  padding: 20px;
+  padding-left: 28px;
   border-bottom: 1px solid var(--line);
 }
 .dialog-body {
@@ -731,6 +745,7 @@ nav a[aria-current] svg {
   font-size: 1.55rem;
 }
 .dialog-head .icon-btn {
+  align-self: flex-start;
   background: var(--soft);
   color: var(--muted);
   border: 0;
@@ -1314,7 +1329,8 @@ footer.pref-about {
     max-height: 95dvh;
   }
   .dialog-head {
-    padding: 13px 16px;
+    padding: 13px;
+    padding-left: 16px;
   }
   .dialog-body {
     margin: 0;

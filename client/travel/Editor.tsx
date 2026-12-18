@@ -1,11 +1,12 @@
-import { type FormEvent, useMemo, useState } from 'react';
-import { ArrowLeft, BriefcaseBusiness, Trash2 } from 'lucide-react';
+import { type FormEvent, useId, useMemo, useState } from 'react';
+import { Tooltip } from '@base-ui/react/tooltip';
+import { ArrowLeft, BriefcaseBusiness, Info, Trash2 } from 'lucide-react';
 import { flightSchema, type Flight, type FlightActions } from '@shared/model';
 import { tripUpdates, type TripChoice } from '@shared/trips';
+import { Dialog, DialogPresence } from '@/components/Dialog';
 import { Dropdown } from '@/components/Dropdown';
 import { NotesField } from '@/components/NotesField';
 import { AirportField } from '@/travel/AirportField';
-import { origins } from '@/travel/Board';
 import { outcomes } from '@/travel/Itinerary';
 import { Lookup, manualFlight } from '@/travel/Lookup';
 import { initialTimes, instant, TimeFields, withTimes } from '@/travel/TimeFields';
@@ -13,8 +14,11 @@ import { TripEditor, tripPlan } from '@/travel/Trip';
 import { dateLabel, today } from '@/travel/timing';
 import '@/travel/editor.css';
 
-type EditorProps = FlightActions & { flight?: Flight; close: () => void };
-type TextField = 'number' | 'operatingNumber' | 'airline' | 'seat' | 'cabin' | 'aircraft' | 'registration';
+type EditorProps = FlightActions & { flight?: Flight; searchEnabled: boolean; close: () => void };
+type TextField =
+  | 'number' | 'operatingNumber' | 'airline'
+  | 'departureTerminal' | 'arrivalTerminal' | 'departureGate' | 'arrivalGate'
+  | 'seat' | 'cabin' | 'aircraft' | 'registration';
 const records = flightSchema.shape.outcome.options.map((value) => ({ value, label: outcomes[value] }));
 
 function Entry({
@@ -98,7 +102,8 @@ function Entry({
     }
   }
   function text(key: TextField, label: string, optional = false) {
-    const uppercase = key === 'number' || key === 'operatingNumber' || key === 'registration' || key === 'seat';
+    const uppercase = key === 'number' || key === 'operatingNumber' || key === 'registration' ||
+      key === 'seat' || key === 'departureGate' || key === 'arrivalGate';
     return (
       <label className="field">
         <span>
@@ -129,7 +134,7 @@ function Entry({
               <ArrowLeft size={16} aria-hidden="true" />
               Back to search
             </button>
-            <strong>{manual ? 'Manual entry' : `Review · ${origins[initial.source]}`}</strong>
+            <strong>{manual ? 'Manual entry' : 'Review flight'}</strong>
           </div>
         )}
         {manual && adding && (
@@ -141,10 +146,19 @@ function Entry({
           <AirportField
             label="From"
             value={from}
-            onChange={(value) => setDraft({ ...draft, from: value })}
+            onChange={(value) => {
+              if (value !== from) setDraft({ ...draft, from: value, departureTerminal: undefined, departureGate: undefined });
+            }}
             manual
           />
-          <AirportField label="To" value={to} onChange={(value) => setDraft({ ...draft, to: value })} manual />
+          <AirportField
+            label="To"
+            value={to}
+            onChange={(value) => {
+              if (value !== to) setDraft({ ...draft, to: value, arrivalTerminal: undefined, arrivalGate: undefined });
+            }}
+            manual
+          />
         </div>
         <div className="tf-pair">
           <label className="field">
@@ -184,6 +198,14 @@ function Entry({
             {text('operatingNumber', 'Operating flight')}
           </div>
           <div className="tf-pair">
+            {text('departureTerminal', 'Departure terminal')}
+            {text('arrivalTerminal', 'Arrival terminal')}
+          </div>
+          <div className="tf-pair">
+            {text('departureGate', 'Departure gate')}
+            {text('arrivalGate', 'Arrival gate')}
+          </div>
+          <div className="tf-pair">
             {text('aircraft', 'Aircraft')}
             {text('registration', 'Registration')}
           </div>
@@ -210,9 +232,9 @@ function Entry({
             <BriefcaseBusiness size={16} aria-hidden /> Trip settings
           </button>
         )}
-        {plan && (
-          <TripEditor plan={plan} initial={choice} save={setChoice} close={() => setPlan(undefined)} />
-        )}
+        <DialogPresence>
+          {plan && <TripEditor plan={plan} initial={choice} save={setChoice} close={() => setPlan(undefined)} />}
+        </DialogPresence>
         {duplicate && (
           <div className="tf-advisory">
             A flight with this number, date and route is already saved. Saving again will add another record.
@@ -226,7 +248,7 @@ function Entry({
         {deleting ? (
           <div className="tf-delete" role="alert">
             <b>
-              Delete {initial.number || `${initial.from} to ${initial.to}`} on {dateLabel(initial.date)}?
+              Delete {initial.number || <><abbr>{initial.from}</abbr> to <abbr>{initial.to}</abbr></>} on {dateLabel(initial.date)}?
             </b>
             <span>This removes the flight and its recorded track. Other flights in the trip will stay.</span>
             <div className="tf-actions">
@@ -271,15 +293,51 @@ function Entry({
   );
 }
 
+function SearchAllowance() {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <Tooltip.Root open={open} onOpenChange={setOpen}>
+      <Tooltip.Trigger
+        type="button"
+        className="tf-allowance"
+        aria-label="Search allowance"
+        aria-describedby={open ? id : undefined}
+        delay={200}
+        closeOnClick={false}
+        onClick={() => setOpen(!open)}
+      >
+        <Info size={18} aria-hidden />
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Positioner sideOffset={12} collisionPadding={12}>
+          <Tooltip.Popup className="tf-allowance-tip" role="tooltip" id={id}>
+            <Tooltip.Arrow className="tf-allowance-arrow" />
+            Searches count toward the monthly allowance.
+          </Tooltip.Popup>
+        </Tooltip.Positioner>
+      </Tooltip.Portal>
+    </Tooltip.Root>
+  );
+}
+
 export function FlightEditor({ flight, ...props }: EditorProps) {
   const [selection, setSelection] = useState<Flight | undefined>(() =>
     !flight && !props.online ? manualFlight(today('')) : undefined,
   );
-  if (flight) return <Entry key={flight.id} seed={flight} {...props} />;
+  const entry = flight ?? selection;
   return (
-    <>
-      <Lookup online={props.online} provider={props.provider} choose={setSelection} hidden={!!selection} />
-      {selection && <Entry key={selection.id} seed={selection} back={() => setSelection(undefined)} {...props} />}
-    </>
+    <Dialog
+      title={flight ? 'Edit flight' : 'Add flight'}
+      titleAction={!entry && props.online && props.searchEnabled && <SearchAllowance />}
+      close={props.close}
+    >
+      {!flight && (
+        <Lookup online={props.online} searchEnabled={props.searchEnabled} choose={setSelection} hidden={!!selection} />
+      )}
+      {entry && (
+        <Entry key={entry.id} seed={entry} back={flight ? undefined : () => setSelection(undefined)} {...props} />
+      )}
+    </Dialog>
   );
 }

@@ -121,11 +121,7 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
   let panel;
   switch (overlay?.type) {
     case 'edit':
-      panel = (
-        <Dialog title={overlay.flight ? 'Edit flight' : 'Add flight'} close={closeOverlay}>
-          <FlightEditor {...props} flight={overlay.flight} close={closeOverlay} />
-        </Dialog>
-      );
+      panel = <FlightEditor {...props} flight={overlay.flight} searchEnabled={data.usage.enabled} close={closeOverlay} />;
       break;
     case 'import':
       panel = (
