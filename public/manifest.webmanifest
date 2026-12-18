@@ -1,15 +1,41 @@
 {
   "name": "TakeOff",
   "short_name": "TakeOff",
-  "description": "Your flights, connections and travel logbook, online and offline.",
+  "description": "Track flights and connections, map your routes and keep a personal travel logbook, online or offline.",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["travel", "utilities"],
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f6f7f9",
-  "theme_color": "#101923",
+  "background_color": "#f3f6fa",
+  "theme_color": "#081c33",
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Flights", "url": "/flights", "description": "Check your next trip and flight updates" },
+    { "name": "Logbook", "url": "/logbook", "description": "Explore your routes and flight history" },
+    { "name": "Settings", "url": "/settings", "description": "Manage sharing, notifications and data sources" }
+  ],
+  "screenshots": [
+    {
+      "src": "/flights.jpg",
+      "sizes": "776x1366",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "A flight from New York to London with its route, boarding gate and local times"
+    },
+    {
+      "src": "/logbook.jpg",
+      "sizes": "1242x844",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "The logbook showing a route map, total distance, air time and travel statistics"
+    }
   ]
 }

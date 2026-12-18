@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { z } from 'zod';
 import { createApp } from './app';
 import { readOidc } from './oidc';
-import { isOwnerPage, pageRoutes, publicPages } from '../shared/navigation';
+import { renderPage } from './metadata';
+import { isOwnerPage, publicPages } from '../shared/navigation';
 
 const development = Bun.argv.includes('--dev');
 const {
@@ -33,11 +34,12 @@ const db = new Database(`${DATA_DIR}/TakeOff.sqlite`, { create: true, strict: tr
 db.run('PRAGMA journal_mode=WAL');
 db.run('PRAGMA foreign_keys=ON');
 const assets = new Set(readdirSync('dist').map((name) => `/${name}`));
-// The production image contains dist, not the HTML source or its client imports.
-const page = development ? (await import('../public/index.html')).default : undefined;
+const policy = "default-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+// Ask Bun for the current HMR bundle only in development. Production only needs dist.
+const routes = development ? { '/_dev.html': (await import('../public/index.html')).default } : undefined;
 const server = Bun.serve({
   development,
-  routes: page && Object.fromEntries(pageRoutes.map((path) => [path, page])),
+  routes,
   hostname: HOST,
   port: Number(PORT),
   maxRequestBodySize: 256 * 1024 * 1024,
@@ -45,7 +47,9 @@ const server = Bun.serve({
   async fetch(req, server): Promise<Response> {
     const path = new URL(req.url).pathname;
     const profile = publicPages.includes(path);
-    const resource = isOwnerPage(path) || profile ? '/index.html' : path;
+    const document = isOwnerPage(path) || profile;
+    const resource = document ? '/index.html' : path === '/favicon.ico' ? '/icon-32.png' : path;
+    let csp = policy;
     let res: Response;
     if (path.startsWith('/api/') || path === '/mcp') {
       try {
@@ -67,13 +71,22 @@ const server = Bun.serve({
       }
       res.headers.set('Cache-Control', 'no-store');
     } else if ((req.method === 'GET' || req.method === 'HEAD') && assets.has(resource)) {
-      const file = Bun.file(`dist${resource}`);
-      if (development && resource === '/sw.js') {
-        res = new Response(`self.development = true;\n${await file.text()}`, {
+      if (development && document) {
+        // The offline worker must keep the built /index.html, not references to transient HMR chunks.
+        const bundle = await fetch(`${address}/_dev.html`);
+        if (!bundle.ok) return bundle;
+        const nonce = crypto.randomUUID();
+        csp += `; script-src 'self' 'nonce-${nonce}'`;
+        const shell = (await bundle.text()).replaceAll('<script>', `<script nonce="${nonce}">`);
+        res = documentResponse(renderPage(shell, origin, path));
+      } else if (resource === '/index.html') {
+        res = documentResponse(documents.get(path) ?? home);
+      } else if (development && resource === '/sw.js') {
+        res = new Response(`self.development = true;\n${await Bun.file('dist/sw.js').text()}`, {
           headers: { 'Content-Type': 'text/javascript' },
         });
       } else {
-        res = new Response(file);
+        res = new Response(Bun.file(`dist${resource}`));
       }
       res.headers.set(
         'Cache-Control',
@@ -85,20 +98,27 @@ const server = Bun.serve({
       );
       if (resource === '/manifest.webmanifest') res.headers.set('Content-Type', 'application/manifest+json');
     } else if ((req.method === 'GET' || req.method === 'HEAD') && req.headers.get('accept')?.includes('text/html')) {
-      res = new Response(Bun.file('dist/index.html'), { status: 404, headers: { 'Cache-Control': 'no-store' } });
+      res = documentResponse(home, 404);
+      res.headers.set('Cache-Control', 'no-store');
     } else res = new Response('Not found', { status: 404 });
     res.headers.set('X-Robots-Tag', 'noindex, nofollow');
     res.headers.set('X-Content-Type-Options', 'nosniff');
     res.headers.set('Referrer-Policy', path.startsWith('/api/oidc/') ? 'no-referrer' : 'strict-origin-when-cross-origin');
-    res.headers.set(
-      'Content-Security-Policy',
-      "default-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
-    );
+    res.headers.set('Content-Security-Policy', csp);
     return res;
   },
 });
 // A wildcard bind address isn't a browser origin. Keep local OIDC callbacks on loopback.
 const address = development && HOST === '0.0.0.0' ? `http://127.0.0.1:${server.port}` : server.url.origin;
+const origin = url?.origin ?? address;
+const shell = readFileSync('dist/index.html', 'utf8');
+const home = renderPage(shell, origin, '/');
+const documents = new Map(publicPages.map((path) => [path, renderPage(shell, origin, path)]));
+
+function documentResponse(html: string, status = 200) {
+  return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+}
+
 const app = createApp(db, {
   password,
   oidc,
