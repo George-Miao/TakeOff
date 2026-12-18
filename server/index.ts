@@ -47,7 +47,7 @@ const server = Bun.serve({
     const profile = publicPages.includes(path);
     const resource = isOwnerPage(path) || profile ? '/index.html' : path;
     let res: Response;
-    if (path.startsWith('/api/')) {
+    if (path.startsWith('/api/') || path === '/mcp') {
       try {
         res = await app.handle(req, server.requestIP(req)?.address);
       } catch (err) {
@@ -58,7 +58,8 @@ const server = Bun.serve({
             { status: 400 },
           );
         } else {
-          const ownerRequest = !path.startsWith('/api/webhook/') && path !== '/api/profile';
+          const ownerRequest = path !== '/mcp' && !path.startsWith('/api/webhook/') && !path.startsWith('/api/oidc/') &&
+            path !== '/api/profile' && path !== '/api/trip';
           const detail =
             ownerRequest && err instanceof Error && !('code' in err) ? err.message : 'Request failed.';
           res = Response.json({ error: detail }, { status: 400 });

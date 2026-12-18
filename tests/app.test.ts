@@ -1,6 +1,9 @@
 import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
 import { createApp } from '../server/app';
+import { readOidc } from '../server/oidc';
+import { createOwner } from '../server/owner';
+import { createStore } from '../server/store';
 import { createFlightAware } from '../server/provider/flightaware';
 import { localParts } from '../shared/airports';
 import { defaults, type Flight, type Match } from '../shared/model';
@@ -15,9 +18,98 @@ function request(path: string, body?: unknown, cookie?: string) {
   });
 }
 
+test('a trip link exposes only the selected legs, without enabling the public profile', async () => {
+  using db = new Database(':memory:', { strict: true });
+  const { handle } = createApp(db, { password, name: 'Owner', origin });
+  const login = await handle(request('login', { password }));
+  const cookie = login.headers.get('set-cookie')!.split(';')[0];
+  const first: Flight = {
+    id: crypto.randomUUID(), tripId: crypto.randomUUID(), date: '2025-01-10', from: 'SFO', to: 'LHR',
+    number: 'BA286', source: 'manual', outcome: 'flown', seat: '1A', notes: 'private', departureGate: 'G2',
+  };
+  const next: Flight = {
+    ...first, id: crypto.randomUUID(), from: 'LHR', to: 'CDG', date: '2025-01-11', number: 'BA304',
+    source: 'aerodatabox', departure: '2025-01-11T11:00:00Z', departureGate: 'A3', arrivalTerminal: '2B',
+  };
+  const other = { ...first, id: crypto.randomUUID(), to: 'HND', tripId: undefined };
+  const store = createStore(db);
+  store.replace([next, other, first]);
+  const ids = [next.id, first.id];
+  const manage = (action: string, selected = ids) => handle(request('trip-link', { action, ids: selected }, cookie));
+  const read = (token: string) => handle(request('trip', { token }));
+  expect((await handle(request('trip-link', { action: 'create', ids }))).status).toBe(401);
+  expect((await read(first.tripId!)).status).toBe(404);
+  expect((await read('')).status).toBe(404);
+  expect((await manage('create', [first.id])).status).toBe(409);
+  expect((await manage('create', [next.id, other.id])).status).toBe(409);
+  expect(await (await manage('status')).json()).toEqual({ url: null });
+  const { url } = await (await manage('create')).json() as { url: string };
+  expect(url).toStartWith(`${origin}/trip#`);
+  const token = new URL(url).hash.slice(1);
+  expect(await (await manage('create', [first.id, next.id])).json()).toEqual({ url });
+  expect((await handle(request('profile'))).status).toBe(404);
+  expect(await (await read(token)).json()).toEqual([
+    { from: 'SFO', to: 'LHR', date: first.date, airline: 'BA', outcome: 'flown', departureGate: 'G2' },
+    {
+      from: 'LHR', to: 'CDG', date: next.date, outcome: 'flown', departure: next.departure,
+      departureGate: 'A3', arrivalTerminal: '2B',
+    },
+  ]);
+  expect(await (await handle(request('backup', undefined, cookie))).text()).not.toContain(token);
+  await manage('revoke');
+  expect((await read(token)).status).toBe(404);
+  const fresh = await (await manage('create')).json() as { url: string };
+  expect(fresh.url).not.toBe(url);
+  store.replace([first, next]);
+  expect((await read(new URL(fresh.url).hash.slice(1))).status).toBe(404);
+});
+
+test('missing and incomplete owner configuration fails closed', () => {
+  using db = new Database(':memory:', { strict: true });
+  const env = {
+    OIDC_ISSUER: 'https://login.invalid',
+    OIDC_CLIENT_ID: 'takeoff',
+    OIDC_CLIENT_SECRET: 'test-only',
+    OIDC_SUB: 'Owner',
+  };
+  expect(() => createOwner(db, { origin })).toThrow('OWNER_PASSWORD');
+  for (const key of Object.keys(env)) {
+    expect(() => readOidc({ ...env, [key]: '' })).toThrow(key);
+  }
+  const oidc = readOidc(env)!;
+  expect(() => createOwner(db, { origin, oidc, password: 'short' })).toThrow('12 characters');
+  expect(() => createOwner(db, { oidc })).toThrow('PUBLIC_URL');
+  expect(() => createOwner(db, { origin, oidc: { ...oidc, issuer: 'http://login.invalid' } })).toThrow('OIDC_ISSUER');
+});
+
+test('a changed subject or disabled password revokes old devices, not the logbook', async () => {
+  using db = new Database(':memory:', { strict: true });
+  const oidc = { issuer: 'https://login.invalid', clientId: 'takeoff', clientSecret: 'test-only', sub: 'Owner' };
+  const config = { password, name: 'Owner', origin, oidc };
+  const app = createApp(db, config);
+  const login = await app.handle(request('login', { password }));
+  const cookie = login.headers.get('set-cookie')!.split(';')[0];
+  await app.handle(request('settings', { delayMinutes: 35 }, cookie));
+  const overview = () => request('overview', undefined, cookie);
+  expect((await createApp(db, config).handle(overview())).status).toBe(200);
+  const changed = { ...oidc, sub: 'owner' };
+  const next = createApp(db, { ...config, oidc: changed });
+  expect((await next.handle(overview())).status).toBe(401);
+  const fresh = await next.handle(request('login', { password }));
+  const device = fresh.headers.get('set-cookie')!.split(';')[0];
+  expect(await (await next.handle(request('overview', undefined, device))).json()).toMatchObject({
+    settings: { delayMinutes: 35 },
+  });
+  const only = createApp(db, { name: 'Owner', origin, oidc: changed });
+  expect((await only.handle(request('overview', undefined, device))).status).toBe(401);
+  expect((await only.handle(request('login', { password }))).status).toBe(403);
+});
+
 test('signed-out owner and visitors cannot fetch backups, modify sharing or spend calls', async () => {
   using db = new Database(':memory:', { strict: true });
   const { handle } = createApp(db, { password, name: 'Owner', origin });
+  expect(await (await handle(request('login'))).json()).toEqual({ password: true, oidc: false });
+  expect((await handle(request('oidc/start', {}))).status).toBe(404);
   expect((await handle(request('login', { password: 'wrong' }))).status).toBe(401);
   for (const path of ['backup', 'overview', 'sync', 'settings', 'search', 'refresh']) {
     expect((await handle(request(path, path === 'backup' || path === 'overview' ? undefined : {}))).status).toBe(
@@ -37,9 +129,10 @@ test('signed-out owner and visitors cannot fetch backups, modify sharing or spen
   expect((await handle(request('backup', undefined, cookie))).status).toBe(401);
 });
 
-test('confirming a FlightAware search retains its private gate without another billable call', async () => {
+test('a trip link uses the confirmed FlightAware update without another call or expanding the public profile', async () => {
   using db = new Database(':memory:', { strict: true });
   const departure = new Date(Date.now() + 3_600_000).toISOString();
+  const revised = new Date(Date.parse(departure) + 25 * 60_000).toISOString();
   const date = localParts(departure, 'TPE').date;
   const primary = createFlightAware(db, {
     key: 'test-only-credential',
@@ -56,8 +149,14 @@ test('confirming a FlightAware search retains its private gate without another b
             origin: { code_iata: 'TPE' },
             destination: { code_iata: 'LHR' },
             scheduled_out: departure,
-            status: 'Scheduled',
+            estimated_out: revised,
+            status: 'Delayed',
             gate_origin: 'PRIVATE_GATE',
+            terminal_origin: '2',
+            gate_destination: 'C51',
+            terminal_destination: '5',
+            registration: 'PRIVATE_TAIL',
+            baggage_claim: 'PRIVATE_BELT',
           },
         ],
       });
@@ -82,8 +181,22 @@ test('confirming a FlightAware search retains its private gate without another b
     tracks: { [flight.id]: { remoteDisabled: true } },
   });
   expect(JSON.stringify(owner)).not.toMatch(/test-only-credential|private-flight-id/);
+  const link = await handle(request('trip-link', { action: 'create', ids: [flight.id] }, cookie));
+  const { url } = await link.json() as { url: string };
+  const token = new URL(url).hash.slice(1);
+  const itinerary = await (await handle(request('trip', { token }))).json();
+  expect(itinerary).toMatchObject([{
+    departure,
+    report: {
+      status: 'delayed', departure: revised, gate: 'PRIVATE_GATE', terminal: '2', arrivalGate: 'C51', arrivalTerminal: '5',
+    },
+  }]);
+  expect(JSON.stringify(itinerary)).not.toMatch(/BR7|EVA7|private-flight-id|PRIVATE_TAIL|PRIVATE_BELT|test-only-credential/);
+  expect(primary.usage().used).toBe(1);
   await handle(request('settings', { showTrips: true }, cookie));
-  expect(await (await handle(request('profile'))).json()).toMatchObject({ trips: [] });
+  const shared = await (await handle(request('profile'))).json();
+  expect(shared).toMatchObject({ trips: [[{ from: 'TPE', to: 'LHR', airline: 'BR', date, departure }]] });
+  expect(JSON.stringify(shared)).not.toMatch(/BR7|PRIVATE_GATE|private-flight-id|flightaware|report/i);
   const backup = await (await handle(request('backup', undefined, cookie))).text();
   expect(backup).not.toMatch(/PRIVATE_GATE|private-flight-id|test-only-credential/);
 });
@@ -105,6 +218,8 @@ test('restoring a backup is private by default, invalid data does not clear know
     date: '2099-01-01',
     outcome: 'planned',
     source: 'manual',
+    departureGate: '04A',
+    arrivalGate: 'B31',
     notes: 'MUST_NOT_PUBLISH',
   };
   const settings = { ...defaults, showTrips: true };
@@ -117,7 +232,7 @@ test('restoring a backup is private by default, invalid data does not clear know
   await handle(request('settings', settings, cookie));
   const view = await (await handle(request('profile'))).text();
   expect(view).toContain('HND');
-  expect(view).not.toMatch(/PRIV123|MUST_NOT_PUBLISH/);
+  expect(view).not.toMatch(/PRIV123|MUST_NOT_PUBLISH|04A|B31/);
   await handle(request('settings', { showTrips: false }, cookie));
   await handle(request('settings', { delayMinutes: 35 }, cookie));
   expect((await handle(request('profile'))).status).toBe(404);

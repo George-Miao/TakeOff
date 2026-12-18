@@ -31,7 +31,7 @@ interface Task {
   job: Job;
   saved?: string;
 }
-const action = z.discriminatedUnion('action', [
+export const action = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('upload'),
     xml: z
@@ -421,28 +421,46 @@ export function createTracker(
     await Promise.all([!polling && record(flights, existing), !active && backfill()]);
   }
 
+  type Display = TrackInfo & { remoteDisabled?: true };
+
+  function display(f: Flight, info?: Display): Display | undefined {
+    if (remote(f)) return info;
+    if (
+      (!info && (f.outcome === 'flown' || f.outcome === 'planned')) ||
+      info?.state === 'queued' ||
+      info?.state === 'recording'
+    ) {
+      return {
+        state: info?.track ? 'ready' : 'missing',
+        track: info?.track,
+        message: disabled,
+        remoteDisabled: true,
+      };
+    }
+    if (info) info.remoteDisabled = true;
+    return info;
+  }
+
+  const detail = db.query<Ref & { summary: string }, [string]>(
+    'SELECT id, token, kind, signature, summary FROM track_paths WHERE id=?',
+  );
+  function read(id: string) {
+    const f = store.flight(id);
+    if (!f) throw new Error('Flight not found.');
+    const row = detail.get(id);
+    return display(f, row && valid(row, f) ? JSON.parse(row.summary) : undefined);
+  }
+
   function list(): Record<string, TrackInfo> {
     const flights = new Map(store.flights().map((f) => [f.id, f]));
     reconcile(flights);
-    const result: Record<string, TrackInfo & { remoteDisabled?: true }> = {};
+    const result: Record<string, TrackInfo> = {};
     for (const row of db.query<{ id: string; summary: string }, []>('SELECT id, summary FROM track_paths').all()) {
       result[row.id] = JSON.parse(row.summary);
     }
     for (const f of flights.values()) {
-      if (remote(f)) continue;
-      const info = result[f.id];
-      if (
-        (!info && (f.outcome === 'flown' || f.outcome === 'planned')) ||
-        info?.state === 'queued' ||
-        info?.state === 'recording'
-      ) {
-        result[f.id] = {
-          state: info?.track ? 'ready' : 'missing',
-          track: info?.track,
-          message: disabled,
-          remoteDisabled: true,
-        };
-      } else if (info) info.remoteDisabled = true;
+      const info = display(f, result[f.id]);
+      if (info) result[f.id] = info;
     }
     return result;
   }
@@ -481,8 +499,8 @@ export function createTracker(
     }
   });
 
-  function backup() {
-    reconcile(new Map(store.flights().map((f) => [f.id, f])));
+  function backup(flights = store.flights()) {
+    reconcile(new Map(flights.map((f) => [f.id, f])));
     const rows = db.query<{ id: string; data: string }, []>('SELECT id, data FROM track_paths').all();
     return {
       version: 1,
@@ -502,6 +520,7 @@ export function createTracker(
   return {
     tick,
     list,
+    read,
     async change(id: string, input: unknown) {
       apply(id, input);
     },

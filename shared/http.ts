@@ -1,6 +1,11 @@
 import type { Flight, FlightData, Report, Settings } from './model';
 import type { Stats } from './stats';
 
+export interface LoginMethods {
+  password: boolean;
+  oidc: boolean;
+}
+
 export interface Overview extends Omit<FlightData, 'flights'> {
   settings: Settings;
   health: { publicKey: string; alerts: boolean; message?: string };

@@ -33,7 +33,7 @@ function acceptsEndpoint(endpoint: string) {
   }
 }
 
-const registration = z.object({
+export const registration = z.object({
   endpoint: z.string().max(4096).refine(acceptsEndpoint),
   expirationTime: z.number().int().nullable().optional(),
   keys: z.object({

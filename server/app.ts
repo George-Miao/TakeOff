@@ -1,93 +1,68 @@
 import type { Database } from 'bun:sqlite';
 import { z } from 'zod';
-import { defaults, flightSchema, settingsSchema, type Settings } from '../shared/model';
 import type { Overview } from '../shared/http';
-import { createOwner } from './owner';
-import { createStore } from './store';
+import { createOwner, type OwnerConfig } from './owner';
 import { createProviders } from './provider';
-import { createMonitor } from './monitor';
-import { createTracker } from './tracks';
-import { profile } from './profile';
+import { backupSchema, createActions, searchSchema, settingsPatch } from './actions';
+import { tripLinkRequest } from './trip-links';
 
-const airport = z.string().regex(/^[A-Z0-9]{3,4}$/);
-const searchSchema = z.union([
-  z.object({
-    number: z
-      .string()
-      .trim()
-      .regex(/^[A-Z0-9 ]{2,16}$/i),
-    date: z.iso.date(),
-  }),
-  z.object({ from: airport, to: airport, date: z.iso.date() }),
-]);
-const backupSchema = z.object({
-  version: z.literal(1),
-  flights: z.array(flightSchema),
-  settings: settingsSchema,
-  tracks: z.unknown(),
-});
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 
-export interface Config {
-  password: string;
-  origin?: string;
+export interface Config extends OwnerConfig {
   name: string;
   contact?: string;
 }
 
 export function createApp(db: Database, config: Config, providers = createProviders(db, config.contact)) {
-  const owner = createOwner(db, config.password, config.origin?.startsWith('https:') ?? false);
-  db.run('CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY CHECK (id=1), value TEXT NOT NULL)');
-  const saved = db.query<{ value: string }, []>('SELECT value FROM preferences').get();
-  let settings = saved ? settingsSchema.parse(JSON.parse(saved.value)) : defaults;
-  function persist(next: Settings) {
-    db.run('INSERT OR REPLACE INTO preferences VALUES (1, ?)', [JSON.stringify(next)]);
-    settings = next;
-  }
-  const store = createStore(db);
-  const monitor = createMonitor(db, store, providers, () => settings);
-  const tracksEnabled =
-    providers.name !== 'FlightAware' && process.env.TRACKS_ENABLED?.trim().toLowerCase() !== 'false';
-  const tracker = createTracker(db, store, monitor.reports, tracksEnabled);
-  const restore = db.transaction((data: z.infer<typeof backupSchema>) => {
-    store.replace(data.flights);
-    tracker.restore(data.tracks);
-    monitor.clear();
-    // Restore never silently publishes a different person's trip history.
-    persist({ ...data.settings, showTrips: false, showStats: false });
-  });
+  const owner = createOwner(db, config);
+  const actions = createActions(db, providers, config.name, config.contact);
+  const { store, monitor, tracker } = actions;
 
   async function handle(req: Request, address = 'local'): Promise<Response> {
-    const path = new URL(req.url).pathname;
+    const url = new URL(req.url);
+    const path = url.pathname;
+    const origin = req.headers.get('origin');
+    const appOrigin = config.origin ?? url.origin;
+    const hook = path.match(/^\/api\/webhook\/([^/]+)$/);
+    if ((req.method === 'POST' || path === '/mcp') && !hook && origin && origin !== appOrigin)
+      return fail(403, 'Use the configured app address.');
+    if (path === '/mcp') {
+      // No device cookies, password fallback or reusable MCP sessions.
+      if (!owner.mcp.authorized(req)) {
+        return Response.json({ error: 'Use a Bearer token from Settings > MCP access.' }, {
+          status: 401, headers: { 'WWW-Authenticate': 'Bearer realm="TakeOff"' },
+        });
+      }
+      if (req.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
+      const { handleMcp } = await import('./mcp');
+      return handleMcp(req, actions, appOrigin);
+    }
     if (req.method === 'GET' && path === '/api/profile') {
-      const view = profile(config.name, settings, store.flights(), monitor.reports());
+      const view = actions.publicProfile();
       return view ? Response.json(view) : fail(404, 'This page is not shared.');
     }
-    const hook = path.match(/^\/api\/webhook\/([^/]+)$/);
     const post = req.method === 'POST';
+    const mcpToken = path === '/api/mcp/token';
     if (!post && req.method !== 'GET') return fail(405, 'Method not allowed.');
+    const login = path === '/api/login';
+    if (!post && login) return Response.json(owner.methods);
+    if (!post && owner.oidc && path === owner.oidc.callback) return owner.oidc.finish(req);
+    const startOidc = post && path === '/api/oidc/start';
+    const sharedTrip = post && path === '/api/trip';
     const session = owner.session(req);
-    if (!session && !hook && path !== '/api/login') return fail(401, 'Sign in to reconnect this device.');
+    if (!session && !hook && !login && !startOidc && !sharedTrip) return fail(401, 'Sign in to reconnect this device.');
     if (!post) {
+      if (mcpToken) return owner.mcp.status(`${appOrigin}/mcp`);
       if (path === '/api/overview') {
         return Response.json({
-          name: config.name,
-          contact: providers.name === 'AeroDataBox' ? config.contact : undefined,
-          settings,
-          health: monitor.health(),
-          usage: {
-            ...providers.primary.usage(),
-            ...(providers.name === 'FlightAware'
-              ? { provider: providers.name }
-              : { provider: providers.name, ...providers.regional.usage() }),
-          },
+          ...actions.info(),
           reports: monitor.reports(),
           tracks: tracker.list(),
         } satisfies Overview);
       }
       if (path === '/api/backup') {
         return Response.json(
-          { version: 1, settings, flights: store.flights(), tracks: tracker.backup() },
+          actions.backup(),
           {
             headers: {
               'Content-Disposition': `attachment; filename="TakeOff-${new Date().toISOString().slice(0, 10)}.json"`,
@@ -97,13 +72,10 @@ export function createApp(db: Database, config: Config, providers = createProvid
       }
       return fail(404, 'Not found.');
     }
-    const origin = req.headers.get('origin');
-    if (!hook && origin && origin !== (config.origin ?? new URL(req.url).origin))
-      return fail(403, 'Use the configured app address.');
     if (!req.headers.get('content-type')?.toLowerCase().startsWith('application/json'))
       return fail(415, 'Expected a JSON request.');
     const limit =
-      path === '/api/restore' ? 256 : path.startsWith('/api/tracks/') ? 32 : path === '/api/login' ? 0.01 : 4;
+      path === '/api/restore' ? 256 : path.startsWith('/api/tracks/') ? 32 : login || startOidc || mcpToken || sharedTrip ? 0.01 : 4;
     if (Number(req.headers.get('content-length')) > limit * 1024 * 1024) return fail(413, 'File too large.');
     let body: unknown;
     try {
@@ -111,27 +83,37 @@ export function createApp(db: Database, config: Config, providers = createProvid
     } catch {
       return fail(400, 'Invalid JSON.');
     }
+    if (sharedTrip) {
+      const input = z.strictObject({ token: z.uuid() }).safeParse(body);
+      const legs = input.success && actions.sharedTrip(input.data.token);
+      return legs ? Response.json(legs) : fail(404, 'This trip is not shared.');
+    }
     if (hook)
       return (await monitor.webhook(hook[1], body)) ? Response.json({ ok: true }) : fail(404, 'Not found.');
-    if (path === '/api/login') return owner.login((body as { password?: unknown } | null)?.password, address);
+    if (login) return owner.login((body as { password?: unknown } | null)?.password, address);
+    if (startOidc) {
+      if (!owner.oidc) return fail(404, 'OpenID Connect is disabled.');
+      return owner.oidc.start((body as { returnTo?: unknown } | null)?.returnTo);
+    }
     if (!session) return fail(401, 'Sign in first.');
+    if (mcpToken) return owner.mcp.change(`${appOrigin}/mcp`, body);
+    if (path === '/api/trip-link') {
+      const input = tripLinkRequest.safeParse(body);
+      if (!input.success) return fail(400, 'Choose a trip and a link action.');
+      const link = store.links.manage(appOrigin, input.data);
+      return link ? Response.json(link) : fail(409, 'Sync this trip and make sure it isn’t hidden.');
+    }
     if (path === '/api/logout') return owner.logout(session);
     if (path === '/api/sync') {
       const reply = store.sync(body);
       monitor.confirmed(reply.rows);
       return Response.json(reply);
     }
-    if (path === '/api/settings') {
-      // Changing an alert on a stale device must not re-enable public sharing.
-      const next = { ...settings, ...settingsSchema.partial().strict().parse(body) };
-      persist(next);
-      return Response.json(next);
-    }
+    if (path === '/api/settings') return Response.json(actions.updateSettings(settingsPatch.parse(body)));
     if (path === '/api/restore') {
-      const data = backupSchema.parse(body);
-      if (new Set(data.flights.map((f) => f.id)).size !== data.flights.length)
-        return fail(400, 'Backup contains duplicate IDs.');
-      restore(data);
+      const data = backupSchema.safeParse(body);
+      if (!data.success) return fail(400, data.error.issues[0].message);
+      actions.restore(data.data);
     } else if (path === '/api/search') {
       return Response.json(await monitor.search(searchSchema.parse(body)));
     } else if (path === '/api/refresh') {
@@ -150,11 +132,5 @@ export function createApp(db: Database, config: Config, providers = createProvid
     return Response.json({ ok: true });
   }
 
-  function tick() {
-    void monitor.tick().catch(() => console.error('Monitoring cycle failed.'));
-    if (tracksEnabled) {
-      void tracker.tick().catch(() => console.error('Track update failed.'));
-    }
-  }
-  return { handle, tick };
+  return { handle, tick: actions.tick };
 }
