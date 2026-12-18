@@ -13,7 +13,17 @@
   </head>
   <body>
     <div id="root"></div>
-    <noscript>TakeOff needs JavaScript to display saved trips.</noscript>
+    <noscript>
+      <main class="status-page">
+        <div class="status-pass">
+          <div class="status-copy">
+            <h1>JavaScript is off</h1>
+            <p>Enable JavaScript and reload to view trips.</p>
+          </div>
+          <span class="brand"><img src="/mark.svg" width="28" height="28" alt="" />TakeOff</span>
+        </div>
+      </main>
+    </noscript>
     <script src="../client/index.tsx" type="module"></script>
   </body>
 </html>

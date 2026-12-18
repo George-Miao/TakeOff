@@ -98,6 +98,16 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
     if (from) void navigate(-1);
     else void navigate(paths.flights, { replace: true });
   }
+  if (!store.ready && store.error) {
+    return (
+      <StatusPage
+        title="Can’t open your logbook"
+        action={<button className="btn primary" type="button" onClick={() => window.location.reload()}>Reload</button>}
+      >
+        {store.error}
+      </StatusPage>
+    );
+  }
   const props: FlightActions = {
     flights: store.flights,
     reports: data.reports,

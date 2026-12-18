@@ -55,8 +55,9 @@ export function Entries({ flights, inspect, edit }: Pick<FlightActions, 'flights
         <Dropdown className="lb-filter" label="Filter entries" items={filters} value={filter} onChange={setFilter} />
       </div>
       {results.length === 0 ? (
-        <div className="lb-no-results">
-          <p>No entries match these filters.</p>
+        <div className="empty-state">
+          <h3>No matching entries</h3>
+          <p>Try a different flight, city or airline.</p>
           <button
             type="button"
             className="btn"

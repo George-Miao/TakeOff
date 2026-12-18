@@ -285,11 +285,11 @@ function BatchReview({ batch, restart, flights, save, close }: Props & { batch: 
           />
         ))}
         {!filtered.length && (
-          <p className="muted">
-            {filter === 'review' && !plan.attention ? 'No unresolved rows.' : 'No matching rows.'}{' '}
+          <div className="empty-state">
+            <h3>{filter === 'review' && !plan.attention ? 'No unresolved rows' : 'No matching rows'}</h3>
             <button
               type="button"
-              className="ti-link"
+              className="btn"
               onClick={() => {
                 setFilter('all');
                 setSearch('');
@@ -297,7 +297,7 @@ function BatchReview({ batch, restart, flights, save, close }: Props & { batch: 
             >
               Show all
             </button>
-          </p>
+          </div>
         )}
       </div>
       <div className="ti-actions ti-review-bar">

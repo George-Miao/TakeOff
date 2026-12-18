@@ -88,3 +88,28 @@ test('a public profile never falls back to the owner offline shell', async ({ ow
   await owner.context().setOffline(true);
   await expect(owner.reload()).rejects.toThrow(/ERR_INTERNET_DISCONNECTED/);
 });
+
+test('retry keeps the original shared page and distinguishes a temporary failure from a private link', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 690 });
+  for (const [url, endpoint, title] of [
+    ['/profile/logbook', 'profile', 'Private profile'],
+    [`/trip#${crypto.randomUUID()}`, 'trip', 'Trip link unavailable'],
+  ]) {
+    await page.route(`**/api/${endpoint}`, (route) => route.abort(), { times: 1 });
+    await page.goto(url);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Can’t load this ${endpoint}`);
+    await page.getByRole('button', { name: 'Try again' }).press('Enter');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+    await expect(page).toHaveURL(url);
+  }
+});
+
+test('an unknown document keeps its 404 status and never opens the owner dashboard', async ({ owner }) => {
+  const response = await owner.goto('/missing/page');
+  expect(response?.status()).toBe(404);
+  await expect(owner.getByRole('heading', { level: 1 })).toHaveText('Page not found');
+  await expect(owner.getByRole('navigation')).toHaveCount(0);
+  await owner.getByRole('link', { name: 'Open TakeOff' }).click();
+  await expect(owner.getByRole('heading', { level: 1 })).toHaveText('Flights');
+});

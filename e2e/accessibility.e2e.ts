@@ -17,6 +17,10 @@ test.describe('Accessibility', { tag: '@a11y' }, () => {
     const input = page.getByLabel('Owner password');
     await expect(input).toBeVisible();
     await audit(page, 'Sign in');
+    await page.goto('/profile');
+    await expect(page.getByRole('heading', { name: 'Private profile' })).toBeVisible();
+    await audit(page, 'Private profile');
+    await page.goto('/flights');
     await input.fill(password);
     await input.press('Enter');
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Flights');

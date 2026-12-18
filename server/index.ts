@@ -84,6 +84,8 @@ const server = Bun.serve({
             : 'no-cache',
       );
       if (resource === '/manifest.webmanifest') res.headers.set('Content-Type', 'application/manifest+json');
+    } else if ((req.method === 'GET' || req.method === 'HEAD') && req.headers.get('accept')?.includes('text/html')) {
+      res = new Response(Bun.file('dist/index.html'), { status: 404, headers: { 'Cache-Control': 'no-store' } });
     } else res = new Response('Not found', { status: 404 });
     res.headers.set('X-Robots-Tag', 'noindex, nofollow');
     res.headers.set('X-Content-Type-Options', 'nosniff');
