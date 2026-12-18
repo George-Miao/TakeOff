@@ -8,13 +8,19 @@ A self-hosted flight tracker and personal logbook. Install it as a web app, take
 
 ![TakeOff showing a flight logbook on desktop and an upcoming trip on mobile](docs/takeoff.webp)
 
-- **Flights** - See departure and arrival times in local time, layovers and live updates in one itinerary.
+- **Flights** - See local times, layovers and live updates. Save gates and terminals for both airports. Live updates take priority. If no terminal is reported or saved, TakeOff can show the operating airline's usual terminal, even offline.
 - **Logbook** - Import a byAir or Flighty CSV in Settings. Explore your routes on the globe and compare years by distance, flight time and delays.
-- **Public profile** - Share upcoming trips, logbook statistics or both at `/profile`. Sharing is off by default. Hidden trips, FlightAware data, booking details and individual logbook entries stay private.
+- **Public profile** - Share upcoming trips, logbook statistics or both at `/profile`. Sharing is off by default. Hidden trips, live FlightAware reports, booking details and individual logbook entries stay private.
+- **Trip links** - Open a flight and choose **Trip > Share > Create link**. Anyone with the link can see that itinerary with live status, delays, gates and terminals, even with your public profile off. Revoke it there, or hide, split or merge the trip to disable the link.
 
 ## Self-host
 
-Create a `.env` file with `OWNER_PASSWORD` (at least 12 characters) and `PUBLIC_URL` (your HTTPS origin, such as `https://flights.example.com`).
+Create a `.env` file with `PUBLIC_URL` (your HTTPS origin, such as `https://flights.example.com`) and at least one sign-in method:
+
+- **Password** - Set `OWNER_PASSWORD` to at least 12 characters.
+- **OpenID Connect** - Register a confidential web client with redirect URI `<PUBLIC_URL>/api/oidc/callback`, authorization code with PKCE (S256) and the `openid` scope. Set `OIDC_ISSUER` to the exact issuer URL and supply `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`. Set `OIDC_SUB` to the owner's exact `sub` claim for this client, not their email.
+
+Set both to offer either method for the same logbook. Omit `OWNER_PASSWORD` for OIDC only. Changing sign-in credentials revokes existing server sessions.
 
 ```sh
 docker compose up -d --build
@@ -22,7 +28,15 @@ docker compose up -d --build
 
 Point your HTTPS reverse proxy at `127.0.0.1:3000`. Compose keeps the SQLite database in a named volume.
 
+To use a prebuilt image, replace `build: .` in `compose.yaml` with `image: ghcr.io/george-miao/takeoff:<sha>`. Each push uses the first seven characters of the commit SHA as the tag.
+
 Manual entry and imports need no API keys. For flight lookup, set either `FLIGHTAWARE_KEY` or `AERODATABOX_KEY`. Set `TRACKS_ENABLED=false` to skip automatic track downloads.
+
+## Connect an agent
+
+In **Settings > MCP access**, copy the URL and generate a token. Add a **Streamable HTTP** server to your agent using the copied URL (`https://flights.example.com/mcp`) and set `Authorization: Bearer <token>` in its secret settings. Use HTTPS outside loopback.
+
+The token grants full read and write access, including hidden trips, notes, public sharing and backup restore. It is shown once. Rotating or revoking it disconnects every agent using it. Changing owner credentials also revokes it. Passwords and browser sessions are not MCP credentials.
 
 ## Develop
 
@@ -32,4 +46,12 @@ bun install --frozen-lockfile
 dev
 ```
 
-Open [localhost:3000](http://127.0.0.1:3000). If `OWNER_PASSWORD` is unset, `dev` prints the path to your local password file.
+Open [127.0.0.1:3000](http://127.0.0.1:3000) or `http://<LAN-IP>:3000` on a trusted network. `dev` listens on all IPv4 interfaces. Use `HOST=127.0.0.1 dev` for local access only. LAN HTTP is unencrypted and does not support offline mode or push notifications.
+
+With neither sign-in method configured, `dev` prints the path to a generated local password file. For local OIDC, register `http://127.0.0.1:3000/api/oidc/callback`.
+
+### Storybook
+
+Run `bun run storybook` and open [127.0.0.1:6006](http://127.0.0.1:6006). Browse full views or individual components, try the phone and tablet viewports, and replay interactions. Stories use synthetic flights and a fixed clock. No app server, provider keys or personal logbook are needed.
+
+`bun run build-storybook` writes a standalone catalog to `storybook-static/`. Serve that directory as a static site.
