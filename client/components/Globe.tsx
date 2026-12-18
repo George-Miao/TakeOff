@@ -126,16 +126,25 @@ function prepare(routes: Route[], viewKey?: string): Scene {
     const to = pin(route.to);
     if (route.position) planes.push(lonLat(route.position));
     let recorded = false;
-    if (route.paths)
+    let previous: Coord | undefined;
+    if (route.paths) {
       for (const path of route.paths) {
         if (!path.length) continue;
-        if (path.length === 1) samples.push(lonLat(path[0]));
+        const line = path.map(lonLat);
+        // Bridge gaps in the same stroke, without adding fixes to the recording.
+        // The two sides of a date-line split already meet on the sphere.
+        if (previous && geoDistance(previous, line[0]) > 1e-6) {
+          direct.coordinates.push([previous, line[0]]);
+          recorded = true;
+        }
+        previous = line[line.length - 1];
+        if (line.length === 1) samples.push(line[0]);
         else {
-          // Independent line strings deliberately leave holes where coverage was lost.
-          tracks.coordinates.push(path.map(lonLat));
+          tracks.coordinates.push(line);
           recorded = true;
         }
       }
+    }
     if (recorded || !from || !to || from === to) continue;
     const key = from.code < to.code ? `${from.code}:${to.code}` : `${to.code}:${from.code}`;
     if (connections.has(key)) continue;
