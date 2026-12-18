@@ -9,7 +9,11 @@ services:
     volumes:
       - takeoff:/data
     environment:
-      OWNER_PASSWORD: ${OWNER_PASSWORD:?Set a private owner password with at least 12 characters}
+      OWNER_PASSWORD: ${OWNER_PASSWORD:-}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_SUB: ${OIDC_SUB:-}
       PUBLIC_URL: ${PUBLIC_URL:?Set the externally accessible HTTPS origin without a path}
       PROFILE_NAME: ${PROFILE_NAME:-My travels}
       CONTACT_EMAIL: ${CONTACT_EMAIL:-}

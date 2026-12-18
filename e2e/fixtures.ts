@@ -7,9 +7,10 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { expect, test as base, type Page } from '@playwright/test';
 
-export const test = base.extend<{ password: string; owner: Page }>({
+export const test = base.extend<{ password: string; auth: Record<string, string>; owner: Page }>({
   password: async ({ }, use) => use(randomUUID()),
-  baseURL: async ({ password }, use) => {
+  auth: async ({ password }, use) => use({ OWNER_PASSWORD: password }),
+  baseURL: async ({ auth }, use) => {
     await using data = await mkdtempDisposable(join(tmpdir(), 'takeoff-'));
     const server = spawn('bun', ['--no-env-file', '--no-install', 'server/index.ts'], {
       cwd: new URL('../', import.meta.url),
@@ -19,7 +20,7 @@ export const test = base.extend<{ password: string; owner: Page }>({
         HOST: '127.0.0.1',
         PORT: '0',
         DATA_DIR: data.path,
-        OWNER_PASSWORD: password,
+        ...auth,
         TRACKS_ENABLED: 'false',
         DO_NOT_TRACK: '1',
       },

@@ -1,37 +1,37 @@
 import { Database } from 'bun:sqlite';
-import { mkdirSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { z } from 'zod';
 import { createApp } from './app';
+import { readOidc } from './oidc';
 import { isOwnerPage, pageRoutes, publicPages } from '../shared/navigation';
 
 const development = Bun.argv.includes('--dev');
 const {
   DATA_DIR = 'data',
   PORT = '3000',
-  HOST = development ? '127.0.0.1' : '0.0.0.0',
+  HOST = '0.0.0.0',
   PUBLIC_URL,
   OWNER_PASSWORD,
   PROFILE_NAME,
   CONTACT_EMAIL,
 } = process.env;
-if (!OWNER_PASSWORD) throw new Error('Set OWNER_PASSWORD to at least 12 characters before starting TakeOff.');
-if (PUBLIC_URL) {
-  const url = new URL(PUBLIC_URL);
-  if (url.pathname !== '/' || url.search || url.hash || url.protocol !== 'https:')
-    throw new Error('PUBLIC_URL must be the HTTPS origin, for example https://flights.example.org');
-}
+const oidc = readOidc(process.env);
+const url = PUBLIC_URL ? URL.parse(PUBLIC_URL) : null;
+if (PUBLIC_URL && (!url || url.pathname !== '/' || url.username || url.password || url.search || url.hash || url.protocol !== 'https:'))
+  throw new Error('PUBLIC_URL must be the HTTPS origin, for example https://flights.example.org');
 if (process.env.NODE_ENV === 'production' && !PUBLIC_URL) throw new Error('Production requires PUBLIC_URL.');
 if (CONTACT_EMAIL) z.email().parse(CONTACT_EMAIL);
 mkdirSync(DATA_DIR, { recursive: true });
+let password = OWNER_PASSWORD;
+if (development && !password && !oidc) {
+  const file = `${DATA_DIR}/owner-password`;
+  if (!existsSync(file)) writeFileSync(file, crypto.randomUUID(), { flag: 'wx', mode: 0o600 });
+  password = readFileSync(file, 'utf8').trimEnd();
+  console.log(`Local owner password file: ${file}`);
+}
 const db = new Database(`${DATA_DIR}/TakeOff.sqlite`, { create: true, strict: true });
 db.run('PRAGMA journal_mode=WAL');
 db.run('PRAGMA foreign_keys=ON');
-const app = createApp(db, {
-  password: OWNER_PASSWORD,
-  origin: PUBLIC_URL ? new URL(PUBLIC_URL).origin : undefined,
-  name: PROFILE_NAME || 'My travels',
-  contact: CONTACT_EMAIL || undefined,
-});
 const assets = new Set(readdirSync('dist').map((name) => `/${name}`));
 // The production image contains dist, not the HTML source or its client imports.
 const page = development ? (await import('../public/index.html')).default : undefined;
@@ -42,7 +42,7 @@ const server = Bun.serve({
   port: Number(PORT),
   maxRequestBodySize: 256 * 1024 * 1024,
   idleTimeout: 90,
-  async fetch(req, server) {
+  async fetch(req, server): Promise<Response> {
     const path = new URL(req.url).pathname;
     const profile = publicPages.includes(path);
     const resource = isOwnerPage(path) || profile ? '/index.html' : path;
@@ -87,7 +87,7 @@ const server = Bun.serve({
     } else res = new Response('Not found', { status: 404 });
     res.headers.set('X-Robots-Tag', 'noindex, nofollow');
     res.headers.set('X-Content-Type-Options', 'nosniff');
-    res.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.headers.set('Referrer-Policy', path.startsWith('/api/oidc/') ? 'no-referrer' : 'strict-origin-when-cross-origin');
     res.headers.set(
       'Content-Security-Policy',
       "default-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
@@ -95,6 +95,15 @@ const server = Bun.serve({
     return res;
   },
 });
-console.log(`TakeOff listening on ${server.url}`);
+// A wildcard bind address isn't a browser origin. Keep local OIDC callbacks on loopback.
+const address = development && HOST === '0.0.0.0' ? `http://127.0.0.1:${server.port}` : server.url.origin;
+const app = createApp(db, {
+  password,
+  oidc,
+  origin: url?.origin ?? (oidc ? address : undefined),
+  name: PROFILE_NAME || 'My travels',
+  contact: CONTACT_EMAIL || undefined,
+});
+console.log(`TakeOff listening on ${address}`);
 app.tick();
 setInterval(app.tick, 60_000);

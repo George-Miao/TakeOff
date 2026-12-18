@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import type { Overview } from '@shared/http';
-import { Brand } from '@/components/Shell';
+import { OpeningSkeleton } from '@/components/Skeleton';
 import { Dashboard } from '@/components/Dashboard';
 import { SignIn } from '@/pages/SignIn';
 import { api } from '@/utils/api';
 import { readDevice, saveDevice } from '@/utils/device';
 
 export function Owner() {
+  const [params, setParams] = useSearchParams();
   const [initial, setInitial] = useState<Overview | null>();
   const [reason, setReason] = useState('');
   const [worker, setWorker] = useState(false);
@@ -38,12 +40,24 @@ export function Owner() {
     };
     window.addEventListener('needs-login', reconnect);
     void (async () => {
-      try {
-        const cached = await readDevice();
-        if (cached) setInitial(cached);
-        else {
-          setInitial(null);
+      const result = params.get('oidc');
+      if (result) {
+        setParams({}, { replace: true });
+        if (result === 'success') {
+          try {
+            await load();
+            return;
+          } catch {
+            setReason('Could not open your logbook. Connect and sign in again.');
+          }
+        } else {
+          setReason('OpenID Connect sign-in failed. Try again with the owner account.');
         }
+        setInitial(null);
+        return;
+      }
+      try {
+        setInitial((await readDevice()) ?? null);
       } catch {
         setReason('Enable browser storage to open TakeOff.');
         setInitial(null);
@@ -54,12 +68,7 @@ export function Owner() {
       window.removeEventListener('needs-login', reconnect);
     };
   }, []);
-  if (initial === undefined)
-    return (
-      <div className="loading">
-        <Brand />
-      </div>
-    );
+  if (initial === undefined) return <OpeningSkeleton />;
   return initial ? (
     <Dashboard initial={initial} worker={worker} exit={() => setInitial(null)} />
   ) : (
