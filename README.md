@@ -30,7 +30,9 @@ Point your HTTPS reverse proxy at `127.0.0.1:3000`. Compose keeps the SQLite dat
 
 To use a prebuilt image, replace `build: .` in `compose.yaml` with `image: ghcr.io/george-miao/takeoff:<sha>`. Each push uses the first seven characters of the commit SHA as the tag.
 
-Manual entry and imports need no API keys. For flight lookup, set either `FLIGHTAWARE_KEY` or `AERODATABOX_KEY`. Set `TRACKS_ENABLED=false` to skip automatic track downloads.
+Manual entry and imports need no API keys. For flight lookup, set either `FLIGHTAWARE_KEY` or `AERODATABOX_KEY`.
+
+TakeOff searches the adsb.lol archives for arrived flights from every source, including FlightAware. The archives start on February 16, 2023. Searches stream entire UTC days and can use substantial bandwidth. Set `TRACKS_ENABLED=false` to disable automatic downloads and recording. FlightAware remains the only live feed when configured.
 
 ## Connect an agent
 
@@ -49,6 +51,8 @@ dev
 Open [127.0.0.1:3000](http://127.0.0.1:3000) or `http://<LAN-IP>:3000` on a trusted network. `dev` listens on all IPv4 interfaces. Use `HOST=127.0.0.1 dev` for local access only. LAN HTTP is unencrypted and does not support offline mode or push notifications.
 
 With neither sign-in method configured, `dev` prints the path to a generated local password file. For local OIDC, register `http://127.0.0.1:3000/api/oidc/callback`.
+
+The development shell disables automatic track downloads by default. Run `TRACKS_ENABLED=true dev` to enable them.
 
 ### Storybook
 

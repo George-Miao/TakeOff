@@ -411,7 +411,7 @@ export function Preferences({
             <details className="source-info">
               <summary>Coverage and setup</summary>
               {flightAware ? (
-                <p>FlightAware only. Each status page uses 1 unit, each schedule page 4. Resets monthly.</p>
+                <p>Live updates use FlightAware. Each status page uses 1 unit, each schedule page 4. Resets monthly.</p>
               ) : (
                 <>
                   <p>

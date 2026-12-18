@@ -73,13 +73,12 @@ function signature(f: Flight, kind: Kind) {
 export function createTracker(
   db: Database,
   store: Store,
-  reports: () => Record<string, Report[]>,
+  reports: (() => Record<string, Report[]>) | undefined,
   enabled: boolean,
 ) {
-  const remote = (f: Flight) => enabled && f.source !== 'flightaware';
   const disabled = 'Automatic recording and archive downloads are disabled on the host.';
   const directory = archiveDirectory();
-  const poll = createPositions(db);
+  const live = enabled && reports ? { reports, poll: createPositions(db) } : undefined;
   let active: { cancel: AbortController; tokens: Set<string> } | undefined;
   let polling = false;
   db.exec(`
@@ -142,7 +141,7 @@ export function createTracker(
 
   function valid(ref: Ref, f: Flight | undefined): f is Flight {
     if (!f || signature(f, ref.kind) !== ref.signature) return false;
-    if (ref.kind !== 'owner' && f.source === 'flightaware') return false;
+    if (ref.kind === 'live' && f.source === 'flightaware') return false;
     if (ref.kind === 'archive') return f.outcome === 'flown';
     return ref.kind !== 'live' || !(f.outcome === 'canceled' || f.outcome === 'skipped');
   }
@@ -178,7 +177,7 @@ export function createTracker(
 
   const prepare = db.transaction((flights: Map<string, Flight>, existing: Map<string, Ref>) => {
     for (const f of flights.values()) {
-      if (!remote(f) || f.outcome !== 'flown') continue;
+      if (f.outcome !== 'flown') continue;
       const ref = existing.get(f.id);
       if (ref && ref.kind !== 'live') continue;
       if (ref) {
@@ -197,11 +196,12 @@ export function createTracker(
   });
 
   async function record(flights: Map<string, Flight>, existing: Map<string, Ref>) {
+    if (!live) return;
     polling = true;
     try {
-      const updates = reports();
+      const updates = live.reports();
       for (const f of flights.values()) {
-        if (!remote(f) || (f.outcome !== 'planned' && f.outcome !== 'review')) continue;
+        if (f.source === 'flightaware' || (f.outcome !== 'planned' && f.outcome !== 'review')) continue;
         const old = existing.get(f.id);
         if (old && old.kind !== 'live') continue;
         const query = target(f, updates[f.id] ?? [], Date.now());
@@ -236,11 +236,11 @@ export function createTracker(
         }
         const last = track?.paths.at(-1)?.at(-1);
         const previous: Fix | undefined = last?.[2] != null ? [last[0], last[1], last[2]] : undefined;
-        const result = await poll(f, query, previous, data.aircraft);
+        const result = await live.poll(f, query, previous, data.aircraft);
         const fresh = store.flight(f.id);
         if (!result || !valid(ref, fresh) || fresh.outcome !== 'planned' || current.get(f.id)?.token !== ref.token)
           continue;
-        const latest = target(fresh, reports()[f.id] ?? [], Date.now());
+        const latest = target(fresh, live.reports()[f.id] ?? [], Date.now());
         if (
           !latest ||
           typeof latest === 'string' ||
@@ -424,7 +424,7 @@ export function createTracker(
   type Display = TrackInfo & { remoteDisabled?: true };
 
   function display(f: Flight, info?: Display): Display | undefined {
-    if (remote(f)) return info;
+    if (f.outcome === 'flown' ? enabled : live && f.source !== 'flightaware') return info;
     if (
       (!info && (f.outcome === 'flown' || f.outcome === 'planned')) ||
       info?.state === 'queued' ||
@@ -433,7 +433,7 @@ export function createTracker(
       return {
         state: info?.track ? 'ready' : 'missing',
         track: info?.track,
-        message: disabled,
+        message: enabled ? 'Live position recording is unavailable for this flight.' : disabled,
         remoteDisabled: true,
       };
     }
@@ -484,7 +484,7 @@ export function createTracker(
       const saved: RecordData = JSON.parse(previous.data);
       replace(f, { kind: 'owner', info: choose(saved.info, body.key) });
     } else {
-      if (!remote(f)) throw new Error(disabled);
+      if (!enabled) throw new Error(disabled);
       if (previous && valid(previous, f) && JSON.parse(previous.data).info.state === 'failed') {
         const work = jobs(id);
         for (const job of work) {

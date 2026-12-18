@@ -43,9 +43,10 @@ export function createActions(db: Database, providers: Providers, name: string, 
   }
   const store = createStore(db);
   const monitor = createMonitor(db, store, providers, () => settings);
-  const tracksEnabled =
-    providers.name !== 'FlightAware' && process.env.TRACKS_ENABLED?.trim().toLowerCase() !== 'false';
-  const tracker = createTracker(db, store, monitor.reports, tracksEnabled);
+  const tracksEnabled = process.env.TRACKS_ENABLED?.trim().toLowerCase() !== 'false';
+  // FlightAware is the sole live feed when configured. Archives don't need live reports.
+  const liveReports = providers.name === 'FlightAware' ? undefined : monitor.reports;
+  const tracker = createTracker(db, store, liveReports, tracksEnabled);
   const restore = db.transaction((data: z.infer<typeof backupSchema>) => {
     store.replace(data.flights);
     tracker.restore(data.tracks);

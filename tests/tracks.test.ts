@@ -2,7 +2,8 @@ import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
 import { gzipSync } from 'node:zlib';
 import { pack } from 'tar-stream';
-import type { Flight, Point, Report } from '../shared/model';
+import { localParts } from '../shared/airports';
+import { flightSchema, type Flight, type Point, type Report } from '../shared/model';
 import { createStore } from '../server/store';
 import { createTracker } from '../server/tracks';
 import { parseReleases, scan, type Cursor } from '../server/provider/adsblol/archive';
@@ -237,11 +238,40 @@ test('offline samples break at the antimeridian without changing the stored obse
   ]);
 });
 
-test('a saved FlightAware flight cannot opt into ADS-B backfill after switching providers', async () => {
+test('every arrived source queues for the archive without a live feed and survives a provider switch', async () => {
+  using db = new Database(':memory:', { strict: true });
+  const store = createStore(db);
+  // A just-landed flight is inside the three-hour wait for its daily archive, even across UTC midnight.
+  const now = Date.now();
+  const takeoff = new Date(now - 70 * minute).toISOString();
+  const landing = new Date(now - 10 * minute).toISOString();
+  const flights = flightSchema.shape.source.options.map((source) => ({
+    ...trip, id: crypto.randomUUID(), source, takeoff, landing, date: localParts(takeoff, trip.from).date,
+  }));
+  const planned: Flight = { ...trip, source: 'flightaware', outcome: 'planned', takeoff: undefined, landing: undefined };
+  store.replace([...flights, planned]);
+  const tracker = createTracker(db, store, undefined, true);
+  await tracker.tick();
+  const tracks = tracker.list();
+  for (const flight of flights) expect(tracks[flight.id].state).toBe('queued');
+  expect(tracks[planned.id]).toMatchObject({ state: 'missing', remoteDisabled: true });
+  const saved = flights.find((f) => f.source === 'flightaware')!;
+  const switched = createTracker(db, store, () => ({}), true);
+  expect(switched.read(saved.id)?.state).toBe('queued');
+  await switched.change(saved.id, { action: 'skip' });
+  await switched.tick();
+  expect(switched.read(saved.id)?.state).toBe('missing');
+  await switched.change(saved.id, { action: 'retry' });
+  expect(switched.read(saved.id)?.state).toBe('queued');
+});
+
+test('the host can still disable downloads without blocking owner uploads', async () => {
   using db = new Database(':memory:', { strict: true });
   const store = createStore(db);
   store.replace([{ ...trip, source: 'flightaware' }]);
-  const tracker = createTracker(db, store, () => ({}), true);
+  const tracker = createTracker(db, store, () => ({}), false);
+  await tracker.tick();
+  expect(tracker.read(trip.id)).toMatchObject({ state: 'missing', remoteDisabled: true });
   await expect(tracker.change(trip.id, { action: 'retry' })).rejects.toThrow('disabled');
   const xml = '<kml><LineString><coordinates>-122.38,37.62 -118.41,33.94</coordinates></LineString></kml>';
   await tracker.change(trip.id, { action: 'upload', xml });
