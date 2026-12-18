@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Flight, Track, TrackInfo } from '../../shared/model';
 import type { Cursor } from '../provider/adsblol/archive';
 import type { Aircraft } from '../provider/adsblol/live';
-import type { Matches } from '../provider/adsblol/match';
+import { maxDropped, type Matches } from '../provider/adsblol/match';
 import { compact, day, itinerary, type Choice } from './paths';
 
 export type Kind = 'owner' | 'archive' | 'live';
@@ -70,7 +70,11 @@ const job = z.strictObject({
   due: stamp.nullable(),
   attempts: z.int().min(0).max(3),
   cursor: cursor.optional(),
-  matches: z.strictObject({ fragments: z.array(fragment).max(16), overflow: z.boolean() }),
+  matches: z.strictObject({
+    fragments: z.array(fragment).max(16),
+    overflow: z.boolean(),
+    dropped: z.array(aircraft.shape.hex).max(maxDropped).optional(),
+  }),
 });
 const backup = z.strictObject({
   version: z.literal(1),

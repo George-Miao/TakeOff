@@ -9,9 +9,11 @@ export interface Fragment {
   openEnd: boolean;
   points: Fix[];
 }
+export const maxDropped = 1024;
 export interface Matches {
   fragments: Fragment[];
   overflow: boolean;
+  dropped?: string[];
 }
 
 export function tail(value: unknown) {
@@ -90,8 +92,10 @@ function assess(leg: Itinerary, fragment: Pick<Fragment, 'registration' | 'callS
   const from = startDistance <= near && first[2] <= leg.latest;
   const to = endDistance <= near && (leg.arrival == null || last[2] >= leg.arrival - 120 * minute);
   const registration = !!leg.registration && leg.registration === fragment.registration?.replaceAll('-', '');
-  const exact = !!leg.exact && leg.exact === fragment.callSign;
-  const suffix = !!leg.suffix && fragment.callSign?.match(/^[A-Z]{3}(\d{1,4}[A-Z]?)$/)?.[1] === leg.suffix;
+  const number = fragment.callSign?.match(/^([A-Z]{3})(\d{1,4}[A-Z]?)$/);
+  const suffix = !!number && number[2] === leg.suffix;
+  const exact =
+    (!!leg.exact && leg.exact === fragment.callSign) || (suffix && !!leg.regionals?.includes(number[1]));
   if (!from && !to && !registration && !exact) return;
   if (leg.registration && fragment.registration && !registration) return;
   const excess = Math.max(150, leg.direct * 0.4);
@@ -119,8 +123,20 @@ function retain(leg: Itinerary, matches: Matches, part: Fragment) {
   if (at === -1) fragments.push(part);
   else fragments.splice(at, 0, part);
   if (fragments.length > 16) {
-    fragments.pop();
-    matches.overflow = true;
+    const removed = fragments.pop()!;
+    if (matches.overflow) return;
+    const lost = evidence(leg, removed)!;
+    if (lost.registration || lost.exact) matches.overflow = true;
+    else if (
+      leg.days.length > 1 &&
+      (removed.openStart || removed.openEnd) &&
+      (!removed.callSign || (leg.registration && !removed.registration))
+    ) {
+      // Another UTC day may supply the missing identity for this aircraft.
+      const dropped = (matches.dropped ??= []);
+      if (dropped.length < maxDropped) dropped.push(removed.hex);
+      else matches.overflow = true;
+    }
   }
 }
 
@@ -153,6 +169,9 @@ function combine(parts: Fragment[]) {
 }
 
 const completeReview = 'Check the aircraft and times before saving.';
+const crowdedReview =
+  'Many possible flights. Showing the strongest matches. Add timing or registration to narrow the search.';
+const reviewLimit = 8;
 
 function plausible(paths: Point[][]) {
   let count = 0;
@@ -186,8 +205,18 @@ function automatic(leg: Itinerary, candidates: Track[]): TrackInfo | undefined {
     const first = candidate.paths[0][0];
     const last = candidate.paths.at(-1)!.at(-1)!;
     const proof = assess(leg, candidate, first, last);
-    if (!proof?.from || !proof.to || !(proof.registration || proof.exact)) continue;
-    if (proof.startDistance >= 25 || proof.endDistance >= 25 || !plausible(candidate.paths)) continue;
+    if (!proof || !(proof.registration || proof.exact) || !(proof.from || proof.to)) continue;
+    if ((proof.from && proof.startDistance >= 25) || (proof.to && proof.endDistance >= 25)) continue;
+    if (!proof.from || !proof.to) {
+      // A nearby approach alone isn't enough. Require the flight's callsign,
+      // a timed airport fix and substantial progress along the booked route.
+      const expected = proof.from ? leg.departure : leg.arrival;
+      const at = proof.from ? first[2]! : last[2]!;
+      if (!proof.exact || expected == null || Math.abs(at - expected) > 45 * minute) continue;
+      const progress = leg.direct - proof.startDistance - proof.endDistance;
+      if (progress < Math.min(100, leg.direct / 5)) continue;
+    }
+    if (!plausible(candidate.paths)) continue;
     if (match) return;
     match = candidate;
   }
@@ -196,7 +225,8 @@ function automatic(leg: Itinerary, candidates: Track[]): TrackInfo | undefined {
   return { state: 'ready', track: { source, paths, partial, distanceKm } };
 }
 
-// Earlier backups only distinguished complete, untruncated reviews by their message.
+// Older scans could lose an aircraft before forming the final candidate list.
+// Only a complete review proves there was no overflow or missing archive day.
 export function reconsider(leg: Itinerary, info: TrackInfo) {
   if (info.state === 'review' && info.message === completeReview && info.candidates) {
     return automatic(leg, info.candidates);
@@ -204,12 +234,19 @@ export function reconsider(leg: Itinerary, info: TrackInfo) {
 }
 
 export function decide(leg: Itinerary, batches: Matches[], incomplete: boolean): TrackInfo {
-  const overflow = batches.some((batch) => batch.overflow);
+  let overflow = batches.some((batch) => batch.overflow);
   const choices: { candidate: Choice; rank: number }[] = [];
   for (const part of combine(batches.flatMap((batch) => batch.fragments))) {
     const proof = evidence(leg, part);
     if (!proof) continue;
     const { from, to, registration, exact, suffix, rank } = proof;
+    if (
+      (registration || exact) &&
+      (part.openStart || part.openEnd) &&
+      batches.some((b) => b.dropped?.includes(part.hex))
+    ) {
+      overflow = true;
+    }
     if (!(from && to) && !((from || to) && (registration || exact || suffix))) continue;
     const track = observed([part.points], 'adsb.lol', leg);
     if (!track.paths.some((path) => path.length > 1 && path.some((p) => km(p, path[0]) > 1))) continue;
@@ -238,13 +275,12 @@ export function decide(leg: Itinerary, batches: Matches[], incomplete: boolean):
       const ready = automatic(leg, candidates);
       if (ready) return ready;
     }
-    const message =
-      overflow || candidates.length > 8
-        ? 'Many possible flights. Showing the strongest matches. Add timing or registration to narrow the search.'
-        : incomplete
-          ? 'Archive coverage is incomplete. Check these observations.'
-          : completeReview;
-    if (candidates.length > 8) candidates.length = 8;
+    const message = incomplete
+      ? 'Archive coverage is incomplete. Check these observations.'
+      : overflow || candidates.length > reviewLimit
+        ? crowdedReview
+        : completeReview;
+    if (candidates.length > reviewLimit) candidates.length = reviewLimit;
     return { state: 'review', message, candidates };
   }
   return {

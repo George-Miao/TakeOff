@@ -44,6 +44,7 @@ export interface Itinerary extends Leg {
   arrival?: number;
   registration?: string;
   exact?: string;
+  regionals?: readonly string[];
   suffix?: string;
 }
 
@@ -64,6 +65,34 @@ for (const code in carriers) {
   const id = carriers[code];
   icao.set(id, icao.has(id) ? undefined : code);
 }
+
+// Some airlines have just an IATA logo, or no entry in the logo catalog.
+const designators: Record<string, string> = {
+  '9C': 'CQH',
+  '9E': 'EDV',
+  C5: 'UCA',
+  FM: 'CSH',
+  G7: 'GJS',
+  HD: 'ADO',
+  OH: 'JIA',
+  OO: 'SKW',
+  QK: 'JZA',
+  YV: 'ASH',
+  YX: 'RPA',
+};
+
+function operatorCode(carrier?: string) {
+  if (!carrier || carrier.length === 3) return carrier;
+  const id = carriers[carrier];
+  return icao.has(id) ? icao.get(id) : designators[carrier];
+}
+
+// Delta Connection and United Express fly under their own ICAO designators.
+// An explicit operating flight on the ticket takes precedence over these partners.
+const regionals: Record<string, readonly string[]> = {
+  DAL: ['EDV', 'RPA', 'SKW'],
+  UAL: ['ASH', 'GJS', 'RPA', 'SKW', 'UCA'],
+};
 
 // A ticket date belongs to the origin. Local days can be 23 or 25 hours long.
 export function itinerary(f: Flight): Itinerary | undefined {
@@ -90,9 +119,10 @@ export function itinerary(f: Flight): Itinerary | undefined {
     const date = new Date(time).toISOString().slice(0, 10);
     if (date >= firstArchive) days.push(date);
   }
-  const number = (f.operatingNumber?.trim() || f.number).toUpperCase().replace(/[\s*-]/g, '');
+  const operating = f.operatingNumber?.trim();
+  const number = (operating || f.number).toUpperCase().replace(/[\s*-]/g, '');
   const carrier = airlineCode(number);
-  const operator = carrier?.length === 2 ? icao.get(carriers[carrier]) : carrier;
+  const operator = operatorCode(carrier);
   const ident = carrier && number.slice(carrier.length);
   return {
     ...leg,
@@ -104,6 +134,7 @@ export function itinerary(f: Flight): Itinerary | undefined {
     arrival,
     registration: f.registration?.toUpperCase().replace(/[-\s]/g, '') || undefined,
     exact: operator && ident && /^\d[A-Z\d]{0,4}$/.test(ident) ? operator + ident : undefined,
+    regionals: operator && !operating ? regionals[operator] : undefined,
     suffix: ident && /^\d{1,4}[A-Z]?$/.test(ident) ? ident : undefined,
   };
 }

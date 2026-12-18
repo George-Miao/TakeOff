@@ -11,6 +11,7 @@ import { attachment } from '../server/tracks/attachments';
 import { createPositionBudget, position, target } from '../server/provider/adsblol/live';
 import { collect, decide, type Matches } from '../server/provider/adsblol/match';
 import { compact, itinerary, minute, type Fix } from '../server/tracks/paths';
+import { restored, type Job } from '../server/tracks/state';
 
 const trip: Flight = {
   id: 'dd1aba48-ddcd-47a4-9176-45e37d628e4e',
@@ -177,7 +178,7 @@ test('a unique airline and flight number wins over route and suffix matches with
   expect(decide(unknown, [matches], false).state).toBe('review');
 });
 
-test('the operating flight takes priority over a codeshare and one airport never suffices', () => {
+test('the operating flight takes priority over a codeshare and a short approach is not enough', () => {
   const leg = itinerary({ ...jetBlue, operatingNumber: 'B6 20' })!;
   const matches = { fragments: [crossing('JBU7')], overflow: false };
   expect(decide(leg, [matches], false).state).toBe('review');
@@ -187,7 +188,116 @@ test('the operating flight takes priority over a codeshare and one airport never
   expect(decide(connection, [{ ...matches, fragments: [arrival] }], false).state).toBe('review');
 });
 
-test('saved reviews upgrade locally on restart and restore, but incomplete archives keep their choices', () => {
+const outbound: Fix[] = [
+  [37.62, -122.38, start],
+  [37.2, -121.92, start + 6 * minute],
+  [36.36, -121.02, start + 16 * minute],
+];
+const inbound: Fix[] = [
+  [35.15, -119.74, start + 44 * minute],
+  [34.55, -119.08, start + 52 * minute],
+  [33.94, -118.41, start + 60 * minute],
+];
+
+test('regional operators must match both the ticketing carrier and flight number unless explicitly specified', () => {
+  for (const [number, callSign, points] of [
+    ['DL5372', 'EDV5372', inbound],
+    ['DL5733', 'RPA5733', outbound],
+    ['UA3591', 'RPA3591', inbound],
+    ['UA4453', 'GJS4453', outbound],
+    ['UA6103', 'ASH6103', inbound],
+  ] as const) {
+    const plan = itinerary({ ...trip, registration: undefined, number })!;
+    const matches = { fragments: [crossing(callSign, points)], overflow: false };
+    expect(decide(plan, [matches], false)).toMatchObject({ state: 'ready', track: { partial: true, paths: [points] } });
+    expect(decide(plan, [matches], true).state).toBe('review');
+  }
+  const matches = { fragments: [crossing('EDV5372', inbound)], overflow: false };
+  for (const flight of [{ number: 'UA5372' }, { number: 'DL5372', operatingNumber: 'RPA5372' }]) {
+    const plan = itinerary({ ...trip, ...flight, registration: undefined })!;
+    expect(decide(plan, [matches], false).state).toBe('review');
+  }
+  const differentNumber = itinerary({ ...trip, number: 'DL5373', registration: undefined })!;
+  expect(decide(differentNumber, [matches], false).track).toBeUndefined();
+});
+
+test('an explicit regional operator overrides the marketing carrier even without a catalog ICAO entry', () => {
+  const leg = itinerary({ ...trip, registration: undefined, number: 'DL5372', operatingNumber: 'YX5372' })!;
+  const mainline = crossing('DAL5372', inbound);
+  const partner = { ...crossing('EDV5372', inbound), hex: 'ab1201' };
+  const operator = { ...crossing('RPA5372', outbound), hex: 'ab1202' };
+  const matches = { fragments: [mainline, partner, operator], overflow: false };
+  expect(decide(leg, [matches], false).track?.paths).toEqual([outbound]);
+});
+
+test('one-sided coverage requires a timed endpoint, plausible movement and a unique matching callsign', () => {
+  const flight = { ...trip, registration: undefined };
+  const matches = { fragments: [crossing('AAL123', inbound)], overflow: false };
+  const plan = itinerary(flight)!;
+  expect(decide(plan, [matches], false).track?.paths).toEqual([inbound]);
+  const missing = itinerary({ ...flight, landing: undefined })!;
+  const early = itinerary({ ...flight, landing: new Date(start + 140 * minute).toISOString() })!;
+  for (const leg of [missing, early]) expect(decide(leg, [matches], false).state).toBe('review');
+  const other = { ...crossing('AAL123', outbound), hex: 'def123' };
+  expect(decide(plan, [matches, { fragments: [other], overflow: false }], false).state).toBe('review');
+  const tailOnly = { ...crossing('UAL123', inbound), registration: trip.registration };
+  const jump = crossing('AAL123', [outbound[0], outbound[1], [35, -120, start + 7 * minute]]);
+  for (const fragment of [tailOnly, jump]) {
+    expect(decide(itinerary(trip)!, [{ fragments: [fragment], overflow: false }], false).state).toBe('review');
+  }
+});
+
+test('a full buffer of unrelated flights does not block a verified match or hide a verified rival', () => {
+  const time = Date.parse('2025-12-31T20:00:00Z');
+  const plan = itinerary({
+    ...trip,
+    registration: undefined,
+    number: 'UA4453',
+    takeoff: new Date(time).toISOString(),
+    landing: new Date(time + 60 * minute).toISOString(),
+  })!;
+  const batch: Matches = { fragments: [], overflow: false };
+  const legs = new Map([[plan, batch]]);
+  function add(i: number, flight: string) {
+    const hex = i.toString(16).padStart(6, '0');
+    const trace = fixes.map((row) => [...row.slice(0, 8), { flight }]);
+    collect({ icao: hex, timestamp: time / 1000 + i, trace }, hex, Date.parse(trip.date), legs);
+  }
+  for (let i = 1; i <= 20; i++) add(i, 'AAL4453');
+  add(21, 'GJS4453');
+  expect(decide(plan, [batch], false).track?.paths[0][0][2]).toBe(time + 21_000);
+  add(22, 'UAL4453');
+  expect(decide(plan, [batch], false).state).toBe('review');
+});
+
+test('a discarded overnight continuation can still identify a rival after checkpoint restore', () => {
+  const flight = { ...trip, registration: undefined };
+  const plan = itinerary(flight)!;
+  const days: Job[] = plan.days.map((date) => ({
+    date,
+    stage: 'waiting',
+    due: start,
+    attempts: 0,
+    matches: { fragments: [], overflow: false },
+  }));
+  function add(day: number, hex: string, trace: unknown[][]) {
+    const { date, matches } = days[day];
+    collect({ icao: hex, timestamp: start / 1000, trace }, hex, Date.parse(date), new Map([[plan, matches]]));
+  }
+  // Only two departure fixes: not enough to qualify without the next day's arrival.
+  add(0, 'aaa001', fixes.slice(0, 2));
+  add(1, 'bbb002', fixes.slice(3));
+  const anonymous = fixes.slice(3).map((row) => row.slice(0, 8));
+  for (let i = 0; i < 16; i++) add(1, `ccc0${i.toString(16).padStart(2, '0')}`, anonymous);
+  expect(decide(plan, days.map((d) => d.matches), false).state).toBe('ready');
+
+  add(1, 'aaa001', anonymous);
+  const record = { id: flight.id, kind: 'archive', info: { state: 'queued' }, days };
+  const [saved] = restored({ version: 1, records: [record] }, new Map([[flight.id, flight]]));
+  expect(decide(plan, saved.days.map((d) => d.matches), false).state).toBe('review');
+});
+
+test('only complete saved searches upgrade on restart and restore, even with few remaining candidates', () => {
   using db = new Database(':memory:', { strict: true });
   const store = createStore(db);
   store.replace([jetBlue]);
@@ -202,9 +312,16 @@ test('saved reviews upgrade locally on restart and restore, but incomplete archi
   expect(tracker.read(jetBlue.id)?.state).toBe('ready');
   tracker.restore(backup);
   expect(tracker.backup().records[0].info.track.paths).toEqual([atlantic.slice(0, 2), atlantic.slice(2)]);
+  const crowded = {
+    ...record.info,
+    message: 'Many possible flights. Showing the strongest matches. Add timing or registration to narrow the search.',
+  };
+  const lostIdentity = decide(itinerary(jetBlue)!, [{ ...batch, overflow: true }], false);
   const incomplete = decide(legacy, [batch], true);
-  tracker.restore({ version: 1, records: [{ ...record, info: incomplete }] });
-  expect(tracker.backup().records[0].info).toEqual(incomplete);
+  for (const info of [crowded, lostIdentity, incomplete]) {
+    tracker.restore({ version: 1, records: [{ ...record, info }] });
+    expect(tracker.backup().records[0].info).toEqual(info);
+  }
 });
 
 test('a provider cooldown and the rolling IP allowance survive midnight and tracker restarts', () => {

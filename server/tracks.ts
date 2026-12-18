@@ -281,7 +281,8 @@ export function createTracker(
     const payload = JSON.stringify(cursor);
     for (const task of batch.values()) {
       const { ref, job } = task;
-      const key = `${job.matches.overflow}:${job.matches.fragments.map((f) => f.hex + f.points[0][2]).join(',')}`;
+      const { overflow, dropped, fragments } = job.matches;
+      const key = `${overflow}:${dropped?.length ?? 0}:${fragments.map((f) => f.hex + f.points[0][2]).join(',')}`;
       if (task.saved !== key) {
         saveJob(ref, job);
         task.saved = key;
