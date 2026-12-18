@@ -1,23 +1,34 @@
 import type { Database } from 'bun:sqlite';
 import { z } from 'zod';
-import { defaults, flightSchema, settingsSchema, type Settings } from '../shared/model';
+import { avatarSize, defaults, flightSchema, settingsSchema, type Settings } from '../shared/model';
 import type { Overview } from '../shared/http';
 import { createStore } from './store';
 import type { Providers } from './provider';
 import { createMonitor } from './monitor';
 import { createTracker } from './tracks';
-import { profile, publicTrip } from './profile';
+import { profile, publicIdentity, publicTrip } from './profile';
 
 const airport = z.string().regex(/^[A-Z0-9]{3,4}$/);
 export const searchSchema = z.union([
   z.strictObject({ number: z.string().trim().regex(/^[A-Z0-9 ]{2,16}$/i), date: z.iso.date() }),
   z.strictObject({ from: airport, to: airport, date: z.iso.date() }),
 ]);
-export const settingsPatch = settingsSchema.partial().strict();
+// Check uploaded and restored thumbnails once, not on every settings read.
+const settingsInput = settingsSchema.extend({
+  avatar: settingsSchema.shape.avatar.refine((value) => {
+    if (!value) return true;
+    const bytes = Buffer.from(value.slice(value.indexOf(',') + 1), 'base64');
+    return new Bun.Image(bytes, { maxPixels: avatarSize ** 2 }).metadata().then(
+      ({ format, width, height }) => format === 'jpeg' && width === avatarSize && height === avatarSize,
+      () => false,
+    );
+  }, `Expected a ${avatarSize}x${avatarSize} JPEG avatar.`),
+});
+export const settingsPatch = settingsInput.partial().strict();
 export const backupSchema = z.object({
   version: z.literal(1),
   flights: z.array(flightSchema),
-  settings: settingsSchema,
+  settings: settingsInput,
   tracks: z.unknown(),
 }).refine(({ flights }) => new Set(flights.map((f) => f.id)).size === flights.length, 'Backup contains duplicate IDs.');
 
@@ -60,7 +71,7 @@ export function createActions(db: Database, providers: Providers, name: string, 
     },
     sharedTrip(token: string) {
       const legs = store.links.read(token);
-      return legs && publicTrip(legs, monitor.reports(), 'link');
+      return legs && { ...publicIdentity(name, settings), trips: [publicTrip(legs, monitor.reports(), 'link')] };
     },
     info(): Omit<Overview, 'reports' | 'tracks'> {
       return {

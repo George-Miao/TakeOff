@@ -1,7 +1,8 @@
 import { useEffect, type ReactNode } from 'react';
-import { NavLink } from 'react-router';
+import { Link, NavLink } from 'react-router';
 import { BookOpen, Globe2, PlaneTakeoff, Settings2 } from 'lucide-react';
 import { paths } from '@shared/navigation';
+import { GlobeAccessory } from '@/components/Globe';
 import { author, repository } from '../../package.json';
 
 function trackScroll(attribute: string, threshold: number) {
@@ -35,7 +36,7 @@ export function Shell({ mobile, page, actions, profile, children }: {
   mobile: boolean;
   page: string;
   actions?: ReactNode;
-  profile?: { name?: string; showTabs: boolean };
+  profile?: { name?: string; avatar?: string; showTabs: boolean };
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -43,6 +44,17 @@ export function Shell({ mobile, page, actions, profile, children }: {
   }, [page]);
   const Bar = mobile ? 'footer' : 'header';
   const tabs = profile ? publicTabs : ownerTabs;
+  const identity = profile && (profile.name || profile.avatar) ? (
+    <Link
+      className="profile-tag profile-link"
+      to={paths.profile}
+      aria-label={profile.name ? `${profile.name} - Public profile` : 'Public profile'}
+      title={profile.name || 'Public profile'}
+    >
+      {profile.avatar && <img width="34" height="34" src={profile.avatar} alt="" />}
+      {profile.name && <span dir="auto">{profile.name}</span>}
+    </Link>
+  ) : null;
   const navigation = (!profile || profile.showTabs) && (
     <nav aria-label="Main">
       {tabs.map(([to, label, Icon]) => (
@@ -60,16 +72,16 @@ export function Shell({ mobile, page, actions, profile, children }: {
           <div className="wrap row between">
             {!mobile && <Brand />}
             {navigation}
-            {profile ? !mobile && (
-              <span className="tag profile-tag" title={profile.name}>
+            {profile ? !mobile && (identity ?? (
+              <span className="tag profile-tag">
                 <Globe2 size={15} /> {page === paths.trip ? 'Shared trip' : 'Public profile'}
               </span>
-            ) : actions}
+            )) : actions}
           </div>
         </Bar>
       )}
       <main className="wrap main" ref={mobile && page !== paths.settings ? trackMapOverlap : null}>
-        {children}
+        <GlobeAccessory value={mobile ? identity : null}>{children}</GlobeAccessory>
       </main>
     </>
   );

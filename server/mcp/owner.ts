@@ -32,7 +32,7 @@ export function registerOwner(server: McpServer, actions: Actions, origin: strin
 
   server.registerTool('update_settings', {
     title: 'Change sharing and alerts',
-    description: 'Update only the supplied preferences. showTrips and showStats publish immediately. Confirm with the owner before enabling either. events replaces the alert list; delayMinutes sets the delay threshold.',
+    description: 'Update only the supplied preferences. Confirm before publishing trips, statistics, displayName or avatar. Name and avatar appear on shared trip links even with the profile off. Use a 128x128 JPEG data URL for avatar, or an empty string to clear either field. events replaces the alert list; delayMinutes sets the delay threshold.',
     inputSchema: settingsPatch.refine((patch) => Object.keys(patch).length > 0, 'Specify a preference to change.'),
     annotations: write,
   }, (patch) => result({ settings: actions.updateSettings(patch) }));
@@ -45,7 +45,7 @@ export function registerOwner(server: McpServer, actions: Actions, origin: strin
 
   server.registerTool('trip_link', {
     title: 'Manage a trip link',
-    description: 'Check status, create or revoke a read-only link for exactly one non-hidden trip. Confirm with the owner first. Anyone with the URL can see the itinerary, live status, delays, gates and terminals even with the public profile off. A null URL means no link.',
+    description: 'Check status, create or revoke a read-only link for exactly one non-hidden trip. Confirm with the owner first. Anyone with the URL can see the display name, avatar, itinerary, live status, delays, gates and terminals even with the public profile off. A null URL means no link.',
     inputSchema: tripLinkRequest,
     annotations: write,
   }, (input) => {

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import {
   geoCentroid,
@@ -845,8 +845,11 @@ function fullscreenOrigin(inline: HTMLElement): CSSProperties | undefined {
   };
 }
 
+export const GlobeAccessory = createContext<ReactNode>(null);
+
 export function Globe({ routes, viewKey }: { routes: Route[]; viewKey?: string }) {
   const inline = useRef<HTMLDivElement>(null);
+  const accessory = useContext(GlobeAccessory);
   const [{ expanded, origin }, setDisplay] = useState<{ expanded: boolean; origin?: CSSProperties }>({ expanded: false });
   const scene = useMemo(() => (routes.length || viewKey ? prepare(routes, viewKey) : emptyScene), [routes, viewKey]);
   // Keep one camera across both surfaces, but only one canvas rendering at a time.
@@ -862,6 +865,7 @@ export function Globe({ routes, viewKey }: { routes: Route[]; viewKey?: string }
         onOpenChange={(open) => setDisplay({ expanded: open, origin: fullscreenOrigin(inline.current!) })}
       >
         <GlobeSurface {...surface} active={!expanded} />
+        {accessory}
         <Dialog.Trigger className="tg-control tg-expand" aria-label="Expand globe" title="Expand globe">
           <Maximize2 size={18} aria-hidden />
         </Dialog.Trigger>

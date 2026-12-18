@@ -1,9 +1,27 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { addArrival, arrival, privateNote, test } from './fixtures';
+
+async function expectMobileProfile(page: Page) {
+  const link = page.getByRole('main').getByRole('link', { name: /Public profile/ });
+  await expect(link).toHaveAttribute('href', '/profile');
+  const badge = (await link.boundingBox())!;
+  const expand = (await page.getByRole('button', { name: 'Expand globe' }).boundingBox())!;
+  expect(badge.x).toBeGreaterThan(0);
+  expect(badge.x + badge.width).toBeLessThan(expand.x);
+  expect(Math.abs(badge.y + badge.height / 2 - expand.y - expand.height / 2)).toBeLessThan(1);
+  return link;
+}
 
 test('share a completed trip independently and revoke it from the same detail', async ({ owner, page }) => {
   await addArrival(owner);
   await owner.setViewportSize({ width: 320, height: 690 });
+  await owner.getByRole('link', { name: 'Settings' }).click();
+  await owner.getByLabel('Display name').fill('Morgan Lee');
+  await owner.getByLabel('Upload avatar').setInputFiles('public/preview.png');
+  await expect(owner.getByAltText('Avatar preview')).toBeVisible();
+  const save = owner.getByRole('button', { name: 'Save', exact: true });
+  await save.click();
+  await expect(save).toBeHidden();
   await owner.getByRole('link', { name: 'Logbook' }).click();
   await arrival(owner).click();
   const trigger = owner.getByRole('button', { name: 'Share trip' });
@@ -28,6 +46,17 @@ test('share a completed trip independently and revoke it from the same detail', 
   await expect(page.getByRole('main')).not.toContainText('BA304');
   await expect(page.getByRole('navigation')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Edit|Share trip|Add flight/ })).toHaveCount(0);
+  const traveler = page.getByRole('banner').getByRole('link', { name: /Morgan Lee/ });
+  await expect(traveler).toHaveAttribute('href', '/profile');
+  await expect(traveler.locator('img')).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 690 });
+  const badge = await expectMobileProfile(page);
+  await expect(badge).toHaveText('Morgan Lee');
+  await badge.click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByRole('heading', { name: 'Private profile' })).toBeVisible();
+  await page.goto(url);
+  await expect(page.getByRole('article')).toBeVisible();
   await trigger.click();
   await expect(link).toHaveValue(url);
   await dialog.getByRole('button', { name: 'Revoke link' }).click();
@@ -37,6 +66,58 @@ test('share a completed trip independently and revoke it from the same detail', 
   await expect(page.getByRole('status')).toContainText('Ask the traveler to send you a new link.');
   await expect(page.getByRole('article')).toHaveCount(0);
   await expect(page.getByText('Shared trip')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /Morgan Lee/ })).toHaveCount(0);
+});
+
+test('a shared profile supports a name and avatar independently across reloads and both tabs', async ({ owner, page }) => {
+  await owner.goto('/settings');
+  const name = owner.getByLabel('Display name');
+  const save = owner.getByRole('button', { name: 'Save', exact: true });
+  const saveDetails = async () => {
+    await save.click();
+    await expect(save).toBeHidden();
+  };
+  await owner.getByLabel('Upload avatar').setInputFiles({
+    name: 'invalid.png', mimeType: 'image/png', buffer: Buffer.from('not an image'),
+  });
+  await expect(owner.getByRole('alert')).toContainText('Could not read');
+  await owner.getByLabel('Upload avatar').setInputFiles('public/logbook.jpg');
+  await saveDetails();
+  await owner.reload();
+  const preview = owner.getByAltText('Avatar preview');
+  await expect(preview).toBeVisible();
+  const first = await preview.getAttribute('src');
+  await owner.getByLabel('Replace avatar').setInputFiles('public/flights.jpg');
+  await saveDetails();
+  await expect(preview).not.toHaveAttribute('src', first!);
+  for (const label of [/Show trips/, /Show statistics/]) {
+    const toggle = owner.getByRole('switch', { name: label });
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+  }
+
+  await page.goto('/profile');
+  const identity = page.getByRole('link', { name: /Public profile/ });
+  await expect(identity).toHaveText('');
+  await expect(identity.locator('img')).toHaveAttribute('src', (await preview.getAttribute('src'))!);
+  await owner.getByRole('button', { name: 'Remove avatar' }).click();
+  const longName = 'Morgan Lee with a very long display name';
+  await name.fill(longName);
+  await saveDetails();
+  await page.setViewportSize({ width: 320, height: 690 });
+  await page.reload();
+  await expect(await expectMobileProfile(page)).toHaveText(longName);
+  await expect(identity.locator('img')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Logbook' }).click();
+  await expect(page.getByRole('region', { name: 'Flight statistics' })).toBeVisible();
+  await (await expectMobileProfile(page)).click();
+  await expect(page).toHaveURL(/\/profile$/);
+
+  await name.fill('');
+  await saveDetails();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Flights', level: 1 })).toBeAttached();
+  await expect(identity).toHaveCount(0);
 });
 
 test('a visitor sees only shared statistics and loses access on revocation', async ({ owner, page }) => {

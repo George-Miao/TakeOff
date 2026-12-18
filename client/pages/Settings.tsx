@@ -22,6 +22,7 @@ import { alertEvents, type AlertEvent, type Flight, type Settings } from '@share
 import type { Overview } from '@shared/http';
 import { Dropdown } from '@/components/Dropdown';
 import { McpSettings } from '@/components/McpSettings';
+import { ProfileEditor } from '@/components/ProfileEditor';
 import { About } from '@/components/Shell';
 import { statusLabels } from '@/travel/Itinerary';
 import { refreshableFlights } from '@/travel/review';
@@ -195,14 +196,16 @@ export function Preferences({
     setStatus('');
     try {
       await fn();
+      return true;
     } catch (e) {
       setStatus((e as Error).message);
+      return false;
     } finally {
       setWorking(false);
     }
   }
   function change(delta: Partial<Settings>) {
-    void request(() => onChange(delta));
+    return request(() => onChange(delta));
   }
   async function togglePush() {
     if (push) {
@@ -246,12 +249,17 @@ export function Preferences({
                 {sharing ? 'Public' : 'Private'}
               </span>
             </h2>
-            <p className="muted">Hidden trips stay private. To share one trip, open its details and choose Share.</p>
+            <ProfileEditor
+              displayName={settings.displayName ?? data.name}
+              avatar={settings.avatar}
+              disabled={locked}
+              save={change}
+            />
             <div>
               <Toggle checked={settings.showTrips} disabled={locked} change={(showTrips) => change({ showTrips })}>
                 Show trips
                 <small>
-                  {flightAware ? 'All upcoming trips and local times.' : 'All upcoming trips, local times and flight status.'}
+                  {flightAware ? 'Upcoming trips and local times.' : 'Upcoming trips, local times and flight status.'} Hidden trips stay private.
                 </small>
               </Toggle>
               <Toggle checked={settings.showStats} disabled={locked} change={(showStats) => change({ showStats })}>

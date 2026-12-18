@@ -8,7 +8,7 @@ import { Preferences } from '@/pages/Settings';
 import { flight, history, onward, report } from './fixtures';
 import { failure } from './network';
 import { narrow, openDropdown, phone, scene, visible } from './scenes';
-import { overview, pending } from './store';
+import { overview, pending, traveler } from './store';
 
 const meta = {
   title: 'Views/Settings', component: Owner, subcomponents: { Preferences },
@@ -33,7 +33,8 @@ export const Private: Story = {};
 export const OnPhone: Story = { globals: phone };
 export const SharingTrips = scene({ data: { settings: { ...defaults, showTrips: true } } });
 export const SharingStatistics = scene({ data: { settings: { ...defaults, showStats: true } } });
-export const FullyShared = scene({ data: { settings: { ...defaults, showTrips: true, showStats: true } } });
+export const FullyShared = scene({ data: { settings: { ...defaults, ...traveler, showTrips: true, showStats: true } } });
+export const ProfileOnPhone: Story = { ...FullyShared, globals: phone };
 export const CopiedProfile: Story = {
   ...FullyShared,
   async play({ canvasElement }) {

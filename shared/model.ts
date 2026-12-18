@@ -109,7 +109,14 @@ export const alertEvents = [
   'baggage',
 ] as const;
 export type AlertEvent = (typeof alertEvents)[number];
+export const displayNameLimit = 64;
+export const avatarSize = 128;
 export const settingsSchema = z.object({
+  displayName: z.string().trim().max(displayNameLimit).optional(),
+  avatar: z.union([
+    z.literal(''),
+    z.string().max(32_768).regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/, 'Expected a JPEG thumbnail.'),
+  ]).optional(),
   showTrips: z.boolean(),
   showStats: z.boolean(),
   events: z.array(z.enum(alertEvents)).max(alertEvents.length),

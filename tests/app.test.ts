@@ -48,13 +48,20 @@ test('a trip link exposes only the selected legs, without enabling the public pr
   const token = new URL(url).hash.slice(1);
   expect(await (await manage('create', [first.id, next.id])).json()).toEqual({ url });
   expect((await handle(request('profile'))).status).toBe(404);
-  expect(await (await read(token)).json()).toEqual([
-    { from: 'SFO', to: 'LHR', date: first.date, airline: 'BA', outcome: 'flown', departureGate: 'G2' },
-    {
-      from: 'LHR', to: 'CDG', date: next.date, outcome: 'flown', departure: next.departure,
-      departureGate: 'A3', arrivalTerminal: '2B',
-    },
-  ]);
+  await handle(request('settings', { displayName: '  Sky  ' }, cookie));
+  expect(await (await read(token)).json()).toEqual({
+    name: 'Sky',
+    trips: [[
+      { from: 'SFO', to: 'LHR', date: first.date, airline: 'BA', outcome: 'flown', departureGate: 'G2' },
+      {
+        from: 'LHR', to: 'CDG', date: next.date, outcome: 'flown', departure: next.departure,
+        departureGate: 'A3', arrivalTerminal: '2B',
+      },
+    ]],
+  });
+  await handle(request('settings', { displayName: '' }, cookie));
+  expect(await (await read(token)).json()).toMatchObject({ name: '' });
+  expect((await handle(request('profile'))).status).toBe(404);
   expect(await (await handle(request('backup', undefined, cookie))).text()).not.toContain(token);
   await manage('revoke');
   expect((await read(token)).status).toBe(404);
@@ -185,12 +192,14 @@ test('a trip link uses the confirmed FlightAware update without another call or 
   const { url } = await link.json() as { url: string };
   const token = new URL(url).hash.slice(1);
   const itinerary = await (await handle(request('trip', { token }))).json();
-  expect(itinerary).toMatchObject([{
-    departure,
-    report: {
-      status: 'delayed', departure: revised, gate: 'PRIVATE_GATE', terminal: '2', arrivalGate: 'C51', arrivalTerminal: '5',
-    },
-  }]);
+  expect(itinerary).toMatchObject({
+    trips: [[{
+      departure,
+      report: {
+        status: 'delayed', departure: revised, gate: 'PRIVATE_GATE', terminal: '2', arrivalGate: 'C51', arrivalTerminal: '5',
+      },
+    }]],
+  });
   expect(JSON.stringify(itinerary)).not.toMatch(/BR7|EVA7|private-flight-id|PRIVATE_TAIL|PRIVATE_BELT|test-only-credential/);
   expect(primary.usage().used).toBe(1);
   await handle(request('settings', { showTrips: true }, cookie));
@@ -228,6 +237,10 @@ test('restoring a backup is private by default, invalid data does not clear know
   expect((await handle(request('profile'))).status).toBe(404);
   const invalid = await handle(request('restore', { ...data, flights: [flight, flight] }, cookie));
   expect(invalid.status).toBe(400);
+  for (const avatar of ['https://example.com/photo.jpg', 'data:image/jpeg;base64,/9j/AAAA']) {
+    const badImage = { ...backup, settings: { ...settings, avatar } };
+    expect((await handle(request('restore', badImage, cookie))).status).toBe(400);
+  }
   expect(await (await handle(request('backup', undefined, cookie))).json()).toMatchObject({ flights: [flight] });
   await handle(request('settings', settings, cookie));
   const view = await (await handle(request('profile'))).text();

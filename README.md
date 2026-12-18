@@ -10,7 +10,7 @@ A self-hosted flight tracker and personal logbook. Install it as a web app, take
 
 - **Flights** - See local times, layovers and live updates. Save gates and terminals for both airports. Live updates take priority. If no terminal is reported or saved, TakeOff can show the operating airline's usual terminal, even offline.
 - **Logbook** - Import a byAir or Flighty CSV in Settings. Explore your routes on the globe and compare years by distance, flight time and delays.
-- **Public profile** - Share upcoming trips, logbook statistics or both at `/profile`. Sharing is off by default. Hidden trips, live FlightAware reports, booking details and individual logbook entries stay private.
+- **Public profile** - Share upcoming trips, logbook statistics or both at `/profile`. Sharing is off by default. An optional display name and avatar in **Settings > Public profile** also appear on individual trip links, even with the profile off. Hidden trips, live FlightAware reports, booking details and individual logbook entries stay private.
 - **Trip links** - Open a flight and choose **Trip > Share > Create link**. Anyone with the link can see that itinerary with live status, delays, gates and terminals, even with your public profile off. Revoke it there, or hide, split or merge the trip to disable the link.
 
 ## Self-host

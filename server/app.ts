@@ -85,8 +85,8 @@ export function createApp(db: Database, config: Config, providers = createProvid
     }
     if (sharedTrip) {
       const input = z.strictObject({ token: z.uuid() }).safeParse(body);
-      const legs = input.success && actions.sharedTrip(input.data.token);
-      return legs ? Response.json(legs) : fail(404, 'This trip is not shared.');
+      const view = input.success && actions.sharedTrip(input.data.token);
+      return view ? Response.json(view) : fail(404, 'This trip is not shared.');
     }
     if (hook)
       return (await monitor.webhook(hook[1], body)) ? Response.json({ ok: true }) : fail(404, 'Not found.');
@@ -109,9 +109,9 @@ export function createApp(db: Database, config: Config, providers = createProvid
       monitor.confirmed(reply.rows);
       return Response.json(reply);
     }
-    if (path === '/api/settings') return Response.json(actions.updateSettings(settingsPatch.parse(body)));
+    if (path === '/api/settings') return Response.json(actions.updateSettings(await settingsPatch.parseAsync(body)));
     if (path === '/api/restore') {
-      const data = backupSchema.safeParse(body);
+      const data = await backupSchema.safeParseAsync(body);
       if (!data.success) return fail(400, data.error.issues[0].message);
       actions.restore(data.data);
     } else if (path === '/api/search') {

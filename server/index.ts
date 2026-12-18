@@ -123,7 +123,7 @@ const app = createApp(db, {
   password,
   oidc,
   origin: url?.origin ?? (oidc ? address : undefined),
-  name: PROFILE_NAME || 'My travels',
+  name: PROFILE_NAME?.trim() ?? '',
   contact: CONTACT_EMAIL || undefined,
 });
 console.log(`TakeOff listening on ${address}`);

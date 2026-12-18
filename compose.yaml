@@ -15,7 +15,7 @@ services:
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       OIDC_SUB: ${OIDC_SUB:-}
       PUBLIC_URL: ${PUBLIC_URL:?Set the externally accessible HTTPS origin without a path}
-      PROFILE_NAME: ${PROFILE_NAME:-My travels}
+      PROFILE_NAME: ${PROFILE_NAME:-}
       CONTACT_EMAIL: ${CONTACT_EMAIL:-}
       AERODATABOX_KEY: ${AERODATABOX_KEY:-}
       AERODATABOX_UNITS: ${AERODATABOX_UNITS:-400}

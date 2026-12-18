@@ -4,8 +4,13 @@ import { defaults, type Flight } from '@shared/model';
 import type { Conflict } from '@shared/sync';
 import { connection, history, id, onward, report, tracks } from './fixtures';
 
+export const traveler = {
+  displayName: 'Morgan Lee',
+  avatar: new URL('../client/styles/dusk.svg', import.meta.url).href,
+};
+
 export const overview: Overview = {
-  name: 'Morgan Lee', settings: defaults,
+  name: '', settings: defaults,
   usage: { provider: 'FlightAware', enabled: true, limit: 500, used: 112 },
   health: { alerts: true, publicKey: 'storybook' },
   reports: { [id(1)]: [report({ gate: '14', terminal: '8', arrivalTerminal: '5', aircraft: 'Boeing 777-300ER' })] },

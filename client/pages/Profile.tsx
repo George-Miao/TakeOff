@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { useMediaQuery } from '@base-ui/react/unstable-use-media-query';
-import type { PublicLeg, PublicProfile } from '@shared/http';
+import type { PublicProfile } from '@shared/http';
 import { paths } from '@shared/navigation';
 import { Shell, StatusPage } from '@/components/Shell';
 import { PageSkeleton } from '@/components/Skeleton';
@@ -30,9 +30,9 @@ function PublicPage({ pathname, token }: { pathname: string; token?: string }) {
         return;
       }
       try {
-        const data: PublicProfile = token === undefined
+        const data = token === undefined
           ? await api<PublicProfile>('/api/profile')
-          : { name: 'Shared trip', trips: [await api<PublicLeg[]>('/api/trip', { token })] };
+          : await api<PublicProfile>('/api/trip', { token });
         if (!current || request !== serial) return;
         setResult(data);
         clearTimeout(expiry);
@@ -106,7 +106,11 @@ function PublicPage({ pathname, token }: { pathname: string; token?: string }) {
   const logbook = pathname === paths.profileLogbook;
   if (result && logbook && !result.years) return <Navigate replace to={paths.profile} />;
   return (
-    <Shell mobile={mobile} page={pathname} profile={{ name: result?.name, showTabs: !!(result?.trips && result.years) }}>
+    <Shell
+      mobile={mobile}
+      page={pathname}
+      profile={{ name: result?.name, avatar: result?.avatar, showTabs: !!(result?.trips && result.years) }}
+    >
       {!result ? (
         <PageSkeleton page={pathname} />
       ) : result.years && (logbook || !result.trips) ? (

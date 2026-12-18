@@ -52,6 +52,10 @@ export function publicTrip(
   });
 }
 
+export function publicIdentity(name: string, settings: Settings) {
+  return { name: settings.displayName ?? name, avatar: settings.avatar || undefined };
+}
+
 export function profile(
   name: string,
   settings: Settings,
@@ -60,7 +64,7 @@ export function profile(
   now = Date.now(),
 ): PublicProfile | null {
   if (!settings.showTrips && !settings.showStats) return null;
-  const view: PublicProfile = { name };
+  const view: PublicProfile = publicIdentity(name, settings);
   const hidden = new Set<string>();
   for (const f of flights) {
     if (f.hidden) hidden.add(f.tripId ?? f.id);
