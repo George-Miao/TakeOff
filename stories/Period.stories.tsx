@@ -1,0 +1,29 @@
+import { useState } from 'react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { fn } from 'storybook/test';
+import { Period } from '@/history/Period';
+import { openDropdown, phone } from './scenes';
+
+const meta = {
+  title: 'Logbook/Period', component: Period,
+  args: { years: ['2027', '2026', '2025', '2024', '2023'], value: 'all', onChange: fn() },
+  render: function Example({ years, value, onChange }) {
+    const [year, changeYear] = useState(value);
+    return (
+      <div className="lb-tools" style={{ padding: 32, background: 'var(--navy)', color: 'white' }}>
+        <Period years={years} value={year} onChange={(next) => { changeYear(next); onChange(next); }} />
+      </div>
+    );
+  },
+} satisfies Meta<typeof Period>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+export const Lifetime: Story = {};
+export const OneYear: Story = { args: { value: '2025' } };
+export const Open: Story = {
+  async play({ canvasElement }) { await openDropdown(canvasElement, 'Statistics period'); },
+};
+export const Decades: Story = {
+  args: { years: Array.from({ length: 40 }, (_, i) => String(2026 - i)), value: '1999' },
+  globals: phone, play: Open.play,
+};

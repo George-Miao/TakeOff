@@ -1,0 +1,17 @@
+/* Victor Mono has no width axis. Scale the glyphs, not the globe tags or route arrows. */
+:root:has(.mono-lab[data-scaled]) abbr:not(.tg-glyph) {
+  display: inline-block;
+  width: fit-content;
+  scale: var(--code-scale) 1;
+}
+:root:has(.mono-lab[data-scaled]) .tf-airport-field {
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+:root:has(.mono-lab[data-scaled]) .tf-airport-field input:valid:not(:placeholder-shown) {
+  transform-origin: left;
+  scale: var(--code-scale) 1;
+  width: calc(100% / var(--code-scale));
+  max-width: none;
+  padding-inline: calc(13px / var(--code-scale));
+}

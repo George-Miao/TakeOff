@@ -12,6 +12,8 @@
     "build": "bun run build.ts",
     "start": "bun run server/index.ts",
     "dev": "bun run build && bun --watch server/index.ts --dev",
+    "storybook": "storybook dev --host 127.0.0.1 --port 6006 --exact-port",
+    "build-storybook": "storybook build",
     "check": "bunx --bun tsc --noEmit",
     "test": "bun test",
     "test:e2e": "bun run build && playwright test",

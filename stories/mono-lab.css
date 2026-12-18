@@ -1,0 +1,110 @@
+:root:has(.mono-lab) {
+  scroll-padding-top: 8.5rem;
+}
+.mono-lab {
+  --gutter: clamp(12px, 3vw, 32px);
+  --space: clamp(14px, 2vw, 22px);
+}
+.mono-inner {
+  max-width: 1200px;
+  padding-inline: var(--gutter);
+  margin-inline: auto;
+  display: grid;
+  gap: var(--space);
+}
+.mono-tools {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding-block: 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.mono-tools .mono-inner {
+  grid-template-columns: auto repeat(3, minmax(0, 1fr)) auto;
+  align-items: center;
+  column-gap: clamp(18px, 3vw, 42px);
+}
+.mono-tools h1 {
+  margin: 0;
+  font-size: 1.48rem;
+}
+.mono-axis {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  font-size: 0.87rem;
+  font-weight: 580;
+}
+.mono-axis output {
+  font-variant-numeric: tabular-nums;
+  color: var(--departure);
+}
+.mono-axis input {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--blue);
+}
+.mono-gallery {
+  padding-block: var(--space) 48px;
+}
+.mono-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space);
+}
+.mono-column {
+  display: grid;
+  gap: var(--space);
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+.mono-routes {
+  grid-template-rows: minmax(250px, 1fr) auto;
+}
+.mono-routes > .tg-globe,
+.mono-gallery .tf-detail {
+  width: 100%;
+  overflow: clip;
+  border-radius: var(--radius-hero);
+}
+.mono-example {
+  padding: clamp(14px, 2vw, 24px);
+}
+.mono-example > h2 {
+  margin: 0;
+  font-size: var(--title-size);
+}
+@media (max-width: 940px) {
+  .mono-tools {
+    padding-block: 8px;
+  }
+  .mono-tools .mono-inner {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 12px;
+  }
+  .mono-tools h1 {
+    grid-column: span 2;
+    font-size: 1.2rem;
+  }
+  .mono-tools .btn {
+    grid-area: 1 / 3;
+    justify-self: end;
+    min-height: 34px;
+    padding: 4px 10px;
+    font-size: 0.81rem;
+  }
+  .mono-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 620px) {
+  .mono-axis {
+    grid-template-columns: minmax(0, 1fr);
+    font-size: 0.77rem;
+  }
+}

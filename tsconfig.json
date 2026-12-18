@@ -16,5 +16,5 @@
     "resolveJsonModule": true,
     "types": ["bun", "react", "react-dom"]
   },
-  "include": ["build.ts", "server", "shared", "client", "tests", "scripts", "e2e", "playwright.config.ts"]
+  "include": ["build.ts", "server", "shared", "client", "tests", "scripts", "e2e", "playwright.config.ts", ".storybook", "stories"]
 }
