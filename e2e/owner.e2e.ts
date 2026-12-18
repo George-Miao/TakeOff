@@ -24,6 +24,60 @@ test('sign-in preserves a direct link, and Back and Forward restore the active p
   await currentPage(page, 'Flights');
 });
 
+test('the icon spins for at least half a second and stays active until sync finishes', async ({ owner }) => {
+  const now = Date.now();
+  await owner.clock.install({ time: now });
+  await owner.clock.pauseAt(now + 1000);
+  const synced = owner.getByRole('button', { name: /^Synced/ });
+  const syncing = owner.getByRole('button', { name: 'Syncing' });
+
+  const refreshed = owner.waitForResponse('**/api/overview');
+  await synced.click();
+  await (await refreshed).finished();
+  await expect(syncing).toHaveText('');
+  await owner.clock.runFor(499);
+  await expect(syncing).toBeVisible();
+  expect(await syncing.evaluate((button) => button.getAnimations({ subtree: true }).some(
+    (animation) => animation instanceof CSSAnimation && animation.playState === 'running',
+  ))).toBe(true);
+  await owner.clock.runFor(1);
+  await expect(synced).toBeEnabled();
+
+  const held = Promise.withResolvers<Route>();
+  await owner.route('**/api/overview', (route) => held.resolve(route), { times: 1 });
+  await synced.click();
+  const request = await held.promise;
+  await owner.clock.runFor(1000);
+  await expect(syncing).toBeDisabled();
+  await request.continue();
+  await expect(synced).toBeEnabled();
+});
+
+test('the compact header keeps its controls accessible and expands on returning to the top', async ({ owner }) => {
+  await owner.setViewportSize({ width: 980, height: 540 });
+  const tabs = owner.getByRole('navigation', { name: 'Main' });
+  const flights = tabs.getByRole('link', { name: 'Flights' });
+  await tabs.getByRole('link', { name: 'Settings' }).click();
+  await expect(flights.getByText('Flights')).toBeVisible();
+  await owner.mouse.wheel(0, 340);
+  await expect(flights.getByText('Flights')).toBeHidden();
+  await expect(tabs.getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
+  await expect(owner.getByRole('button', { name: /^Synced/ })).toBeInViewport();
+  const add = addButton(owner);
+  await add.press('Enter');
+  await expect(owner.getByRole('dialog', { name: 'Add flight' })).toBeVisible();
+  await owner.keyboard.press('Escape');
+  await expect(add).toBeFocused();
+  await expect(flights.getByText('Flights')).toBeHidden();
+  await owner.keyboard.press('Control+Home');
+  await expect(flights.getByText('Flights')).toBeVisible();
+  await owner.mouse.wheel(0, 340);
+  await expect(flights.getByText('Flights')).toBeHidden();
+  await flights.click();
+  await currentPage(owner, 'Flights');
+  await expect(flights.getByText('Flights')).toBeVisible();
+});
+
 test('the editor keeps its header while scrolling and dismisses only on an outside click', async ({ owner }) => {
   await owner.setViewportSize({ width: 390, height: 680 });
   const trigger = addButton(owner);

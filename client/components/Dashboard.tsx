@@ -19,6 +19,55 @@ import { useMediaQuery } from '@base-ui/react/unstable-use-media-query';
 
 type Overlay = { type: 'edit'; flight?: Flight } | { type: 'import' } | { type: 'conflicts' };
 
+type SyncProps = Pick<ReturnType<typeof useDashboard>, 'store' | 'online' | 'busy' | 'sync'> & { pending: boolean };
+
+function SyncButton({ store, online, busy, sync, pending }: SyncProps) {
+  const [hold, setHold] = useState(false);
+  const syncing = online && (busy || !store.ready || (hold && !store.error && !pending));
+
+  // Time the visible spin, not the request. Other sync callers never have to wait.
+  useEffect(() => {
+    setHold(syncing);
+    if (!syncing) return;
+    const timer = window.setTimeout(() => setHold(false), 500);
+    return () => window.clearTimeout(timer);
+  }, [syncing]);
+
+  const badge = !online
+    ? 'Offline'
+    : syncing
+      ? 'Syncing'
+      : store.error
+        ? 'Sync failed'
+        : pending
+          ? 'Pending changes'
+          : 'Synced';
+  const iconOnly = syncing || badge === 'Synced';
+  const hint = `${badge}${store.pending ? ` · ${store.pending} pending` : ''}. Refresh now`;
+  return (
+    <button
+      className="btn sync-button"
+      data-synced={badge === 'Synced'}
+      disabled={busy || syncing}
+      title={syncing ? undefined : hint}
+      aria-label={syncing ? 'Syncing' : hint}
+      onClick={sync}
+    >
+      {iconOnly ? (
+        <>
+          <CloudCheck className="sync-cloud" />
+          <RefreshCw className="spin" />
+        </>
+      ) : (
+        <>
+          {!online ? <CloudOff /> : pending ? <RefreshCw /> : <CloudCheck />}
+          <span>{badge}</span>
+        </>
+      )}
+    </button>
+  );
+}
+
 export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: () => void; worker: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -93,36 +142,10 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
       );
   }
   const pending = store.pending > 0 || store.conflicts.length > 0;
-  const badge = !online
-    ? 'Offline'
-    : busy || !store.ready
-      ? 'Syncing'
-      : store.error
-        ? 'Sync failed'
-        : pending
-          ? 'Pending changes'
-          : 'Synced';
-  const syncHint = `${badge}${store.pending ? ` · ${store.pending} pending` : ''}. Refresh now`;
   const actions = (
     <div className="row flight-actions" role="group" aria-label="Flight actions">
-      <button
-        className="btn sync-button"
-        data-synced={badge === 'Synced'}
-        disabled={busy}
-        title={syncHint}
-        aria-label={syncHint}
-        onClick={sync}
-      >
-        {!online ? (
-          <CloudOff />
-        ) : busy || pending ? (
-          <RefreshCw className={busy ? 'spin' : ''} />
-        ) : (
-          <CloudCheck />
-        )}
-        <span>{badge}</span>
-      </button>
-      <button className="btn primary" aria-label="Add flight" onClick={() => props.edit()} disabled={!store.ready}>
+      <SyncButton store={store} online={online} busy={busy} sync={sync} pending={pending} />
+      <button className="btn primary" aria-label="Add flight" title="Add flight" onClick={() => props.edit()} disabled={!store.ready}>
         <Plus size={18} aria-hidden />
         <span>Add flight</span>
       </button>

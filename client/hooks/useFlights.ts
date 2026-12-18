@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPObjectStore } from 'idb';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { v4 as uuid } from 'uuid';
 import { flightSchema, type Flight } from '@shared/model';
 import {
   maxBytes,
@@ -197,7 +198,7 @@ function createReplica(): Replica {
         dispose();
         throw new Error('This device was cleared.');
       }
-      device = stored ?? { id: crypto.randomUUID(), revision: 0, cursor: 0, sequence: 0, more: false };
+      device = stored ?? { id: uuid(), revision: 0, cursor: 0, sequence: 0, more: false };
       if (revision !== device.revision) reload = await rows.getAll();
       result = await work(device, rows, delta);
       if (delta.reset) await rows.clear();
@@ -241,6 +242,8 @@ function createReplica(): Replica {
         else records.delete(key);
       }
       if (delta.reset || delta.updates.size) channel?.postMessage({ device: id, revision });
+      // A new device has no snapshot yet. Don't flash an empty itinerary before its first reply.
+      if (!view.ready && !device.generation && !records.size) return result;
       const next: View = { flights: [], pending: 0, ready: true, conflicts: [], error: view.error };
       queued = false;
       for (const row of records.values()) {
@@ -275,6 +278,8 @@ function createReplica(): Replica {
       } while (again && !disposed);
     } finally {
       running = undefined;
+      // Empty replies, offline starts and failed requests still leave a usable local store.
+      if (id && !disposed && !view.ready) publish({ ...view, ready: true });
     }
   }
 

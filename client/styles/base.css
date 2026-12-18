@@ -314,6 +314,8 @@ svg {
   color: var(--blue);
 }
 .sync-button {
+  position: relative;
+  min-width: 44px;
   background: transparent;
   color: var(--muted);
   font-size: 0.87rem;
@@ -325,6 +327,24 @@ svg {
   width: 18px;
   height: 18px;
 }
+.sync-button:disabled {
+  opacity: 1;
+}
+.sync-button :is(.sync-cloud, .spin) {
+  transition: opacity 180ms ease-in-out, scale 220ms var(--ease);
+}
+.sync-button .sync-cloud {
+  color: var(--green);
+}
+.sync-button .spin {
+  position: absolute;
+}
+.sync-button[data-synced='false'] .sync-cloud,
+.sync-button[data-synced='true'] .spin {
+  opacity: 0;
+  scale: 0.65;
+  animation-play-state: paused;
+}
 @media (hover: hover) {
   .btn:enabled:hover,
   .icon-btn:enabled:hover,
@@ -334,7 +354,7 @@ svg {
     color: var(--blue);
     border-color: var(--line-strong);
   }
-  .btn.primary:enabled:hover {
+  .btn.primary:is(:enabled, [href]):hover {
     color: #fff;
     background: #1f386d;
     border-color: #1f386d;
@@ -386,30 +406,163 @@ svg {
 .map-content {
   display: contents;
 }
-.app-header {
+.app-bar {
+  --morph: 340ms var(--ease);
+  z-index: 10;
+}
+header.app-bar {
+  position: sticky;
+  top: 0;
+  padding-top: env(safe-area-inset-top);
+}
+footer.app-bar {
+  position: fixed;
+  inset: auto 0 calc(12px + env(safe-area-inset-bottom));
+}
+header.app-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
   background: #fffffff2;
   border-bottom: 1px solid var(--line);
   box-shadow: 0 4px 16px -10px #102a4626;
   backdrop-filter: blur(16px);
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  padding-top: env(safe-area-inset-top);
+  transition: opacity 160ms;
 }
-.app-header > .wrap {
-  min-height: 74px;
+header.app-bar > .wrap {
+  min-height: 75px;
 }
-.app-header > .wrap:has(nav) {
+.app-bar > .wrap:has(nav) {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-areas: 'brand tabs tools .';
+  grid-template-columns: 1fr auto 1fr 0fr;
+  gap: 0;
+  transition: grid-template-columns var(--morph);
+}
+.app-bar .brand {
+  grid-area: brand;
+  justify-self: start;
+}
+.app-bar .brand,
+.profile-tag {
+  transition: opacity 180ms 100ms, transform var(--morph), visibility 0s;
+}
+.app-bar nav {
+  grid-area: tabs;
+  transition: background-color 220ms, border-radius var(--morph);
+}
+.flight-actions,
+.profile-tag {
+  grid-area: tools;
+  justify-self: end;
 }
 .flight-actions {
-  justify-self: end;
-  gap: 10px;
+  position: relative;
+  padding-left: 12px;
+  white-space: nowrap;
+  transition: gap var(--morph), padding-right var(--morph);
+}
+.flight-actions::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  height: 22px;
+  border-left: 1px solid var(--line-strong);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.app-bar :is(nav a, .btn) {
+  min-width: 44px;
+  transition:
+    color 160ms, background-color 160ms, border-color 160ms, box-shadow 180ms, transform 180ms var(--ease),
+    border-radius var(--morph), gap var(--morph), padding-inline var(--morph), min-height var(--morph);
+}
+.app-bar nav a {
+  min-height: 40px;
+}
+.app-bar :is(nav a, .btn) > span {
+  overflow: clip;
+  white-space: nowrap;
+  max-width: 9em;
+  transition: max-width var(--morph), opacity 160ms 110ms;
+}
+/* The same grid tracks carry the controls and their floating surface. */
+.app-bar > .wrap:has(nav)::before {
+  content: '';
+  grid-area: 1 / 2 / 2 / 4;
+  z-index: -1;
+  height: 56px;
+  margin-inline: -2px;
+  border-radius: 28px;
+  background: #fffffff2;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 0 0 1px #102a4612, 0 2px 5px #102a4612, 0 8px 24px -5px #102a4633;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms;
+}
+.app-bar[data-compact] {
+  pointer-events: none;
+}
+.app-bar[data-compact]::before {
+  opacity: 0;
+  transition-delay: 140ms;
+}
+.app-bar[data-compact] :is(.brand, .profile-tag) {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 120ms, transform var(--morph), visibility 0s 120ms;
+}
+.app-bar[data-compact] .profile-tag {
+  min-width: 0;
+  padding-inline: 0;
   white-space: nowrap;
 }
-.sync-button[data-synced='true'] svg {
-  color: var(--green);
+.app-bar[data-compact] > .wrap:has(nav) {
+  grid-template-columns: 1fr auto 0fr 1fr;
+}
+.app-bar[data-compact] > .wrap::before,
+.app-bar[data-compact] .flight-actions::before {
+  opacity: 1;
+  transition-delay: 150ms;
+}
+.app-bar[data-compact] nav,
+.app-bar[data-compact] .flight-actions {
+  pointer-events: auto;
+}
+.app-bar[data-compact] nav {
+  background-color: transparent;
+  border-radius: 26px;
+}
+.app-bar[data-compact] nav::before {
+  background-color: var(--departure-soft);
+  box-shadow: none;
+  border-radius: 50%;
+}
+.app-bar[data-compact] .flight-actions {
+  gap: 4px;
+  padding-right: 4px;
+}
+.app-bar[data-compact] :is(nav a, .btn) {
+  padding-inline: 0;
+  min-height: 44px;
+  border-radius: 22px;
+  gap: 0;
+}
+.app-bar[data-compact] :is(nav a, .btn) > span {
+  max-width: 0;
+  opacity: 0;
+  transition: max-width var(--morph), opacity 90ms;
+}
+.app-bar[data-compact] nav a[aria-current] svg {
+  transform: none;
+}
+@media (hover: hover) {
+  .app-bar[data-compact] nav a:not([aria-current]):hover {
+    background-color: var(--soft);
+  }
 }
 .brand {
   display: inline-flex;
@@ -421,9 +574,6 @@ svg {
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
-}
-.profile-tag {
-  justify-self: end;
 }
 nav {
   --tabs: 3;
@@ -446,7 +596,7 @@ nav::before {
   background: var(--surface);
   border-radius: var(--radius-control);
   box-shadow: 0 1px 2px #102a460d, 0 3px 8px #102a4610;
-  transition: transform 260ms var(--ease);
+  transition: transform 260ms var(--ease), border-radius 280ms, background-color 220ms, box-shadow 220ms;
 }
 nav:has(:nth-child(2)[aria-current])::before {
   transform: translateX(100%);
@@ -1004,9 +1154,6 @@ footer.pref-about {
   #root:has(> .login) {
     padding: 20px;
   }
-  .app-header > .wrap:has(nav) {
-    display: flex;
-  }
 }
 @media (max-width: 760px) {
   :root {
@@ -1021,6 +1168,11 @@ footer.pref-about {
   }
   .main {
     padding-top: calc(23px + env(safe-area-inset-top));
+  }
+  :root:has(footer.app-bar) {
+    scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  .app-bar + .main {
     padding-bottom: calc(92px + env(safe-area-inset-bottom));
   }
   .main:has(> .map-page) {
@@ -1081,13 +1233,6 @@ footer.pref-about {
   #root:not(:has(> nav)) > .main {
     padding-bottom: max(32px, env(safe-area-inset-bottom));
   }
-  .app-header > .wrap {
-    min-height: 64px;
-  }
-  .app-header {
-    position: static;
-    backdrop-filter: none;
-  }
   .brand {
     font-size: 1.22rem;
     gap: 8px;
@@ -1096,75 +1241,12 @@ footer.pref-about {
     width: 32px;
     height: 32px;
   }
-  .flight-actions {
-    gap: 8px;
-    flex-shrink: 0;
-  }
-  .flight-actions .btn {
-    padding-inline: 12px;
-    font-size: 0.89rem;
-  }
-  .flight-actions .sync-button {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    width: 44px;
-    padding: 0;
-  }
-  .sky-actions .sync-button {
-    width: 46px;
-    background: #ffffff12;
-    border-color: #e4e5f552;
-    color: white;
-  }
-  .sky-actions .sync-button[data-synced='true'] svg {
-    color: #80e5c4;
-  }
-  .pref .flight-actions {
-    justify-self: stretch;
-    justify-content: space-between;
-    flex-wrap: wrap;
-  }
-  .pref .sync-button {
-    width: auto;
-    padding-inline: 10px;
-  }
-  .pref .sync-button span {
-    display: inline;
-  }
   .sky-actions {
     gap: 8px;
   }
   .sky-actions .btn {
     padding-inline: 12px;
     font-size: 0.89rem;
-  }
-  nav {
-    --inset: 7px;
-    position: fixed;
-    inset: auto 0 0;
-    z-index: 20;
-    padding-bottom: calc(var(--inset) + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--line);
-    border-radius: 0;
-    background: #fffffff2;
-    box-shadow: 0 -4px 18px -6px #102a4617;
-    backdrop-filter: blur(14px);
-  }
-  nav::before {
-    bottom: calc(var(--inset) + env(safe-area-inset-bottom));
-    border-radius: 15px;
-    background: #eaf1fc;
-    box-shadow: none;
-  }
-  nav a {
-    flex-direction: column;
-    font-size: 0.79rem;
-    gap: 3px;
-    padding: 6px;
-  }
-  nav a svg {
-    width: 22px;
-    height: 22px;
   }
   .settings-grid {
     grid-template-columns: minmax(0, 1fr);

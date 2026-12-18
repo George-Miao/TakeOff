@@ -3,16 +3,21 @@ import { NavLink } from 'react-router';
 import { BookOpen, Globe2, PlaneTakeoff, Settings2 } from 'lucide-react';
 import { paths } from '@shared/navigation';
 
-function trackMapOverlap(main: HTMLElement | null) {
-  if (!main) return;
-  const update = () => main.toggleAttribute('data-scrolled', window.scrollY > 0);
-  update();
-  window.addEventListener('scroll', update, { passive: true });
-  return () => {
-    window.removeEventListener('scroll', update);
-    main.removeAttribute('data-scrolled');
+function trackScroll(attribute: string, threshold: number) {
+  return (element: HTMLElement | null) => {
+    if (!element) return;
+    const update = () => element.toggleAttribute(attribute, window.scrollY > threshold);
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', update);
+      element.removeAttribute(attribute);
+    };
   };
 }
+
+const trackMapOverlap = trackScroll('data-scrolled', 0);
+const trackHeader = trackScroll('data-compact', 24);
 
 const ownerTabs = [
   [paths.flights, 'Flights', PlaneTakeoff],
@@ -35,29 +40,32 @@ export function Shell({ mobile, page, actions, profile, children }: {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [page]);
+  const Bar = mobile ? 'footer' : 'header';
   const tabs = profile ? publicTabs : ownerTabs;
   const navigation = (!profile || profile.showTabs) && (
     <nav aria-label="Main">
       {tabs.map(([to, label, Icon]) => (
-        <NavLink key={to} to={to} end={to === paths.profile}>
-          <Icon size={18} />
-          {label}
+        <NavLink key={to} to={to} end={to === paths.profile} aria-label={label} title={label}>
+          <Icon size={18} aria-hidden />
+          <span>{label}</span>
         </NavLink>
       ))}
     </nav>
   );
   return (
     <>
-      {mobile ? navigation : (
-        <header className="app-header">
+      {(!mobile || navigation) && (
+        <Bar className="app-bar" data-compact={mobile || undefined} ref={!mobile && navigation ? trackHeader : null}>
           <div className="wrap row between">
-            <Brand />
+            {!mobile && <Brand />}
             {navigation}
-            {profile ? (
-              <span className="tag profile-tag" title={profile.name}><Globe2 size={15} /> Public profile</span>
+            {profile ? !mobile && (
+              <span className="tag profile-tag" title={profile.name}>
+                <Globe2 size={15} /> {page === paths.trip ? 'Shared trip' : 'Public profile'}
+              </span>
             ) : actions}
           </div>
-        </header>
+        </Bar>
       )}
       <main className="wrap main" ref={mobile && page !== paths.settings ? trackMapOverlap : null}>
         {children}
