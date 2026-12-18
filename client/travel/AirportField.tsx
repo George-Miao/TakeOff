@@ -74,7 +74,7 @@ export function AirportField({
               <Autocomplete.List className="dropdown-list tf-suggestions" aria-label={label}>
                 {(item: Airport, index) => (
                   <Autocomplete.Item key={item.code} value={item} index={index}>
-                    <b>{item.code}</b>
+                    <abbr>{item.code}</abbr>
                     <span>{airportName(item)}</span>
                   </Autocomplete.Item>
                 )}

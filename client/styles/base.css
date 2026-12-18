@@ -12,8 +12,19 @@
   font-weight: 300 700;
   font-display: swap;
 }
+@font-face {
+  font-family: 'Victor Mono';
+  src: url('@fontsource-variable/victor-mono/files/victor-mono-latin-wght-normal.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: swap;
+}
 :root {
   --font-display: 'Space Grotesk', var(--font-body);
+  --font-code: 'Victor Mono', ui-monospace, monospace;
+  --code-weight: 700;
+  --code-width: 100%;
+  --code-spacing: 0.04em;
   --font-body:
     Inter,
     ui-sans-serif,
@@ -106,6 +117,13 @@ a {
 }
 small {
   font-size: 0.85rem;
+}
+abbr,
+.tf-airport-field input:valid:not(:placeholder-shown) {
+  font-family: var(--font-code);
+  font-weight: var(--code-weight);
+  font-stretch: var(--code-width);
+  letter-spacing: var(--code-spacing);
 }
 button,
 input,

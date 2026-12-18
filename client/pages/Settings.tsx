@@ -344,7 +344,8 @@ export function Preferences({ mobile, actions, data, online, pending, offlineRea
               </p>
               <p>
                 <a href="/map-license.txt">Natural Earth maps</a> · <a href="/airport-license.txt">Airport data</a> ·{' '}
-                <a href="/font-license.txt">Inter</a> · <a href="/space-grotesk-license.txt">Space Grotesk</a>
+                <a href="/font-license.txt">Inter</a> · <a href="/space-grotesk-license.txt">Space Grotesk</a> ·{' '}
+                <a href="/victor-mono-license.txt">Victor Mono</a>
               </p>
               <p>
                 Airline marks belong to their respective owners. Sources: <a href="/airline-license.txt">Soaring Symbols</a>{' '}

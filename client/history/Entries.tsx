@@ -80,9 +80,9 @@ export function Entries({ flights, inspect, edit }: Pick<FlightActions, 'flights
                   <span className="lb-entry-route">
                     <RouteName from={f.from} to={to} />
                     <span className="lb-codes">
-                      {f.from}
+                      <abbr>{f.from}</abbr>
                       <ArrowRight size={14} aria-label="to" role="img" />
-                      {to}
+                      <abbr>{to}</abbr>
                       {f.hidden && <LockKeyhole size={13} aria-label="Private trip" role="img" />}
                     </span>
                   </span>

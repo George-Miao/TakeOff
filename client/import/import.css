@@ -174,19 +174,16 @@
 }
 .ti-route {
   display: flex;
-  font-family: var(--font-display);
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 3px;
-  font-weight: 700;
   font-size: 1.04rem;
 }
 .ti-route svg {
   color: var(--muted);
 }
 .ti-route small {
-  font-family: var(--font-body);
   font-weight: 550;
   font-size: 0.77rem;
 }

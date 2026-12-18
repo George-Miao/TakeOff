@@ -20,6 +20,7 @@ const output = await Bun.build({
 if (!output.success) throw new AggregateError(output.logs, 'Browser build failed');
 await Bun.write('dist/font-license.txt', Bun.file('node_modules/@fontsource-variable/inter/LICENSE'));
 await Bun.write('dist/space-grotesk-license.txt', Bun.file('node_modules/@fontsource-variable/space-grotesk/LICENSE'));
+await Bun.write('dist/victor-mono-license.txt', Bun.file('node_modules/@fontsource-variable/victor-mono/LICENSE'));
 await Bun.write('dist/airport-license.txt', Bun.file('shared/data/LICENSE'));
 await Bun.write('dist/airline-license.txt', Bun.file('node_modules/soaring-symbols/LICENSE'));
 await Bun.write('dist/map-license.txt', Bun.file('node_modules/world-atlas/LICENSE'));
