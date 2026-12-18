@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useMemo, useRef, type MouseEvent, type ReactNode } from 'react';
+import { Progress } from '@base-ui/react/progress';
 import {
   AlertTriangle,
   Armchair,
@@ -9,17 +10,14 @@ import {
   Plane,
   PlaneLanding,
   PlaneTakeoff,
-  RefreshCw,
   Route as RouteIcon,
   Timer,
 } from 'lucide-react';
 import { airport, distanceKm } from '@shared/airports';
 import type { PublicLeg } from '@shared/http';
-import { start } from '@shared/journeys';
-import { expiresAt, resolve, statusHours, supportsUpdates } from '@shared/live';
-import type { Flight, FlightActions, Provider, Report, Route, TrackInfo } from '@shared/model';
+import { expiresAt, resolve } from '@shared/live';
+import type { Flight, FlightActions, Report, Route, TrackInfo } from '@shared/model';
 import { Globe } from '@/components/Globe';
-import { SourceName } from '@/components/Shell';
 import {
   Direction,
   FlightDate,
@@ -29,15 +27,8 @@ import {
   outcomes,
   statusLabels,
 } from '@/travel/Itinerary';
-import { age, compactDuration, dateLabel, minutes, parts, stamp, timing, zone } from '@/travel/timing';
-
-export const origins: Record<Flight['source'], string> = {
-  manual: 'Manual entry',
-  flighty: 'Flighty',
-  byair: 'byAir',
-  aerodatabox: 'AeroDataBox',
-  flightaware: 'FlightAware',
-};
+import { terminalFor } from '@shared/terminals';
+import { age, compactDuration, dateLabel, minutes, parts, scheduleChange, timing, zone } from '@/travel/timing';
 
 type Leg = Flight | PublicLeg;
 
@@ -59,11 +50,13 @@ function StatusLabel({ flight, report }: { flight: Leg; report?: Report }) {
   );
 }
 
-function AvinorCredit() {
-  return <a href="https://www.avinor.no/">Flight data from Avinor.</a>;
-}
-
 type Moment = ReturnType<typeof timing>;
+
+function dayOffset(day: string, localDate: string) {
+  if (day === localDate) return null;
+  const offset = (Date.parse(localDate) - Date.parse(day)) / 86_400_000;
+  return <sup title={dateLabel(localDate)}>{offset > 0 ? '+' : ''}{offset}</sup>;
+}
 
 interface RunwayEvent {
   actual?: string;
@@ -75,12 +68,12 @@ function RunwayTime({
   event,
   side,
   code,
-  day,
+  offsetFrom,
 }: {
   event: RunwayEvent;
   side: 'departure' | 'arrival';
   code: string;
-  day?: string;
+  offsetFrom?: string;
 }) {
   const { actual, scheduled, airport } = event;
   const best = actual ?? scheduled;
@@ -89,28 +82,34 @@ function RunwayTime({
   const Icon = leaving ? PlaneTakeoff : PlaneLanding;
   const localCode = actual ? airport : code;
   const local = parts(best, localCode);
-  const original =
-    scheduled && actual && (minutes(scheduled, actual) !== 0 || airport !== code) && parts(scheduled, code);
+  const change = scheduleChange(scheduled, actual);
   return (
-    <div className="tf-runway">
+    <div className="tf-runway" data-change={change?.trend}>
       <span>
         <Icon size={16} aria-hidden /> {leaving ? 'Takeoff' : 'Landing'}
-        {airport !== code && ` · ${localCode}`}
+        {airport !== code && <> · <abbr>{localCode}</abbr></>}
       </span>
       <time dateTime={best}>
-        {local.time} <small>{zone(best, localCode)}</small>
+        {local.time}{offsetFrom && dayOffset(offsetFrom, local.date)} <small>{zone(best, localCode)}</small>
       </time>
-      {local.date !== day && <small>{dateLabel(local.date)}</small>}
-      {!actual && <small>Scheduled</small>}
-      {scheduled && original && (
-        <small>
-          Scheduled {airport !== code && `${code} · `}
-          {original.date !== local.date && `${dateLabel(original.date)} · `}
-          <time dateTime={scheduled}>{original.time} {zone(scheduled, code)}</time>
-        </small>
-      )}
+      {change && <div className="tf-revision"><b className="tf-clock">{change.difference}</b></div>}
     </div>
   );
+}
+
+function UnknownTime() {
+  return (
+    <>
+      <span className="tf-time-placeholder" aria-hidden="true">--:--</span>
+      <span className="visually-hidden">Time unknown</span>
+    </>
+  );
+}
+
+function gateFor(flight: Leg, side: 'departure' | 'arrival', report?: Report) {
+  if (side === 'departure') return report?.gate || flight.departureGate;
+  if (report?.arrivalGate) return report.arrivalGate;
+  if (!flight.divertedTo && report?.status !== 'diverted') return flight.arrivalGate;
 }
 
 function TimeBlock({
@@ -119,62 +118,62 @@ function TimeBlock({
   gate,
   terminal,
   belt,
-  runway,
+  detail,
 }: {
   side: 'departure' | 'arrival';
   event: Moment;
   gate?: string;
-  terminal?: string;
+  terminal?: ReturnType<typeof terminalFor>;
   belt?: string;
-  runway?: RunwayEvent;
+  detail?: { day: string; runway: RunwayEvent };
 }) {
-  const { best, revisedCode, code, schedule, basis, trend, difference } = event;
+  const { best, revisedCode, code, trend, difference } = event;
   const local = best && parts(best, revisedCode);
+  const date = !detail && local ? dateLabel(local.date) : undefined;
+  const offsetFrom = side === 'arrival' ? detail?.day : undefined;
   const place = airport(revisedCode);
-  const scheduled = schedule && event.revised && (event.change || code !== revisedCode) && parts(schedule, code);
   return (
-    <div className="tf-stop" data-side={side}>
+    <div className="tf-stop" data-side={side} data-change={trend}>
       <Direction side={side} />
       <div className="tf-airport">
-        <strong>{revisedCode}</strong>
+        <abbr>{revisedCode}</abbr>
         {place && <span>{place.name || place.city}</span>}
       </div>
       <div className="tf-stop-info">
-        <div className="tf-moment tf-clock" data-change={trend}>
+        <div className="tf-moment tf-clock">
           {best && local ? (
             <>
-              <time dateTime={best}>{local.time}</time>
+              <time dateTime={best}>{local.time}{offsetFrom && dayOffset(offsetFrom, local.date)}</time>
               <b>{zone(best, revisedCode)}</b>
             </>
           ) : (
-            <span>Time unknown</span>
+            <UnknownTime />
           )}
         </div>
-        {local && (
+        {(date || difference) && (
           <div className="tf-revision">
-            <span className="tf-local-date">{dateLabel(local.date)}</span>
-            <span>{basis}</span>
-            {difference && <b className="tf-clock" data-change={trend}>{difference}</b>}
-            {schedule && scheduled && (
-              <span>
-                Scheduled{' '}
-                <s>
-                  {scheduled.date !== local.date && `${dateLabel(scheduled.date)} · `}
-                  {scheduled.time} {zone(schedule, code)}
-                </s>
-              </span>
-            )}
+            {date && <span className="tf-local-date">{date}</span>}
+            {difference && <b className="tf-clock">{difference}</b>}
           </div>
         )}
       </div>
-      {(gate || terminal || belt) && (
-        <div className="tf-gate">
-          {gate && <b>Gate <strong>{gate}</strong></b>}
-          {terminal && <span>Terminal {terminal}</span>}
-          {belt && <span><BaggageClaim size={16} aria-hidden /> Belt {belt}</span>}
-        </div>
+      <div className="tf-gate">
+        {gate ? (
+          <b>Gate <strong>{gate}</strong></b>
+        ) : (
+          <b className="tf-gate-empty">
+            Gate <span className="visually-hidden">unavailable</span>
+            <svg aria-hidden viewBox="0 0 16 4">
+              <path d="M0 2h7m2 0h7" stroke="currentColor" strokeWidth="2" />
+            </svg>
+          </b>
+        )}
+        {terminal && <span title={`${terminal.source} terminal`}>{terminal.label}</span>}
+        {belt && <span><BaggageClaim size={16} aria-hidden /> Belt {belt}</span>}
+      </div>
+      {detail && (
+        <RunwayTime event={detail.runway} side={side} code={code} offsetFrom={local ? undefined : offsetFrom} />
       )}
-      {runway && <RunwayTime event={runway} side={side} code={code} day={local ? local.date : undefined} />}
     </div>
   );
 }
@@ -199,14 +198,14 @@ function countdown(event: Moment, arriving: boolean, now: number) {
 }
 
 function Advisory({ flight, report }: { flight: Pick<Flight, 'to' | 'divertedTo'>; report?: Report }) {
-  let text: string | undefined;
+  let text: ReactNode;
   switch (report?.status) {
     case 'uncertain':
       text = 'The status is unconfirmed. Check with your airline before changing your plans.';
       break;
     case 'diverted':
       text = flight.divertedTo
-        ? `Diverted to ${flight.divertedTo}. Original destination: ${flight.to}.`
+        ? <>Diverted to <abbr>{flight.divertedTo}</abbr>. Original destination: <abbr>{flight.to}</abbr>.</>
         : 'Diversion reported. The new destination is not confirmed.';
       break;
     case 'canceled':
@@ -216,142 +215,52 @@ function Advisory({ flight, report }: { flight: Pick<Flight, 'to' | 'divertedTo'
       if (!report.departure && !report.arrival) text = 'Delay reported. No revised time is available yet.';
       break;
   }
-  if (!text && flight.divertedTo) text = `Recorded diversion: ${flight.divertedTo} instead of ${flight.to}.`;
+  if (!text && flight.divertedTo)
+    text = <>Recorded diversion: <abbr>{flight.divertedTo}</abbr> instead of <abbr>{flight.to}</abbr>.</>;
   if (!text) return null;
   return (
     <div className="tf-advisory">
       <AlertTriangle size={18} aria-hidden="true" />
-      {text}
+      <span>{text}</span>
     </div>
   );
 }
 
-function statusCheck(flight: Flight, provider: Provider | undefined, now: number) {
-  if (flight.outcome !== 'planned') return;
-  // Regional airport feeds can still be refreshed without a paid provider.
-  if (!provider) return { refresh: true };
-  if (!supportsUpdates(flight, provider))
-    return { refresh: false, hint: `Switch to ${origins[flight.source]} for status updates.` };
-  const regional = provider !== 'FlightAware';
-  if (!flight.operatingNumber?.trim() && !flight.number.trim())
-    return { refresh: regional, hint: `Add a flight number for ${provider} updates.` };
-  const opens = start(flight) - statusHours[provider] * 3_600_000;
-  if (now < opens) return { refresh: regional };
-  return { refresh: true, hint: `No current ${provider} update` };
-}
-
-function Reports({
-  flight,
-  fresh,
-  now,
-  online,
-  hint,
-  detail,
-}: {
-  flight: Leg;
-  fresh: Report[];
-  now: number;
-  online: boolean;
-  hint?: string;
-  detail?: boolean;
-}) {
-  const feeds = fresh.filter((r) => r.source !== 'FAA');
-  return (
-    <div className="tf-sources">
-      {!online && <strong>{detail ? 'Offline · Saved data' : 'Offline · Saved information may be out of date.'}</strong>}
-      {online && !detail && !feeds.length && hint && <span>{hint}</span>}
-      {feeds.map((item, index) => (
-        <div key={`${item.source}-${index}`}>
-          <div>
-            <b><SourceName source={item.source} /></b> ·{' '}
-            {detail ? (
-              <time dateTime={item.at} title={stamp(item.at, flight.from)}>{age(item.at, now)}</time>
-            ) : (
-              <>Reported {age(item.at, now)} · <time dateTime={item.at}>{stamp(item.at, flight.from)}</time></>
-            )}
-          </div>
-          <div>
-            {!detail && <>Checked <time dateTime={item.fetched}>{stamp(item.fetched, flight.from)}</time></>}
-            {feeds.length > 1 && (
-              <span>
-                {!detail && ' · '}
-                {[
-                  item.status && statusLabels[item.status],
-                  item.terminal && `Terminal ${item.terminal}`,
-                  item.gate && `Gate ${item.gate}`,
-                  item.arrivalTerminal && `Arrival terminal ${item.arrivalTerminal}`,
-                  item.arrivalGate && `Arrival gate ${item.arrivalGate}`,
-                  item.belt && `Belt ${item.belt}`,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-            )}
-          </div>
-          {item.context && <span>{item.context}</span>}
-          {item.source === 'Avinor' && <AvinorCredit />}
-        </div>
-      ))}
-      {fresh
-        .filter((item) => item.source === 'FAA' && item.context)
-        .map((item, index) => (
-          <div className="tf-context" key={index}>
-            <CircleAlert size={16} aria-hidden="true" />
-            <div>
-              <b>FAA · Airport conditions</b>
-              <p>{item.context}</p>
-              {detail ? (
-                <time dateTime={item.at}>{stamp(item.at, flight.from)}</time>
-              ) : (
-                <span>Airport-wide, not this flight’s status. Reported {stamp(item.at, flight.from)}.</span>
-              )}
-            </div>
-          </div>
-        ))}
-    </div>
-  );
-}
-
-function Elapsed({ departure, arrival, now, detail }: {
+function Elapsed({ departure, arrival, now, departed }: {
   departure?: string;
   arrival?: string;
   now: number;
-  detail?: boolean;
+  departed: boolean;
 }) {
   if (!departure || !arrival) return null;
   const start = Date.parse(departure);
   const end = Date.parse(arrival);
   if (now <= start || now >= end) return null;
-  const elapsed = Math.floor(((now - start) / (end - start)) * 100);
+  const elapsed = now - start;
+  const duration = compactDuration(Math.floor(elapsed / 60_000), '');
   return (
-    <div className="tf-elapsed">
-      <span>Estimated time elapsed · {elapsed}%</span>
-      {!detail && <span>Clock only, not a position</span>}
-      <progress aria-label="Estimated time elapsed" max={100} value={elapsed} />
-    </div>
+    <Progress.Root
+      className="tf-elapsed"
+      value={Math.floor((elapsed / (end - start)) * 100)}
+      aria-label={departed ? 'Time since departure' : 'Estimated time since departure'}
+      aria-valuetext={duration}
+    >
+      <Progress.Track className="tf-elapsed-track">
+        <Progress.Indicator className="tf-elapsed-fill">
+          {departed && <Plane size={20} strokeWidth={1.25} fill="currentColor" aria-hidden />}
+        </Progress.Indicator>
+      </Progress.Track>
+      <span className="tf-elapsed-value">{duration}</span>
+    </Progress.Root>
   );
 }
 
-export function RouteMap({
-  flight,
-  report,
-  info,
-  online,
-  now,
-}: {
-  flight: Flight;
-  report?: Report;
-  info?: TrackInfo;
-  online: boolean;
-  now: number;
-}) {
+export function RouteMap({ flight, report, info }: { flight: Flight; report?: Report; info?: TrackInfo }) {
   const track = info?.track;
   const destination = flight.divertedTo ?? flight.to;
   const last = info?.state === 'recording' ? track?.paths.at(-1)?.at(-1) : undefined;
   const useTrack = last && (!report?.position || (last[2] ?? 0) > (report.position[2] ?? 0));
   const position = useTrack ? last : report?.position;
-  const pointTime = position?.[2];
-  const stale = !online || !pointTime || now - pointTime >= 10 * 60_000;
   const routes = useMemo<Route[]>(() => [{
     from: flight.from,
     to: destination,
@@ -365,34 +274,31 @@ export function RouteMap({
   );
 }
 
-type BoardProps = Partial<Pick<FlightActions, 'online' | 'refresh' | 'provider'>> & {
+type BoardProps = {
   flight: Leg;
   reports?: Report[];
   now: number;
 } & ({ detail: true; open?: never } | { detail?: false; open?: () => void });
 
-export function FlightBoard({ flight, reports, now, online = true, refresh, provider, detail, open }: BoardProps) {
+export function FlightBoard({ flight, reports, now, detail, open }: BoardProps) {
   const trigger = useRef<HTMLButtonElement>(null);
-  const [checking, setChecking] = useState(false);
-  const [error, setError] = useState('');
   const booking = 'id' in flight ? flight : undefined;
-  const check = booking && refresh ? statusCheck(booking, provider, now) : undefined;
-  const fresh = (reports ?? reportsFor(flight)).filter((r) => expiresAt(r) > now);
-  const report = resolve(fresh, now);
-  const { gate, terminal, arrivalTerminal, arrivalGate, belt } = report ?? {};
+  const report = resolve(reports ?? reportsFor(flight), now);
   const departure = timing(flight, report, 'departure');
   const arrival = timing(flight, report, 'arrival');
-  const destination = booking?.divertedTo ?? flight.to;
+  const destination = flight.divertedTo ?? flight.to;
   const route = <RouteName from={flight.from} to={destination} />;
   const km = distanceKm(flight.from, destination);
   const distance = km ? `${Math.round(km).toLocaleString()} km` : undefined;
   const length = blockTime(departure, arrival);
   const status = report?.status;
+  const diverted = !!flight.divertedTo || status === 'diverted';
   const active =
-    flight.outcome === 'planned' && !booking?.divertedTo && !arrival.actual && !booking?.landing && !report?.landing &&
-    !['arrived', 'landed', 'diverted', 'canceled', 'uncertain'].includes(status ?? '');
+    flight.outcome === 'planned' && !diverted && !arrival.actual && !booking?.landing && !report?.landing &&
+    !['arrived', 'landed', 'canceled', 'uncertain'].includes(status ?? '');
   // A past scheduled departure alone is not confirmation that the plane left.
   const left = !!(departure.actual || booking?.takeoff || report?.takeoff || status === 'departed' || status === 'airborne');
+  const progress = active && <Elapsed departure={departure.best} arrival={arrival.best} now={now} departed={left} />;
   const event = left ? arrival : departure;
   const next = active && (status !== 'delayed' || event.revised) ? countdown(event, left, now) : undefined;
   const metric = next ?? (length
@@ -409,18 +315,6 @@ export function FlightBoard({ flight, reports, now, online = true, refresh, prov
     open?.();
   }
 
-  async function update() {
-    if (!booking || !refresh) return;
-    setChecking(true);
-    setError('');
-    try {
-      await refresh(booking);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to check this flight.');
-    } finally {
-      setChecking(false);
-    }
-  }
   return (
     <article className={detail ? 'tf-board' : 'panel tf-board'} onClick={open ? openFromCard : undefined}>
       {detail ? (
@@ -434,6 +328,7 @@ export function FlightBoard({ flight, reports, now, online = true, refresh, prov
             {length && <div><dt>Duration</dt><dd>{length.value}</dd></div>}
             {distance && <div><dt>Distance</dt><dd>{distance}</dd></div>}
           </dl>
+          {progress}
         </header>
       ) : (
         <header className="tf-banner">
@@ -460,17 +355,33 @@ export function FlightBoard({ flight, reports, now, online = true, refresh, prov
         </header>
       )}
       <div className="tf-body">
+        {!detail && progress}
         <Advisory flight={flight} report={report} />
+        {/* ODPT context contains generation timestamps, not a travel advisory. */}
+        {report?.context && reports?.map((item, index) =>
+          item.context && item.source !== 'ODPT' && item.source !== 'Avinor' && expiresAt(item) > now && (
+            <div className="tf-context" key={`${item.source}-${index}`}>
+              <CircleAlert size={16} aria-hidden />
+              <div>
+                {item.source === 'FAA' && <b>Airport conditions</b>}
+                <p>{item.context}</p>
+              </div>
+            </div>
+          )
+        )}
         <div className="tf-stops">
           <TimeBlock
             side="departure"
             event={departure}
-            gate={gate}
-            terminal={terminal}
-            runway={detail ? {
-              actual: booking?.takeoff ?? report?.takeoff,
-              scheduled: booking?.scheduledTakeoff,
-              airport: flight.from,
+            gate={gateFor(flight, 'departure', report)}
+            terminal={terminalFor(flight, 'departure', report, active)}
+            detail={detail ? {
+              day: flight.date,
+              runway: {
+                actual: booking?.takeoff ?? report?.takeoff,
+                scheduled: booking?.scheduledTakeoff,
+                airport: flight.from,
+              },
             } : undefined}
           />
           {!detail && (
@@ -482,13 +393,16 @@ export function FlightBoard({ flight, reports, now, online = true, refresh, prov
           <TimeBlock
             side="arrival"
             event={arrival}
-            gate={arrivalGate}
-            terminal={arrivalTerminal}
-            belt={belt}
-            runway={detail ? {
-              actual: booking?.landing ?? report?.landing,
-              scheduled: booking?.scheduledLanding,
-              airport: destination,
+            gate={gateFor(flight, 'arrival', report)}
+            terminal={terminalFor(flight, 'arrival', report, active)}
+            belt={report?.belt}
+            detail={detail ? {
+              day: flight.date,
+              runway: {
+                actual: booking?.landing ?? report?.landing,
+                scheduled: diverted ? undefined : booking?.scheduledLanding,
+                airport: destination,
+              },
             } : undefined}
           />
         </div>
@@ -511,53 +425,44 @@ export function FlightBoard({ flight, reports, now, online = true, refresh, prov
             )}
           </div>
         )}
-        {active && <Elapsed departure={departure.best} arrival={arrival.best} now={now} detail={detail} />}
-        <Reports flight={flight} fresh={fresh} now={now} online={online} hint={check?.hint} detail={detail} />
-        {error && (
-          <div className="error" role="alert">
-            {error}
-          </div>
-        )}
-        <div className="tf-actions">
-          {check?.refresh && (
-            <button type="button" className="btn quiet" disabled={!online || checking} onClick={update}>
-              <RefreshCw className={checking ? 'spin' : undefined} size={16} aria-hidden="true" />
-              {checking ? 'Checking' : 'Refresh'}
-            </button>
-          )}
-        </div>
       </div>
     </article>
   );
 }
 
-function RowTime({ event, side, day }: { event: Moment; side: 'departure' | 'arrival'; day: string }) {
-  const { best, revisedCode, basis, difference, trend, schedule, code, change } = event;
+function RowTime({ event, side, flight, report }: {
+  event: Moment;
+  side: 'departure' | 'arrival';
+  flight: Leg;
+  report?: Report;
+}) {
+  const { best, revisedCode, difference, trend } = event;
+  // Visitors cannot open the detail sheet for a connecting flight.
+  const gate = 'id' in flight ? undefined : gateFor(flight, side, report);
+  const terminal = 'id' in flight ? undefined : terminalFor(flight, side, report, false);
   const local = best && parts(best, revisedCode);
-  const offset = local && local.date !== day ? (Date.parse(local.date) - Date.parse(day)) / 86_400_000 : 0;
   const timezone = best && zone(best, revisedCode);
   return (
-    <span className="tf-row-time" data-side={side}>
+    <span className="tf-row-time" data-side={side} data-change={trend}>
       <Direction side={side} />
-      <span className="tf-row-code">{revisedCode}</span>
+      <abbr>{revisedCode}</abbr>
       {best && local ? (
         <time
           dateTime={best}
           className="tf-clock"
-          data-change={trend}
-          title={`${basis} · ${timezone}`}
-          aria-label={`${basis} ${local.time} ${timezone}, ${dateLabel(local.date)}`}
+          title={timezone}
+          aria-label={`${local.time} ${timezone}, ${dateLabel(local.date)}`}
         >
-          {local.time}
-          {offset !== 0 && <sup title={dateLabel(local.date)}>{offset > 0 && '+'}{offset}</sup>}
+          {local.time}{dayOffset(flight.date, local.date)}
         </time>
       ) : (
-        <small>Time unknown</small>
+        <UnknownTime />
       )}
-      {difference && (
-        <small className="tf-clock" data-change={trend}>
-          {difference}
-          {schedule && change !== 0 && <> · <s>{parts(schedule, code).time}</s></>}
+      {difference && <small className="tf-clock">{difference}</small>}
+      {(gate || terminal) && (
+        <small className="tf-row-boarding">
+          {gate && <b>Gate {gate}</b>}
+          {terminal && <span>{terminal.label}</span>}
         </small>
       )}
     </span>
@@ -580,7 +485,6 @@ export function FlightRow({
   current?: boolean;
 }) {
   const report = resolve(reports, now);
-  const avinor = reports.some((item) => item.source === 'Avinor' && expiresAt(item) > now);
   const departure = timing(flight, report, 'departure');
   const arrival = timing(flight, report, 'arrival');
   const length = blockTime(departure, arrival);
@@ -607,15 +511,15 @@ export function FlightRow({
               </span>
             )}
           </span>
-          <RouteName from={flight.from} to={('divertedTo' in flight && flight.divertedTo) || flight.to} />
+          <RouteName from={flight.from} to={flight.divertedTo ?? flight.to} />
           <span className="tf-leg-route">
-            <RowTime event={departure} side="departure" day={flight.date} />
-            <RowTime event={arrival} side="arrival" day={flight.date} />
+            <RowTime event={departure} side="departure" flight={flight} report={report} />
+            <RowTime event={arrival} side="arrival" flight={flight} report={report} />
           </span>
           {report && (
             <span className="tf-leg-update">
-              {report.gate && <b>Gate {report.gate}</b>}
-              {open ? report.source : <SourceName source={report.source} />} · {age(report.at, now)}
+              {'id' in flight && report.gate && <b>Gate {report.gate}</b>}
+              Updated {age(report.at, now)}
             </span>
           )}
         </span>
@@ -639,11 +543,6 @@ export function FlightRow({
           )}
         </span>}
       </Row>
-      {avinor && (
-        <div className="tf-credit">
-          <AvinorCredit />
-        </div>
-      )}
     </div>
   );
 }
@@ -663,7 +562,7 @@ function Layover({
   const outgoing = resolve(reportsFor(to, reports), now);
   const arrival = timing(from, incoming, 'arrival');
   const departure = timing(to, outgoing, 'departure');
-  const stop = ('divertedTo' in from && from.divertedTo) || from.to;
+  const stop = from.divertedTo ?? from.to;
   const changedAirport = stop !== to.from;
   const gap = arrival.best && departure.best ? minutes(arrival.best, departure.best) : undefined;
   const interrupted = [from.outcome, to.outcome, incoming?.status, outgoing?.status].some(
@@ -673,9 +572,11 @@ function Layover({
   const length = interrupted
     ? 'Check connection'
     : gap === undefined
-      ? 'Time unknown'
+      ? <UnknownTime />
       : `${compactDuration(Math.abs(gap))}${overlap ? ' overlap' : ''}`;
-  const location = changedAirport ? `from ${stop} to ${to.from}` : `at ${stop}`;
+  const location = changedAirport
+    ? <>from <abbr>{stop}</abbr> to <abbr>{to.from}</abbr></>
+    : <>at <abbr>{stop}</abbr></>;
   return (
     <div className={`tf-layover${interrupted || overlap || changedAirport ? ' tf-disrupted' : ''}`}>
       <Timer size={17} aria-hidden="true" />

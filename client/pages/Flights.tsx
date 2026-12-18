@@ -4,37 +4,36 @@ import type { PublicLeg } from '@shared/http';
 import { isUpcoming, journeys } from '@shared/journeys';
 import type { Flight, FlightActions } from '@shared/model';
 import { Globe } from '@/components/Globe';
+import { About } from '@/components/Shell';
 import { FlightBoard, FlightRow, Timeline } from '@/travel/Board';
 import { flightOverview, publicOverview } from '@/travel/review';
 import { useNow } from '@/travel/timing';
 import '@/travel/flights.css';
 
-function Welcome({ firstFlight, children }: { firstFlight: boolean; children: ReactNode }) {
+function Welcome({ label, children }: { label: string; children?: ReactNode }) {
   return (
     <div className="tf-welcome-copy">
       <span className="tf-kicker">
         <PlaneTakeoff size={17} aria-hidden="true" />
-        {firstFlight ? 'Your first flight' : 'No upcoming flights'}
+        {label}
       </span>
       <h2>
         Where to <span>next?</span>
       </h2>
-      <p>{firstFlight ? 'Search by flight number or route.' : 'Add a flight to track your next trip.'}</p>
-      <div className="row sky-actions">{children}</div>
+      {children}
     </div>
   );
 }
 
-type OwnerFlights = FlightActions & { actions: ReactNode };
-
-export function Flights(props: OwnerFlights | { trips: PublicLeg[][] }) {
+export function Flights(props: FlightActions | { trips: PublicLeg[][]; single?: boolean }) {
   const now = useNow();
+  const single = 'trips' in props && props.single;
   const trips = 'trips' in props ? props.trips : undefined;
   const owner = 'flights' in props ? props : undefined;
-  const { flights, reports, actions, inspect } = owner ?? {};
+  const { flights, reports, inspect } = owner ?? {};
   const groups = useMemo(() => flights && journeys(flights), [flights]);
   const { main, focus, later, review, routes } = useMemo(() => {
-    if (!flights || !reports || !groups) return publicOverview(trips ?? [], now);
+    if (!flights || !reports || !groups) return publicOverview(trips ?? [], now, single);
     const { active, review, routes } = flightOverview(flights, reports, now);
     const isActive = (f: Flight) => active.has(f.id);
     const main = groups.find((legs) => legs.some((f) => isUpcoming(f, now))) ??
@@ -42,7 +41,7 @@ export function Flights(props: OwnerFlights | { trips: PublicLeg[][] }) {
     const focus = main?.find(isActive) ?? main?.find((f) => isUpcoming(f, now));
     const later = groups.filter((group) => group !== main && group.some(isActive));
     return { main, focus, later, review, routes };
-  }, [flights, reports, groups, trips, now]);
+  }, [flights, reports, groups, trips, now, single]);
   const secondary = later.length > 0 || review.length > 0;
   const globe = <Globe routes={routes} />;
   const reviewLink = review.length > 0 && (
@@ -52,12 +51,12 @@ export function Flights(props: OwnerFlights | { trips: PublicLeg[][] }) {
   );
   return (
     <>
-      {(owner || !focus) && <h1 className="visually-hidden">{owner ? 'Flights' : 'Upcoming'}</h1>}
+      <h1 className="visually-hidden">Flights</h1>
       <div className={`map-page tf-layout${focus ? ' tf-columns' : ''}`}>
         {focus ? (
-          <section className="tf-section tf-overview" aria-label="Upcoming routes">
+          <section className="tf-section tf-overview" aria-labelledby="tf-routes">
             <div className="tf-section-head">
-              <h2>Upcoming routes</h2>
+              <h2 id="tf-routes">Routes</h2>
               <div>
                 {routes.length > 0 && <span>{routes.length} {routes.length === 1 ? 'flight' : 'flights'}</span>}
                 {reviewLink}
@@ -68,17 +67,18 @@ export function Flights(props: OwnerFlights | { trips: PublicLeg[][] }) {
         ) : (
           <section className="tf-welcome">
             {owner ? (
-              <Welcome firstFlight={owner.flights.length === 0}>
-                {actions ?? (
+              <Welcome label={owner.flights.length ? 'No upcoming flights' : 'Your first flight'}>
+                <p>{owner.flights.length ? 'Add a flight to track your next trip.' : 'Search by flight number or route.'}</p>
+                <div className="row sky-actions">
                   <button className="btn primary" type="button" onClick={() => owner.edit()}>
                     <Plus size={19} aria-hidden />
                     Add flight
                   </button>
-                )}
-                {reviewLink}
+                  {reviewLink}
+                </div>
               </Welcome>
             ) : (
-              <div className="tf-welcome-copy"><h2>No upcoming trips</h2></div>
+              <Welcome label="No upcoming trips" />
             )}
             <div className="tf-world">{globe}</div>
           </section>
@@ -86,35 +86,29 @@ export function Flights(props: OwnerFlights | { trips: PublicLeg[][] }) {
         <div className="map-content">
           {focus && main && (
             <section className="tf-section tf-next">
-              <div className="tf-trip-heading">
-                <div className="tf-section-head">
-                  {owner ? <h2>Next trip</h2> : <h1>Upcoming</h1>}
-                  <div>
-                    {main.length > 1 && <span>{main.length} legs</span>}
-                    {main.some((f) => 'hidden' in f && f.hidden) && (
-                      <span>
-                        <EyeOff size={15} aria-hidden="true" />
-                        Hidden
-                      </span>
-                    )}
-                    {main.some((f) => 'muted' in f && f.muted) && (
-                      <span>
-                        <BellOff size={15} aria-hidden="true" />
-                        Muted
-                      </span>
-                    )}
-                  </div>
+              <div className="tf-section-head">
+                <h2>{single ? 'Itinerary' : 'Next trip'}</h2>
+                <div>
+                  {main.length > 1 && <span>{main.length} legs</span>}
+                  {main.some((f) => 'hidden' in f && f.hidden) && (
+                    <span>
+                      <EyeOff size={15} aria-hidden="true" />
+                      Hidden
+                    </span>
+                  )}
+                  {main.some((f) => 'muted' in f && f.muted) && (
+                    <span>
+                      <BellOff size={15} aria-hidden="true" />
+                      Muted
+                    </span>
+                  )}
                 </div>
-                {actions}
               </div>
               <FlightBoard
                 key={'id' in focus ? focus.id : undefined}
-                provider={owner?.provider}
                 flight={focus}
                 reports={'id' in focus ? reports?.[focus.id] : undefined}
-                online={owner?.online}
                 now={now}
-                refresh={owner?.refresh}
                 open={inspect && 'id' in focus ? () => inspect(focus) : undefined}
               />
               {main.length > 1 && (
@@ -147,6 +141,7 @@ export function Flights(props: OwnerFlights | { trips: PublicLeg[][] }) {
           )}
         </div>
       </div>
+      <About />
     </>
   );
 }

@@ -38,11 +38,6 @@ export function zone(iso: string, code: string) {
   return formatter.formatToParts(new Date(iso)).find((part) => part.type === 'timeZoneName')?.value ?? tz;
 }
 
-export function stamp(iso: string, code: string) {
-  const local = parts(iso, code);
-  return `${dateLabel(local.date)} · ${local.time} ${zone(iso, code)}`;
-}
-
 export function minutes(from: string, to: string) {
   return Math.round((Date.parse(to) - Date.parse(from)) / 60_000);
 }
@@ -57,11 +52,11 @@ function duration(value: number) {
 
 const hours = new Intl.NumberFormat('en').format;
 
-export function compactDuration(minutes: number) {
+export function compactDuration(minutes: number, separator = ' ') {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   if (!h) return `${m}m`;
-  return m ? `${hours(h)}h ${m}m` : `${hours(h)}h`;
+  return m ? `${hours(h)}h${separator}${m}m` : `${hours(h)}h`;
 }
 
 export function age(iso: string, now: number) {
@@ -69,6 +64,14 @@ export function age(iso: string, now: number) {
   if (elapsed < 1) return 'just now';
   if (elapsed >= 1440) return `${Math.floor(elapsed / 1440)} d ago`;
   return `${duration(elapsed)} ago`;
+}
+
+export function scheduleChange(scheduled?: string, observed?: string) {
+  if (!scheduled || !observed) return;
+  const delta = minutes(scheduled, observed);
+  if (!delta) return;
+  const trend = delta > 0 ? 'late' : 'early';
+  return { trend, difference: `${compactDuration(Math.abs(delta))} ${trend}` };
 }
 
 export type Schedule = Omit<Flight, 'id' | 'number' | 'source'>;
@@ -88,9 +91,7 @@ export function timing(flight: Schedule, report: Report | undefined, side: 'depa
   const comparable = code === revisedCode && (actual || (
     status !== 'canceled' && status !== 'diverted' && status !== 'uncertain' && flight.outcome !== 'canceled'
   ));
-  const change = schedule && revised && comparable ? minutes(schedule, revised) : undefined;
-  const unchanged = change === 0 && (actual || status !== 'delayed');
-  const trend = unchanged ? 'on-time' : change ? (change > 0 ? 'late' : 'early') : undefined;
+  const change = comparable ? scheduleChange(schedule, revised) : undefined;
   return {
     actual,
     schedule,
@@ -98,10 +99,8 @@ export function timing(flight: Schedule, report: Report | undefined, side: 'depa
     code,
     revisedCode,
     best: revised ?? schedule,
-    basis: actual ? 'Actual' : revised ? 'Revised' : 'Scheduled',
-    change,
-    trend,
-    difference: unchanged ? 'On time' : change ? `${compactDuration(Math.abs(change))} ${trend}` : undefined,
+    trend: change?.trend,
+    difference: change?.difference,
   };
 }
 

@@ -134,10 +134,8 @@ export interface FlightData {
   tracks: Record<string, TrackInfo>;
 }
 export interface FlightActions extends FlightData {
-  provider?: Provider;
   save: (flights: Flight[], remove?: string[]) => Promise<void>;
   edit: (flight?: Flight) => void;
-  refresh: (flight: Flight) => Promise<void>;
   inspect: (flight: Flight) => void;
   sync: () => Promise<void>;
   online: boolean;

@@ -22,7 +22,7 @@
   height: 1.25em;
   border-radius: 50%;
   padding: 0.13em;
-  background: var(--leg-color);
+  background: var(--clock, var(--leg-color));
   color: white;
 }
 .tf-number {
@@ -130,13 +130,11 @@
   color: var(--violet);
 }
 .tf-clock {
-  --clock: var(--leg-color, var(--ink));
-  color: var(--clock);
+  color: var(--clock, var(--leg-color, var(--ink)));
 }
 [data-change='late'] {
   --clock: var(--red);
 }
-[data-change='early'],
-[data-change='on-time'] {
+[data-change='early'] {
   --clock: var(--green);
 }

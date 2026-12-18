@@ -646,11 +646,6 @@ nav a svg {
 nav a[aria-current] svg {
   transform: translateY(-1px);
 }
-.loading {
-  min-height: 100dvh;
-  display: grid;
-  place-items: center;
-}
 .spin {
   animation: spin 1.3s infinite linear;
 }
@@ -673,7 +668,7 @@ nav a[aria-current] svg {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.main > :is(.tf-layout, .lb, .preferences),
+.main > :is(.tf-layout, .lb, .preferences):not(.skeleton),
 .tf-entry,
 .tf-results {
   animation: reveal 270ms var(--ease);
@@ -868,7 +863,7 @@ nav a[aria-current] svg {
   flex-direction: column;
   min-height: 100dvh;
 }
-.main:has(> .preferences),
+.main:has(.app-about),
 .preferences {
   display: flex;
   flex-direction: column;
@@ -878,35 +873,38 @@ nav a[aria-current] svg {
 .settings-grid > .stack {
   gap: var(--panel-gap);
 }
-footer.pref-about {
+footer.app-about {
   margin-top: auto;
 }
-.pref-about {
+.main > .app-about {
+  padding-top: calc(var(--panel-gap) + 8px);
+}
+.app-about {
   display: grid;
   justify-items: center;
   padding-top: 8px;
   color: var(--muted);
 }
-.pref-about a {
+.app-about a {
   display: flex;
   margin-bottom: 4px;
   color: var(--ink);
   text-decoration: none;
   border-radius: 8px;
 }
-.pref-about a:hover {
+.app-about a:hover {
   color: var(--blue);
 }
-.pref-about small {
+.app-about small {
   font-size: 0.8rem;
   line-height: 1.35;
 }
-.pref-about .brand {
+.app-about .brand {
   flex-direction: column;
   font-size: 1.65rem;
   gap: 8px;
 }
-.pref-about .brand img {
+.app-about .brand img {
   width: 64px;
   height: 64px;
 }
@@ -982,6 +980,12 @@ footer.pref-about {
 }
 .pref-actions .btn {
   flex: 1 0 auto;
+}
+.pref-sign-out {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 10px;
 }
 .file-btn {
   position: relative;
@@ -1065,6 +1069,18 @@ footer.pref-about {
   align-items: baseline;
   font-size: 0.9rem;
 }
+.source-refresh {
+  flex-wrap: wrap;
+}
+.source-refresh > :is(span, .dropdown) {
+  flex: 1 1 16rem;
+  font-size: 0.91rem;
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+.source-refresh .btn {
+  flex: 1 0 auto;
+}
 .source-info {
   border-top: 1px solid var(--line);
   padding-top: 14px;
@@ -1088,6 +1104,90 @@ footer.pref-about {
 }
 .settings-grid > .stack {
   min-width: 0;
+}
+.empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: clamp(16px, 4vw, 28px) 12px;
+  text-align: center;
+  text-wrap: balance;
+}
+.empty-state p {
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+.empty-state .btn {
+  margin-top: 10px;
+}
+.status-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  min-height: 100dvh;
+  padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.status-pass {
+  width: min(100%, 536px);
+  overflow: hidden;
+  border-radius: var(--radius-hero);
+  background: var(--surface);
+  box-shadow: 0 22px 64px -30px #102a4652, var(--shadow);
+  text-align: center;
+  animation: reveal 270ms var(--ease);
+}
+.status-pass::before {
+  content: '';
+  display: block;
+  height: clamp(122px, min(32vw, 30svh), 181px);
+  background: var(--navy) url('./dusk.svg') center / cover;
+}
+.status-copy {
+  padding: clamp(26px, 6vw, 38px) 20px;
+  overflow-wrap: anywhere;
+}
+.status-copy h1 {
+  font-size: clamp(1.55rem, 6vw, 2.2rem);
+}
+.status-copy p {
+  margin: 8px auto 0;
+  max-width: 42ch;
+  color: var(--muted);
+  text-wrap: balance;
+}
+.status-copy .btn {
+  margin-top: 22px;
+  min-width: 9rem;
+}
+.status-pass .brand {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 21px;
+  border-top: 1px dashed var(--line-strong);
+  font-size: 1.2rem;
+  gap: 7px;
+}
+.status-pass .brand img {
+  width: 28px;
+  height: 28px;
+}
+.status-pass .brand::before,
+.status-pass .brand::after {
+  content: '';
+  position: absolute;
+  top: -11px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bg);
+}
+.status-pass .brand::before {
+  left: -10px;
+}
+.status-pass .brand::after {
+  right: -10px;
 }
 #root:has(> .login) {
   display: grid;
@@ -1263,8 +1363,10 @@ footer.pref-about {
     padding: 18px var(--gutter-right) 0 var(--gutter-left);
     background: var(--bg);
   }
-  #root:not(:has(> nav)) > .main {
-    padding-bottom: max(32px, env(safe-area-inset-bottom));
+  .main > .app-about {
+    position: relative;
+    margin-inline: var(--bleed);
+    background: var(--bg);
   }
   .brand {
     font-size: 1.22rem;

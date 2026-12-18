@@ -133,8 +133,14 @@ test('a saved flight opens over Logbook and its direct link works on a new devic
   await owner.keyboard.press('Escape');
   await currentPage(owner, 'Logbook');
 
+  const firstSync = Promise.withResolvers<Route>();
+  await page.route('**/api/sync', route => firstSync.resolve(route), { times: 1 });
   await page.goto(link);
   await signIn(page, password);
+  const request = await firstSync.promise;
+  await expect(page.getByRole('status')).toContainText('Loading flights');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await request.continue();
   await expect(page.getByRole('dialog', { name: 'Flight details' })).toContainText(privateNote);
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await currentPage(page, 'Flights');
@@ -144,6 +150,11 @@ test('a saved flight opens over Logbook and its direct link works on a new devic
   await page.getByRole('button', { name: 'Delete flight' }).click();
   await page.getByRole('button', { name: 'Confirm deletion' }).click();
   await currentPage(page, 'Flights');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goto(link);
+  await expect(page.getByRole('dialog')).toContainText('Flight not found');
+  await page.getByRole('link', { name: 'Open logbook' }).click();
+  await currentPage(page, 'Logbook');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
@@ -172,6 +183,31 @@ async function importItinerary(owner: Page) {
   await owner.getByRole('link', { name: 'Flights' }).click();
 }
 
+test('Sources only checks the selected flight and disables refresh offline', async ({ owner }) => {
+  await importItinerary(owner);
+  const checks: string[] = [];
+  owner.on('request', (req) => {
+    if (req.url().endsWith('/api/refresh')) checks.push(req.postDataJSON().id);
+  });
+  const refresh = owner.getByRole('button', { name: 'Refresh', exact: true });
+  await expect(refresh).toHaveCount(0);
+  await owner.getByRole('button', { name: /KE717/ }).click();
+  await expect(owner.getByRole('dialog', { name: 'Flight details' })).toBeVisible();
+  const id = new URL(owner.url()).pathname.split('/').at(-1);
+  await expect(refresh).toHaveCount(0);
+  await owner.keyboard.press('Escape');
+  await owner.getByRole('link', { name: 'Settings' }).click();
+  await owner.getByRole('combobox', { name: 'Flight to refresh' }).click();
+  await expect(owner.getByRole('option', { name: /BA304/ })).toHaveCount(0);
+  await owner.getByRole('option', { name: /KE717/ }).click();
+  expect(checks).toEqual([]);
+  await refresh.click();
+  await expect(owner.getByRole('alert')).toContainText('No matching flight report');
+  expect(checks).toEqual([id]);
+  await owner.context().setOffline(true);
+  await expect(refresh).toBeDisabled();
+});
+
 test('public tabs show all shared trips and an aggregate logbook without owner controls', async ({ owner, page }) => {
   await importItinerary(owner);
   await owner.getByRole('article').getByText('10:30', { exact: true }).click();
@@ -193,13 +229,15 @@ test('public tabs show all shared trips and an aggregate logbook without owner c
   const response = page.waitForResponse('**/api/profile');
   await page.goto('/profile');
   expect(await (await response).text()).not.toMatch(/KE84|KE717|NH109|BA304|tripId/);
-  const routes = page.getByRole('region', { name: 'Upcoming routes' });
+  const routes = page.getByRole('region', { name: 'Routes', exact: true });
   await expect(routes).toContainText('3 flights');
   await expect(routes.getByRole('img', { name: /World globe/ })).toBeVisible();
   await expect(page.getByRole('article')).toContainText('Korean Air');
-  await expect(page.getByText('1h 45m at ICN')).toBeVisible();
-  await expect(page.getByText('NRT', { exact: true })).toBeVisible();
-  await expect(page.getByText('HND', { exact: true })).toBeVisible();
+  await expect(page.getByRole('article')).not.toContainText('Terminal');
+  const itinerary = page.locator('.map-content');
+  await expect(itinerary.getByText('1h 45m at ICN')).toBeVisible();
+  await expect(itinerary.getByText('NRT', { exact: true })).toBeVisible();
+  await expect(itinerary.getByText('HND', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Add flight|Refresh|Edit|New York/ })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Settings' })).toHaveCount(0);
 
@@ -237,6 +275,7 @@ test('the next trip opens from its times or keyboard without making the detail c
   await expect(dialog).toContainText('KE84');
   await expect(dialog.getByRole('img', { name: /World globe: JFK to ICN/ })).toBeInViewport();
   await expect(dialog.getByText('15h 45m', { exact: true })).toBeVisible();
+  await expect(dialog).toContainText('Possible connection 1h 45m at ICN');
   await dialog.getByRole('article').getByText('10:30', { exact: true }).click();
   await expect(dialog).toBeVisible();
   await owner.keyboard.press('Escape');
@@ -483,7 +522,7 @@ test('upcoming flights keep numbers intact and overnight times aligned', async (
   await importItinerary(owner);
   const globe = owner.getByRole('img', { name: /World globe: 4 airports/ });
   await expect(globe).toBeVisible();
-  const upcoming = owner.getByRole('region', { name: 'Upcoming routes' });
+  const upcoming = owner.getByRole('region', { name: 'Routes', exact: true });
   const home = upcoming.getByRole('button', { name: 'Fit routes' });
   await globe.press('ArrowRight');
   await globe.press('Tab');
@@ -546,7 +585,7 @@ test('editing a flight places the airports side by side or stacks them at full w
   expect(first.right).toBe(second.right);
 });
 
-test('an overnight flight compares each local gate time against its own schedule', async ({ owner }) => {
+test('an overnight flight compares gate and runway times against their own schedules', async ({ owner }) => {
   await owner.setViewportSize({ width: 360, height: 780 });
   await addArrival(owner);
   await owner.getByRole('link', { name: 'Logbook' }).click();
@@ -563,6 +602,7 @@ test('an overnight flight compares each local gate time against its own schedule
   await editor.getByLabel('Actual arrival', { exact: true }).fill('00:55');
   await editor.getByLabel('Scheduled takeoff', { exact: true }).fill('23:00');
   await editor.getByLabel('Takeoff', { exact: true }).fill('23:18');
+  await editor.getByLabel('Scheduled landing', { exact: true }).fill('00:50');
   await editor.getByLabel('Landing', { exact: true }).fill('00:44');
   await editor.getByLabel('Seat', { exact: true }).fill('14A');
   await editor.getByLabel('Registration', { exact: true }).fill('G-EUOA');
@@ -576,13 +616,17 @@ test('an overnight flight compares each local gate time against its own schedule
   await expect(details).toContainText('5m early');
   // London to Paris crosses both midnight and a time zone.
   await expect(details.getByText('50m', { exact: true })).toBeVisible();
-  await expect(details.getByText('Wed, 13 Mar 2024', { exact: true })).toBeVisible();
+  await expect(details.getByText('Tue, 12 Mar 2024', { exact: true })).toBeVisible();
   await expect(details.getByRole('heading', { name: 'British Airways', exact: true })).toBeVisible();
   await expect(details.getByText('14A', { exact: true })).toBeVisible();
   await expect(details.getByText('G-EUOA', { exact: true })).toBeVisible();
   const times = details.getByRole('article');
-  await expect(times.getByText('Scheduled 23:00')).toBeVisible();
-  for (const [gate, runway] of [['23:05', '23:18'], ['00:55', '00:44']]) {
+  await expect(times).not.toContainText('Mar 2024');
+  await expect(times.locator('sup')).toHaveText('+1');
+  await expect(times.getByText('18m late', { exact: true })).toBeVisible();
+  await expect(times.getByText('6m early', { exact: true })).toBeVisible();
+  await expect(times).not.toContainText('Scheduled');
+  for (const [gate, runway] of [['23:05', '23:18'], ['00:55+1', '00:44']]) {
     const clock = times.getByText(gate, { exact: true });
     const event = times.getByText(runway);
     await expect(event).toBeVisible();
@@ -644,6 +688,39 @@ test('offline imports, reviews, rankings and entries expose the full local list'
   await entries.getByLabel('Search entries').fill('BA100');
   await expect(entries.getByRole('listitem')).toHaveCount(1);
   await expect(entries.getByRole('listitem')).toContainText('BA100');
+});
+
+test('a saved terminal overrides one estimate offline without turning the other into a booking', async ({ owner }) => {
+  await importItinerary(owner);
+  const card = owner.getByRole('article').filter({ hasText: 'KE84' });
+  await expect(card.getByText('Terminal 1')).toBeVisible();
+  await expect(card.getByText('Terminal 2')).toBeVisible();
+  await expect(card.getByText('Gate unavailable')).toHaveCount(2);
+  await card.getByRole('button', { name: /New York to Seoul/ }).click();
+  const details = owner.getByRole('dialog', { name: 'Flight details' });
+  await expect(details.getByTitle('Usual terminal')).toHaveText(['Terminal 1', 'Terminal 2']);
+  await expect(details.getByText('Gate unavailable')).toHaveCount(2);
+  await details.getByRole('button', { name: 'Edit flight' }).click();
+  const editor = owner.getByRole('dialog', { name: 'Edit flight' });
+  await expect(editor.getByLabel('Arrival terminal')).toHaveValue('');
+  await editor.getByLabel('Departure terminal').fill('T7');
+  await editor.getByLabel('Departure gate').fill('07b');
+  await editor.getByLabel('Arrival gate').fill('A18');
+  await editor.getByRole('button', { name: 'Save changes' }).click();
+  await expect(details.getByText('Terminal 7')).toBeVisible();
+  await expect(details).toContainText('Gate 07B');
+  await owner.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await owner.context().setOffline(true);
+  await owner.reload();
+  await expect(details.getByTitle('Scheduled terminal')).toHaveText('Terminal 7');
+  await expect(details.getByTitle('Usual terminal')).toHaveText('Terminal 2');
+  await expect(details).toContainText('Gate 07B');
+  await expect(details).toContainText('Gate A18');
+  await expect(details.getByText('Gate unavailable')).toHaveCount(0);
+  await details.getByRole('button', { name: 'Edit flight' }).click();
+  await editor.getByRole('combobox', { name: 'From', exact: true }).fill('EWR');
+  await expect(editor.getByLabel('Departure gate')).toHaveValue('');
+  await expect(editor.getByLabel('Arrival gate')).toHaveValue('A18');
 });
 
 test('the saved logbook and flight details survive offline reloads', async ({ owner }) => {

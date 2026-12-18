@@ -1,18 +1,24 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { useMediaQuery } from '@base-ui/react/unstable-use-media-query';
-import type { PublicProfile } from '@shared/http';
+import type { PublicLeg, PublicProfile } from '@shared/http';
 import { paths } from '@shared/navigation';
-import { Shell } from '@/components/Shell';
+import { Shell, StatusPage } from '@/components/Shell';
+import { PageSkeleton } from '@/components/Skeleton';
 import { Flights } from '@/pages/Flights';
 import { Logbook } from '@/pages/Logbook';
 import { api, RequestError } from '@/utils/api';
 
 export function Profile() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
+  const token = pathname === paths.trip ? hash.slice(1) : undefined;
+  return <PublicPage key={token} pathname={pathname} token={token} />;
+}
+
+function PublicPage({ pathname, token }: { pathname: string; token?: string }) {
   const mobile = useMediaQuery('(max-width: 760px)', { noSsr: true });
-  const [view, setView] = useState<PublicProfile>();
-  const [error, setError] = useState('');
+  const [result, setResult] = useState<PublicProfile | 'offline' | 'unshared' | 'unreachable' | 'retrying'>();
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
     let serial = 0;
@@ -20,15 +26,15 @@ export function Profile() {
     async function update() {
       const request = ++serial;
       if (document.hidden || !navigator.onLine) {
-        setView(undefined);
-        setError('Connect to view this page.');
+        setResult(document.hidden ? undefined : 'offline');
         return;
       }
       try {
-        const data = await api<PublicProfile>('/api/profile');
+        const data: PublicProfile = token === undefined
+          ? await api<PublicProfile>('/api/profile')
+          : { name: 'Shared trip', trips: [await api<PublicLeg[]>('/api/trip', { token })] };
         if (!current || request !== serial) return;
-        setView(data);
-        setError('');
+        setResult(data);
         clearTimeout(expiry);
         let deadline = Infinity;
         for (const trip of data.trips ?? []) {
@@ -39,19 +45,14 @@ export function Profile() {
         if (Number.isFinite(deadline))
           expiry = window.setTimeout(
             () => {
-              setView(undefined);
+              setResult(undefined);
               void update();
             },
             Math.max(1000, deadline - Date.now()),
           );
       } catch (e) {
         if (!current || request !== serial) return;
-        setView(undefined);
-        setError(
-          e instanceof RequestError && e.status === 404
-            ? 'This profile is not shared.'
-            : 'Cannot reach this profile.',
-        );
+        setResult(e instanceof RequestError && e.status === 404 ? 'unshared' : 'unreachable');
       }
     }
     void update();
@@ -65,17 +66,53 @@ export function Profile() {
       document.removeEventListener('visibilitychange', update);
       for (const event of ['pageshow', 'offline', 'online']) window.removeEventListener(event, update);
     };
-  }, []);
+  }, [token, attempt]);
+
+  const trip = token !== undefined;
+  if (result === 'unshared') {
+    return trip ? (
+      <StatusPage title="Trip link unavailable">Ask the traveler to send you a new link.</StatusPage>
+    ) : (
+      <StatusPage title="Private profile">Ask the traveler for a link to a specific trip.</StatusPage>
+    );
+  }
+  if (result === 'offline') {
+    return (
+      <StatusPage title="You’re offline">
+        This {trip ? 'trip' : 'profile'} will open when you reconnect.
+      </StatusPage>
+    );
+  }
+  if (result === 'unreachable' || result === 'retrying') {
+    const retrying = result === 'retrying';
+    const retry = () => {
+      setResult('retrying');
+      setAttempt(attempt + 1);
+    };
+    return (
+      <StatusPage
+        title={trip ? 'Can’t load this trip' : 'Can’t load this profile'}
+        action={
+          <button className="btn primary" type="button" onClick={retry} disabled={retrying}>
+            {retrying ? 'Trying again…' : 'Try again'}
+          </button>
+        }
+      >
+        TakeOff will keep checking while this page is open.
+      </StatusPage>
+    );
+  }
+
   const logbook = pathname === paths.profileLogbook;
-  if (view && logbook && !view.years) return <Navigate replace to={paths.profile} />;
+  if (result && logbook && !result.years) return <Navigate replace to={paths.profile} />;
   return (
-    <Shell mobile={mobile} page={pathname} profile={{ name: view?.name, showTabs: !!(view?.trips && view.years) }}>
-      {!view ? (
-        <p role="status">{error || 'Loading profile...'}</p>
-      ) : view.years && (logbook || !view.trips) ? (
-        <Logbook years={view.years} />
-      ) : view.trips && (
-        <Flights trips={view.trips} />
+    <Shell mobile={mobile} page={pathname} profile={{ name: result?.name, showTabs: !!(result?.trips && result.years) }}>
+      {!result ? (
+        <PageSkeleton page={pathname} />
+      ) : result.years && (logbook || !result.trips) ? (
+        <Logbook years={result.years} />
+      ) : result.trips && (
+        <Flights trips={result.trips} single={trip} />
       )}
     </Shell>
   );

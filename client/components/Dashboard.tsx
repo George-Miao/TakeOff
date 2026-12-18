@@ -1,19 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Route, Routes, useLocation, useMatch, useNavigate } from 'react-router';
+import { Link, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router';
 import { CircleAlert, CloudCheck, CloudOff, Plus, RefreshCw, X } from 'lucide-react';
 import type { Overview } from '@shared/http';
 import type { Flight, FlightActions } from '@shared/model';
 import { flightPath, flightRoute, paths } from '@shared/navigation';
 import { Conflicts } from '@/components/Conflicts';
-import { Dialog } from '@/components/Dialog';
-import { Shell } from '@/components/Shell';
+import { Dialog, DialogPresence } from '@/components/Dialog';
+import { Shell, StatusPage } from '@/components/Shell';
+import { PageSkeleton } from '@/components/Skeleton';
 import { useDashboard } from '@/hooks/useDashboard';
 import { ImportFlights } from '@/import/ImportFlights';
 import { Flights } from '@/pages/Flights';
 import { Logbook } from '@/pages/Logbook';
 import { Preferences } from '@/pages/Settings';
 import { FlightEditor } from '@/travel/Editor';
-import { FlightDetail, FlightTitle } from '@/travel/FlightDetail';
+import { FlightDetail, FlightTitle, MissingFlight } from '@/travel/FlightDetail';
 import { api } from '@/utils/api';
 import { useMediaQuery } from '@base-ui/react/unstable-use-media-query';
 
@@ -83,9 +84,12 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
     (id) => navigate(flightPath(id)),
   );
 
-  useEffect(() => {
+  // Drop nested editors before rendering the new route, not after its first paint.
+  const [overlayKey, setOverlayKey] = useState(location.key);
+  if (overlayKey !== location.key) {
+    setOverlayKey(location.key);
     setOverlay(null);
-  }, [location.key]);
+  }
 
   function closeOverlay() {
     setOverlay(null);
@@ -95,7 +99,6 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
     else void navigate(paths.flights, { replace: true });
   }
   const props: FlightActions = {
-    provider: data.usage.enabled ? data.usage.provider : undefined,
     flights: store.flights,
     reports: data.reports,
     tracks: data.tracks,
@@ -111,12 +114,16 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
       replace: !!flightId,
       state: flightId ? location.state : { from: page },
     }),
-    async refresh(flight) {
-      await store.sync();
-      await api('/api/refresh', { id: flight.id });
-      await sync();
-    },
   };
+  async function refreshFlight(id: string) {
+    await store.sync();
+    try {
+      await api('/api/refresh', { id });
+    } finally {
+      // A lookup can use allowance even if the provider finds no match.
+      await sync();
+    }
+  }
   const detail = flightId ? store.flights.find((f) => f.id === flightId) : undefined;
   let panel;
   switch (overlay?.type) {
@@ -147,7 +154,6 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
       </button>
     </div>
   );
-  const pageActions = mobile ? actions : null;
   return (
     <>
       <Shell mobile={mobile} page={page} actions={actions}>
@@ -179,22 +185,23 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
         {data.health.message && page === paths.flights && store.flights.some((f) => f.outcome === 'planned') && (
           <div className="notice row">
             <CircleAlert size={18} />
-            {data.health.message}
+            <span>Flight updates may be limited. <Link to={paths.settings}>View details</Link></span>
           </div>
         )}
         {!store.ready ? (
-          <p role="status">Opening logbook...</p>
+          <PageSkeleton page={page} />
         ) : (
           <Routes location={page}>
-            <Route path={paths.flights} element={<Flights {...props} actions={pageActions} />} />
-            <Route path={paths.logbook} element={<Logbook {...props} actions={pageActions} />} />
+            <Route path={paths.flights} element={<Flights {...props} />} />
+            <Route path={paths.logbook} element={<Logbook {...props} />} />
             <Route
               path={paths.settings}
               element={
                 <Preferences
                   mobile={mobile}
-                  actions={pageActions}
                   data={data}
+                  flights={store.flights}
+                  onRefresh={refreshFlight}
                   online={online}
                   pending={pending}
                   offlineReady={worker && cached}
@@ -207,12 +214,16 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
           </Routes>
         )}
       </Shell>
-      {store.ready && (flightId ? (
-        <Dialog key={flightId} close={closeFlight} title={<FlightTitle flight={detail} />}>
-          {detail ? <FlightDetail {...props} flight={detail} /> : <p>This flight isn’t in your logbook.</p>}
-          {panel}
-        </Dialog>
-      ) : panel)}
+      {store.ready && (
+        <DialogPresence>
+          {flightId ? (
+            <Dialog key={flightId} close={closeFlight} title={<FlightTitle flight={detail} />}>
+              {detail ? <FlightDetail {...props} flight={detail} /> : <MissingFlight />}
+              <DialogPresence>{panel}</DialogPresence>
+            </Dialog>
+          ) : panel}
+        </DialogPresence>
+      )}
     </>
   );
 }

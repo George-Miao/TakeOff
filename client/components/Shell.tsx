@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { NavLink } from 'react-router';
 import { BookOpen, Globe2, PlaneTakeoff, Settings2 } from 'lucide-react';
 import { paths } from '@shared/navigation';
+import { author, repository } from '../../package.json';
 
 function trackScroll(attribute: string, threshold: number) {
   return (element: HTMLElement | null) => {
@@ -83,15 +84,48 @@ export function Brand() {
   );
 }
 
-export function SourceName({ source }: { source: string }) {
-  switch (source) {
-    case 'AeroDataBox':
-      return <a href="https://aerodatabox.com/">{source}</a>;
-    case 'FlightAware':
-      return <a href="https://www.flightaware.com/commercial/aeroapi/">{source}</a>;
-    case 'TPE':
-      return <a href="https://data.gov.tw/en/datasets/26194">{source}</a>;
-    default:
-      return source;
-  }
+export function StatusPage({ title, children, action }: {
+  title: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <main className="status-page">
+      <div className="status-pass">
+        <div className="status-copy">
+          <div role="status">
+            <h1>{title}</h1>
+            <p>{children}</p>
+          </div>
+          {action}
+        </div>
+        <Brand />
+      </div>
+    </main>
+  );
+}
+
+export function MissingPage() {
+  return (
+    <StatusPage title="Page not found" action={<a className="btn primary" href={paths.flights}>Open TakeOff</a>}>
+      Check the address or ask for a new link.
+    </StatusPage>
+  );
+}
+
+export function About({ as: Tag = 'footer' }: { as?: 'header' | 'footer' }) {
+  return (
+    <Tag className="app-about">
+      <a
+        href={repository.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="TakeOff on GitHub"
+        title="TakeOff on GitHub"
+      >
+        <Brand />
+      </a>
+      <small>by {author}</small>
+    </Tag>
+  );
 }

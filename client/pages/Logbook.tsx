@@ -9,9 +9,7 @@ import { Summary } from '@/history/Summary';
 import { ownerRoutes } from '@/history/routes';
 import '@/history/logbook.css';
 
-type OwnerLogbook = FlightActions & { actions: ReactNode };
-
-export function Logbook(props: OwnerLogbook | { years: Record<string, Stats> }) {
+export function Logbook(props: FlightActions | { years: Record<string, Stats> }) {
   const [selected, setSelected] = useState('all');
   const tools = useRef<HTMLDivElement>(null);
   const resize = useRef<Animation>(null);
@@ -68,7 +66,7 @@ export function Logbook(props: OwnerLogbook | { years: Record<string, Stats> }) 
   );
 }
 
-function OwnerSummary({ flights, tracks, edit, inspect, actions, year, controls }: OwnerLogbook & {
+function OwnerSummary({ flights, tracks, edit, inspect, year, controls }: FlightActions & {
   year: string;
   controls: ReactNode;
 }) {
@@ -116,12 +114,10 @@ function OwnerSummary({ flights, tracks, edit, inspect, actions, year, controls 
           <h2>Start your logbook</h2>
           <p>Add a past flight to see your routes and totals.</p>
           <div className="row sky-actions">
-            {actions ?? (
-              <button type="button" className="btn primary" onClick={() => edit()}>
-                <Plus size={17} aria-hidden />
-                Add flight
-              </button>
-            )}
+            <button type="button" className="btn primary" onClick={() => edit()}>
+              <Plus size={17} aria-hidden />
+              Add flight
+            </button>
           </div>
         </>
       )}

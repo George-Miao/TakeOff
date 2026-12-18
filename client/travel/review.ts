@@ -1,8 +1,18 @@
 import type { PublicLeg } from '@shared/http';
 import { start } from '@shared/journeys';
-import { resolve } from '@shared/live';
-import type { Flight, FlightData, Report, Route } from '@shared/model';
+import { resolve, statusHours, supportsUpdates } from '@shared/live';
+import type { Flight, FlightData, Provider, Report, Route } from '@shared/model';
 import { parts, type Schedule } from '@/travel/timing';
+
+export function refreshableFlights(flights: Flight[], provider: Provider, now: number) {
+  const horizon = now + statusHours[provider] * 3_600_000;
+  return flights.filter((flight) => {
+    if (flight.outcome !== 'planned' || !supportsUpdates(flight, provider)) return false;
+    // Regional feeds remain available independently of AeroDataBox.
+    if (provider !== 'FlightAware') return true;
+    return !!(flight.operatingNumber?.trim() || flight.number.trim()) && start(flight) <= horizon;
+  }).sort((a, b) => start(a) - start(b));
+}
 
 // Time can put a flight up for review. It cannot establish arrival or cancellation.
 export function needsReview(flight: Schedule, report: Report | undefined, now: number) {
@@ -37,7 +47,7 @@ function departsLater(flight: Schedule, report: Report | undefined, now: number)
   return (departure ? Date.parse(departure) : start(flight)) > now;
 }
 
-export function publicOverview(trips: PublicLeg[][], now: number) {
+export function publicOverview(trips: PublicLeg[][], now: number, single = false) {
   const [main, ...later] = trips;
   const routes: Route[] = [];
   let focus: PublicLeg | undefined;
@@ -45,10 +55,11 @@ export function publicOverview(trips: PublicLeg[][], now: number) {
     for (const leg of trip) {
       if (leg.outcome !== 'planned' || needsReview(leg, leg.report, now) || leg.report?.status === 'canceled') continue;
       if (trip === main) focus ??= leg;
-      if (departsLater(leg, leg.report, now)) routes.push(leg);
+      if (!single && departsLater(leg, leg.report, now)) routes.push(leg);
     }
   }
   focus ??= main?.find((leg) => leg.outcome === 'planned');
+  if (single) return { main, focus: focus ?? main[0], later, routes: main, review: [] };
   return { main, focus, later, routes, review: [] };
 }
 

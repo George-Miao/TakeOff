@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Switch } from '@base-ui/react/switch';
-import { statusHours } from '@shared/live';
+import { expiresAt, statusHours } from '@shared/live';
 import { paths } from '@shared/navigation';
 import {
   BellRing,
@@ -14,31 +14,19 @@ import {
   Globe2,
   History,
   LogOut,
+  RefreshCw,
   Smartphone,
   Signal,
 } from 'lucide-react';
-import { alertEvents, type AlertEvent, type Settings } from '@shared/model';
+import { alertEvents, type AlertEvent, type Flight, type Settings } from '@shared/model';
 import type { Overview } from '@shared/http';
+import { Dropdown } from '@/components/Dropdown';
 import { McpSettings } from '@/components/McpSettings';
-import { Brand, SourceName } from '@/components/Shell';
+import { About } from '@/components/Shell';
+import { statusLabels } from '@/travel/Itinerary';
+import { refreshableFlights } from '@/travel/review';
+import { dateLabel, parts, useNow } from '@/travel/timing';
 import { api } from '@/utils/api';
-import { author, repository, version } from '../../package.json';
-
-const about = (
-  <>
-    <a
-      href={repository.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label="TakeOff on GitHub"
-      title="TakeOff on GitHub"
-    >
-      <Brand />
-    </a>
-    <small>v{version}</small>
-    <small>by {author}</small>
-  </>
-);
 
 const events: Record<AlertEvent, string> = {
   gate: 'Gate updates',
@@ -75,8 +63,9 @@ function Toggle({
 
 interface Props {
   mobile: boolean;
-  actions: ReactNode;
   data: Overview;
+  flights: Flight[];
+  onRefresh: (id: string) => Promise<void>;
   online: boolean;
   pending: boolean;
   offlineReady: boolean;
@@ -85,7 +74,90 @@ interface Props {
   onLogout: () => Promise<void>;
 }
 
-export function Preferences({ mobile, actions, data, online, pending, offlineReady, onChange, onImport, onLogout }: Props) {
+export function StatusRefresh({ flights, data, disabled, onRefresh }: Pick<Props, 'flights' | 'data' | 'onRefresh'> & {
+  disabled: boolean;
+}) {
+  const { usage, reports } = data;
+  const now = useNow();
+  const [selection, setSelection] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState<{ text: ReactNode; error?: boolean }>();
+  const choices = useMemo(() => refreshableFlights(flights, usage.provider, now).map((flight) => {
+    const number = flight.number || flight.operatingNumber;
+    return {
+      flight,
+      value: flight.id,
+      label: (
+        <>
+          {number && `${number} · `}<abbr>{flight.from}</abbr> → <abbr>{flight.to}</abbr> · {dateLabel(flight.date)}
+        </>
+      ),
+    };
+  }), [flights, usage.provider, now]);
+  const selected = choices.find((choice) => choice.value === selection) ?? choices[0];
+  const board = selected && reports[selected.value]?.find((r) => r.source === 'Avinor' && expiresAt(r) > now);
+  const exhausted = usage.provider === 'FlightAware' && usage.used >= usage.limit;
+
+  async function refresh() {
+    if (!selected) return;
+    setChecking(true);
+    setResult(undefined);
+    try {
+      await onRefresh(selected.value);
+      setResult({ text: <>Checked {selected.label}</> });
+    } catch (err) {
+      setResult({ text: err instanceof Error ? err.message : 'Unable to check this flight.', error: true });
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="row source-refresh">
+        {choices.length > 1 ? (
+          <Dropdown
+            label="Flight to refresh"
+            items={choices}
+            value={selected.value}
+            onChange={(value) => {
+              setSelection(value);
+              setResult(undefined);
+            }}
+          />
+        ) : selected && <span>{selected.label}</span>}
+        <button type="button" className="btn" disabled={disabled || checking || !selected || exhausted} onClick={refresh}>
+          <RefreshCw size={16} className={checking ? 'spin' : undefined} aria-hidden />
+          {checking ? 'Checking' : selected ? 'Refresh' : 'Refresh flight status'}
+        </button>
+      </div>
+      {board && (
+        <p>
+          {[
+            board.status && statusLabels[board.status],
+            board.departure && <span key="departure"><abbr>{selected.flight.from}</abbr> {parts(board.departure, selected.flight.from).time}</span>,
+            board.terminal && `Departure terminal ${board.terminal}`,
+            board.gate && `Departure gate ${board.gate}`,
+            board.arrival && <span key="arrival"><abbr>{selected.flight.to}</abbr> {parts(board.arrival, selected.flight.to).time}</span>,
+            board.arrivalTerminal && `Arrival terminal ${board.arrivalTerminal}`,
+            board.arrivalGate && `Arrival gate ${board.arrivalGate}`,
+            board.belt && `Belt ${board.belt}`,
+          ].filter(Boolean).map((item, i) => <span key={i}>{i > 0 && ' · '}{item}</span>)}{' '}
+          <a href="https://www.avinor.no/">Flight data from Avinor.</a>
+        </p>
+      )}
+      {result && (
+        <small role={result.error ? 'alert' : 'status'} className={result.error ? 'error' : 'muted'}>
+          {result.text}
+        </small>
+      )}
+    </>
+  );
+}
+
+export function Preferences({
+  mobile, data, flights, onRefresh, online, pending, offlineReady, onChange, onImport, onLogout,
+}: Props) {
   const [status, setStatus] = useState('');
   const [working, setWorking] = useState(false);
   const [push, setPush] = useState<PushSubscription | null>(null);
@@ -158,7 +230,7 @@ export function Preferences({ mobile, actions, data, online, pending, offlineRea
   return (
     <section className="preferences">
       <h1 className="visually-hidden">Settings</h1>
-      {mobile && <header className="pref-about">{about}</header>}
+      {mobile && <About as="header" />}
       {!online && <p className="notice">Reconnect to change settings, back up or sign out.</p>}
       {status && (
         <p role="alert" className="notice error">
@@ -174,7 +246,7 @@ export function Preferences({ mobile, actions, data, online, pending, offlineRea
                 {sharing ? 'Public' : 'Private'}
               </span>
             </h2>
-            <p className="muted">Sharing is immediate. Hidden trips and FlightAware data stay private.</p>
+            <p className="muted">Hidden trips stay private. To share one trip, open its details and choose Share.</p>
             <div>
               <Toggle checked={settings.showTrips} disabled={locked} change={(showTrips) => change({ showTrips })}>
                 Show trips
@@ -192,18 +264,20 @@ export function Preferences({ mobile, actions, data, online, pending, offlineRea
                 <a className="btn" href={paths.profile} target="_blank" rel="noopener">
                   <ExternalLink size={17} /> Preview
                 </a>
-                <button
-                  className="btn"
-                  onClick={() =>
-                    request(async () => {
-                      await navigator.clipboard.writeText(profileUrl);
-                      setCopied(true);
-                    })
-                  }
-                >
-                  {copied ? <Check size={17} /> : <Copy size={17} />}
-                  {copied ? 'Copied' : 'Copy link'}
-                </button>
+                {navigator.clipboard && (
+                  <button
+                    className="btn"
+                    onClick={() =>
+                      request(async () => {
+                        await navigator.clipboard.writeText(profileUrl);
+                        setCopied(true);
+                      })
+                    }
+                  >
+                    {copied ? <Check size={17} /> : <Copy size={17} />}
+                    {copied ? 'Copied' : 'Copy link'}
+                  </button>
+                )}
               </div>
             )}
           </section>
@@ -282,23 +356,25 @@ export function Preferences({ mobile, actions, data, online, pending, offlineRea
             <p className="muted">
               Install from your browser, then open once online to sync. On iPhone, use Share → Add to Home Screen.
             </p>
-            {actions}
-            <button className="btn" disabled={locked || pending} onClick={() => setConfirmLogout(true)}>
-              <LogOut size={16} /> Sign out
-            </button>
-            {confirmLogout && (
-              <div className="stack notice">
-                <span>Remove trips and offline data from this device? The server copy stays.</span>
-                <div className="row">
-                  <button className="btn" onClick={() => setConfirmLogout(false)}>
-                    Cancel
-                  </button>
-                  <button className="btn danger" disabled={locked || pending} onClick={() => request(onLogout)}>
-                    Sign out and clear
-                  </button>
-                </div>
-              </div>
-            )}
+            <div className="pref-sign-out">
+              <button
+                className="btn"
+                disabled={!confirmLogout && (locked || pending)}
+                onClick={() => setConfirmLogout(!confirmLogout)}
+              >
+                {confirmLogout ? 'Cancel' : <><LogOut size={16} /> Sign out</>}
+              </button>
+              {confirmLogout && (
+                <button
+                  className="btn danger"
+                  title="Clears offline data on this device. The server copy stays."
+                  disabled={locked || pending}
+                  onClick={() => request(onLogout)}
+                >
+                  Sign out
+                </button>
+              )}
+            </div>
           </section>
           {!mobile && history}
           <section className="panel pref stack">
@@ -306,21 +382,24 @@ export function Preferences({ mobile, actions, data, online, pending, offlineRea
               <Signal /> Sources
             </h2>
             <dl className="source-grid">
-              <dt><SourceName source="FlightAware" /></dt>
+              <dt><a href="https://www.flightaware.com/commercial/aeroapi/">FlightAware</a></dt>
               <dd>{flightAware ? allowance : 'Off'}</dd>
               {!flightAware && (
                 <>
-                  <dt><SourceName source="AeroDataBox" /></dt>
+                  <dt><a href="https://aerodatabox.com/">AeroDataBox</a></dt>
                   <dd>{usage.enabled ? allowance : 'Off'}</dd>
                   <dt>VariFlight · China</dt>
                   <dd>{usage.china ? `${usage.chinaCalls} / 20 checks` : 'Off'}</dd>
                   <dt>ODPT · ANA and JAL</dt>
                   <dd>{usage.japan ? 'Configured' : 'Off'}</dd>
-                  <dt>US, Norway, Taipei</dt>
+                  <dt>US, Taipei</dt>
                   <dd>Regional updates</dd>
+                  <dt>Norway</dt>
+                  <dd>Settings only</dd>
                 </>
               )}
             </dl>
+            <StatusRefresh flights={flights} data={data} disabled={locked || pending} onRefresh={onRefresh} />
             <details className="source-info">
               <summary>Coverage and setup</summary>
               {flightAware ? (
@@ -352,8 +431,7 @@ export function Preferences({ mobile, actions, data, online, pending, offlineRea
                 and <a href="https://www.npmjs.com/package/airlogos">airlogos</a>.
               </p>
               <p>
-                US airport events: <a href="https://nasstatus.faa.gov/">FAA NAS Status</a>.{' '}
-                <a href="https://www.avinor.no/">Flight data from Avinor.</a>
+                US airport events: <a href="https://nasstatus.faa.gov/">FAA NAS Status</a>.
               </p>
               <p>
                 Taoyuan International Airport Corporation Ltd. {new Date().getFullYear()},{' '}
@@ -439,7 +517,7 @@ export function Preferences({ mobile, actions, data, online, pending, offlineRea
           </section>
         </div>
       </div>
-      {!mobile && <footer className="pref-about">{about}</footer>}
+      {!mobile && <About />}
     </section>
   );
 }

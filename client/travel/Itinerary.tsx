@@ -8,7 +8,7 @@ import { codes, names, side } from '@shared/data/airlines.json';
 import '@/travel/itinerary.css';
 
 export const statusLabels: Record<Status, string> = {
-  unknown: 'Status unknown',
+  unknown: 'Unknown',
   scheduled: 'Scheduled',
   boarding: 'Boarding',
   delayed: 'Delayed',
@@ -24,7 +24,7 @@ export const statusLabels: Record<Status, string> = {
 export const outcomes: Record<Flight['outcome'], string> = {
   planned: 'Planned',
   flown: statusLabels.arrived,
-  review: 'Needs review',
+  review: 'Review',
   canceled: 'Canceled',
   skipped: 'Skipped',
 };
@@ -41,7 +41,8 @@ export function RouteName({ from, to }: { from: string; to: string }) {
   const sameCity = origin === destination;
   return (
     <span className="tf-route-name">
-      {sameCity ? from : origin || from} <ArrowRight role="img" aria-label="to" /> {sameCity ? to : destination || to}
+      {sameCity || !origin ? <abbr>{from}</abbr> : origin} <ArrowRight role="img" aria-label="to" />{' '}
+      {sameCity || !destination ? <abbr>{to}</abbr> : destination}
     </span>
   );
 }
@@ -53,10 +54,36 @@ export function Direction({ side }: { side: 'departure' | 'arrival' }) {
 
 const marks: Record<string, number> = codes;
 
-export function carrierName(flight: Flight) {
+function AirlineMark({ index, decorative }: { index: number | undefined; decorative: boolean }) {
+  if (index === undefined) return <Plane aria-hidden size={15} />;
+  const name = names[index];
+  return (
+    <span
+      className="tf-logo"
+      role={name ? 'img' : undefined}
+      aria-label={name}
+      aria-hidden={!name || decorative}
+      title={name}
+      style={{
+        backgroundSize: `${side * 100}%`,
+        backgroundPosition: `${(index % side) * 100 / (side - 1)}% ${Math.floor(index / side) * 100 / (side - 1)}%`,
+      }}
+    />
+  );
+}
+
+export function Carrier({ flight }: { flight: Flight }) {
   const airline = flight.airline?.trim();
-  const code = airline?.toUpperCase() || airlineCode(flight.number.trim());
-  return (code && names[marks[code]]) || airline;
+  const code = airline?.toUpperCase();
+  const designator = marks[airlineCode(flight.number.trim()) ?? ''];
+  // Only reuse a number's mark for a named carrier when the two agree.
+  const index = code && code !== names[designator]?.toUpperCase() ? marks[code] : designator;
+  return (
+    <>
+      <AirlineMark index={index} decorative />
+      {names[index] || airline || 'Flight'}
+    </>
+  );
 }
 
 export function FlightNumber({ flight, compact }: { flight: Flight | PublicLeg; compact?: boolean }) {
@@ -71,21 +98,7 @@ export function FlightNumber({ flight, compact }: { flight: Flight | PublicLeg; 
   const name = names[index];
   return (
     <span className="tf-number">
-      {index === undefined ? (
-        <Plane aria-hidden size={15} />
-      ) : (
-        <span
-          className="tf-logo"
-          role={name ? 'img' : undefined}
-          aria-label={name}
-          aria-hidden={!name || !!caption || !number}
-          title={name}
-          style={{
-            backgroundSize: `${side * 100}%`,
-            backgroundPosition: `${(index % side) * 100 / (side - 1)}% ${Math.floor(index / side) * 100 / (side - 1)}%`,
-          }}
-        />
-      )}
+      <AirlineMark index={index} decorative={!!caption || !number} />
       <b className={number ? 'tf-designator' : undefined}>
         {shared ? name || airline : number || airline || 'No number'}
       </b>
