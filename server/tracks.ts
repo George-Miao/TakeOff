@@ -5,7 +5,7 @@ import type { Store } from './store';
 import { archiveDirectory, parts, scan, type Cursor } from './provider/adsblol/archive';
 import { attachment } from './tracks/attachments';
 import { createPositions, target } from './provider/adsblol/live';
-import { decide, type Matches } from './provider/adsblol/match';
+import { decide, reconsider, type Matches } from './provider/adsblol/match';
 import {
   day,
   firstArchive,
@@ -508,12 +508,32 @@ export function createTracker(
     };
   }
 
+  // Use the full observations, not the sampled offline copy. Leave owner choices
+  // and unresolved candidate keys intact, and never requeue an archive download.
+  const reviewSaved = db.transaction(() => {
+    const reviews = db.query<Ref, []>(`
+      SELECT id, token, kind, signature FROM track_paths
+      WHERE kind='archive' AND json_extract(summary, '$.state')='review'
+    `);
+    for (const ref of reviews.all()) {
+      const flight = store.flight(ref.id);
+      if (!valid(ref, flight)) continue;
+      const plan = itinerary(flight);
+      if (!plan) continue;
+      const saved: RecordData = JSON.parse(get.get(ref.id)!.data);
+      const info = reconsider(plan, saved.info);
+      if (info) publish(ref, { kind: 'archive', info });
+    }
+  });
+  if (enabled) reviewSaved();
+
   const restore = db.transaction((input: unknown) => {
     const flights = new Map(store.flights().map((f) => [f.id, f]));
     const records = restored(input, flights);
     active?.cancel.abort();
     db.exec('DELETE FROM track_days; DELETE FROM track_paths');
     for (const { id, days, ...data } of records) replace(flights.get(id)!, data, days);
+    if (enabled) reviewSaved();
     // The IP's rolling quota belongs to this host and must survive a restore.
   });
 

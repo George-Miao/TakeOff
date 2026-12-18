@@ -1,4 +1,4 @@
-import type { TrackInfo } from '../../../shared/model';
+import type { Point, Track, TrackInfo } from '../../../shared/model';
 import { coordinates, day, km, minute, observed, type Choice, type Fix, type Itinerary } from '../../tracks/paths';
 
 export interface Fragment {
@@ -79,9 +79,11 @@ export function collect(doc: unknown, hex: string, midnight: number, legs: Map<I
 }
 
 function evidence(leg: Itinerary, fragment: Fragment) {
-  const first = fragment.points[0],
-    last = fragment.points[fragment.points.length - 1];
-  if (first[2] < leg.start || last[2] > leg.end) return;
+  return assess(leg, fragment, fragment.points[0], fragment.points[fragment.points.length - 1]);
+}
+
+function assess(leg: Itinerary, fragment: Pick<Fragment, 'registration' | 'callSign'>, first: Point, last: Point) {
+  if (first[2] == null || last[2] == null || first[2] < leg.start || last[2] > leg.end) return;
   const startDistance = km(first, leg.from),
     endDistance = km(last, leg.to);
   const near = Math.min(35, Math.max(5, leg.direct / 5));
@@ -100,7 +102,7 @@ function evidence(leg: Itinerary, fragment: Fragment) {
     return;
   if (leg.direct > 50 && startDistance + endDistance > leg.direct + near) return;
   const rank = (registration ? 12 : 0) + (exact ? 10 : 0) + (from ? 4 : 0) + (to ? 4 : 0) + (suffix ? 1 : 0);
-  return { from, to, registration, exact, suffix, rank };
+  return { from, to, registration, exact, suffix, rank, startDistance, endDistance };
 }
 
 // Keep only plausible leg slices. Unidentified half-legs can wait for the
@@ -150,9 +152,60 @@ function combine(parts: Fragment[]) {
   return flights;
 }
 
+const completeReview = 'Check the aircraft and times before saving.';
+
+function plausible(paths: Point[][]) {
+  let count = 0;
+  let previous: Fix | undefined;
+  for (const path of paths) {
+    for (const point of path) {
+      if (!timed(point)) return false;
+      if (previous && km(previous, point) > ((point[2] - previous[2]) * 1500) / 3_600_000 + 1) return false;
+      previous = point;
+      count++;
+    }
+  }
+  return count >= 3;
+}
+
+function timed(point: Point): point is Fix {
+  return point[2] != null;
+}
+
+function archiveChoice(track: Track): track is Choice {
+  return track.source === 'adsb.lol' && 'key' in track && 'reason' in track;
+}
+
+// Other aircraft may fly the same route in this window. Only competing verified
+// identities are ambiguous. Coverage gaps (e.g. over water) remain separate paths.
+function automatic(leg: Itinerary, candidates: Track[]): TrackInfo | undefined {
+  if (leg.departure == null) return;
+  let match: Track | undefined;
+  for (const candidate of candidates) {
+    if (!archiveChoice(candidate)) return;
+    const first = candidate.paths[0][0];
+    const last = candidate.paths.at(-1)!.at(-1)!;
+    const proof = assess(leg, candidate, first, last);
+    if (!proof?.from || !proof.to || !(proof.registration || proof.exact)) continue;
+    if (proof.startDistance >= 25 || proof.endDistance >= 25 || !plausible(candidate.paths)) continue;
+    if (match) return;
+    match = candidate;
+  }
+  if (!match) return;
+  const { source, paths, partial, distanceKm } = match;
+  return { state: 'ready', track: { source, paths, partial, distanceKm } };
+}
+
+// Earlier backups only distinguished complete, untruncated reviews by their message.
+export function reconsider(leg: Itinerary, info: TrackInfo) {
+  if (info.state === 'review' && info.message === completeReview && info.candidates) {
+    return automatic(leg, info.candidates);
+  }
+}
+
 export function decide(leg: Itinerary, batches: Matches[], incomplete: boolean): TrackInfo {
   const overflow = batches.some((batch) => batch.overflow);
-  const choices: { candidate: Choice; rank: number; confident: boolean }[] = [];
+  const choices: { candidate: Choice; rank: number }[] = [];
   for (const part of combine(batches.flatMap((batch) => batch.fragments))) {
     const proof = evidence(leg, part);
     if (!proof) continue;
@@ -177,37 +230,21 @@ export function decide(leg: Itinerary, batches: Matches[], incomplete: boolean):
       callSign: part.callSign,
       registration: part.registration,
     };
-    const confident =
-      from &&
-      to &&
-      (registration || exact) &&
-      leg.departure != null &&
-      part.points.length >= 3 &&
-      !incomplete &&
-      !overflow &&
-      km(part.points[0], leg.from) < 25 &&
-      km(part.points[part.points.length - 1], leg.to) < 25 &&
-      part.points.every(
-        (p, index, points) =>
-          !index || km(points[index - 1], p) <= ((p[2] - points[index - 1][2]) * 1500) / 3_600_000 + 1,
-      );
-    choices.push({ candidate, rank, confident });
-  }
-  if (choices.length === 1 && choices[0].confident) {
-    const { source, paths, partial, distanceKm } = choices[0].candidate;
-    return { state: 'ready', track: { source, paths, partial, distanceKm } };
+    choices.push({ candidate, rank });
   }
   if (choices.length) {
-    const candidates = choices
-      .sort((a, b) => b.rank - a.rank)
-      .slice(0, 8)
-      .map((c) => c.candidate);
+    const candidates = choices.sort((a, b) => b.rank - a.rank).map((c) => c.candidate);
+    if (!overflow && !incomplete) {
+      const ready = automatic(leg, candidates);
+      if (ready) return ready;
+    }
     const message =
-      overflow || choices.length > candidates.length
+      overflow || candidates.length > 8
         ? 'Many possible flights. Showing the strongest matches. Add timing or registration to narrow the search.'
         : incomplete
           ? 'Archive coverage is incomplete. Check these observations.'
-          : 'Check the aircraft and times before saving.';
+          : completeReview;
+    if (candidates.length > 8) candidates.length = 8;
     return { state: 'review', message, candidates };
   }
   return {

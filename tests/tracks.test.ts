@@ -10,7 +10,7 @@ import { parseReleases, scan, type Cursor } from '../server/provider/adsblol/arc
 import { attachment } from '../server/tracks/attachments';
 import { createPositionBudget, position, target } from '../server/provider/adsblol/live';
 import { collect, decide, type Matches } from '../server/provider/adsblol/match';
-import { compact, itinerary, minute } from '../server/tracks/paths';
+import { compact, itinerary, minute, type Fix } from '../server/tracks/paths';
 
 const trip: Flight = {
   id: 'dd1aba48-ddcd-47a4-9176-45e37d628e4e',
@@ -110,7 +110,7 @@ test('an interrupted archive resumes at a header, not inside the next aircraftâ€
   expect(matches.fragments).toHaveLength(1);
 });
 
-test('route and number suffix alone are not enough to adopt another aircraft', () => {
+test('duplicate callsigns remain ambiguous and conflicting registrations rule out both aircraft', () => {
   const time = Date.parse('2025-12-31T20:00:00Z');
   const f = {
     ...trip,
@@ -140,6 +140,71 @@ test('route and number suffix alone are not enough to adopt another aircraft', (
   expect(review.track).toBeUndefined();
   expect(review.candidates).toHaveLength(2);
   expect(review.candidates?.[0]).toMatchObject({ callSign: 'AAL123', registration: 'N444XX' });
+});
+
+const jetBlue: Flight = {
+  ...trip,
+  number: 'B67',
+  from: 'JFK',
+  to: 'LHR',
+  registration: undefined,
+  takeoff: '2025-12-31T02:00:00Z',
+  landing: '2025-12-31T09:00:00Z',
+};
+const first = Date.parse(jetBlue.takeoff!);
+const atlantic: Fix[] = [
+  [40.62, -73.78, first],
+  [40.63, -73.72, first + minute],
+  [51.46, -0.55, first + 419 * minute],
+  [51.46, -0.47, first + 420 * minute],
+];
+
+function crossing(callSign: string, points = atlantic) {
+  return { callSign, points, hex: 'abcd12', openStart: false, openEnd: false };
+}
+
+test('a unique airline and flight number wins over route and suffix matches without filling ocean gaps', () => {
+  const other = { ...crossing('UAL7'), hex: 'bed123' };
+  const matches = { fragments: [other, crossing('JBU7')], overflow: false };
+  const plan = itinerary(jetBlue)!;
+  const ready = decide(plan, [matches], false);
+  expect(ready.state).toBe('ready');
+  expect(ready.track).toMatchObject({ partial: true, paths: [atlantic.slice(0, 2), atlantic.slice(2)] });
+  expect(decide(plan, [{ ...matches, fragments: [other] }], false).state).toBe('review');
+  expect(decide(plan, [matches], true).state).toBe('review');
+  expect(decide(plan, [{ ...matches, overflow: true }], false).state).toBe('review');
+  const unknown = itinerary({ ...jetBlue, number: 'ZZ7' })!;
+  expect(decide(unknown, [matches], false).state).toBe('review');
+});
+
+test('the operating flight takes priority over a codeshare and one airport never suffices', () => {
+  const leg = itinerary({ ...jetBlue, operatingNumber: 'B6 20' })!;
+  const matches = { fragments: [crossing('JBU7')], overflow: false };
+  expect(decide(leg, [matches], false).state).toBe('review');
+  expect(decide(leg, [{ ...matches, fragments: [crossing('JBU20')] }], false).state).toBe('ready');
+  const connection = itinerary({ ...jetBlue, number: 'DL5372', operatingNumber: 'EDV5372' })!;
+  const arrival = crossing('EDV5372', [[51, -1, first + 410 * minute], ...atlantic.slice(2)]);
+  expect(decide(connection, [{ ...matches, fragments: [arrival] }], false).state).toBe('review');
+});
+
+test('saved reviews upgrade locally on restart and restore, but incomplete archives keep their choices', () => {
+  using db = new Database(':memory:', { strict: true });
+  const store = createStore(db);
+  store.replace([jetBlue]);
+  const old = createTracker(db, store, undefined, false);
+  const legacy = itinerary({ ...jetBlue, number: 'ZZ7' })!;
+  const batch = { fragments: [crossing('JBU7'), crossing('DAL1')], overflow: false };
+  const record = { id: jetBlue.id, kind: 'archive', info: decide(legacy, [batch], false), days: [] };
+  const backup = { version: 1, records: [record] };
+  old.restore(backup);
+  expect(old.read(jetBlue.id)?.state).toBe('review');
+  const tracker = createTracker(db, store, undefined, true);
+  expect(tracker.read(jetBlue.id)?.state).toBe('ready');
+  tracker.restore(backup);
+  expect(tracker.backup().records[0].info.track.paths).toEqual([atlantic.slice(0, 2), atlantic.slice(2)]);
+  const incomplete = decide(legacy, [batch], true);
+  tracker.restore({ version: 1, records: [{ ...record, info: incomplete }] });
+  expect(tracker.backup().records[0].info).toEqual(incomplete);
 });
 
 test('a provider cooldown and the rolling IP allowance survive midnight and tracker restarts', () => {

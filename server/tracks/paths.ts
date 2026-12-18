@@ -1,5 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { airlineCode } from '../../shared/airline';
 import { airport } from '../../shared/airports';
+import { codes } from '../../shared/data/airlines.json';
 import type { Flight, Point, Track } from '../../shared/model';
 
 export const minute = 60_000;
@@ -54,6 +56,15 @@ export function route(f: Flight): Leg | undefined {
   return { from, to, direct: km(from, to), tz: a.tz };
 }
 
+// The catalog groups IATA and ICAO designators by carrier. Never guess between aliases.
+const carriers: Record<string, number> = codes;
+const icao = new Map<number, string | undefined>();
+for (const code in carriers) {
+  if (!/^[A-Z]{3}$/.test(code)) continue;
+  const id = carriers[code];
+  icao.set(id, icao.has(id) ? undefined : code);
+}
+
 // A ticket date belongs to the origin. Local days can be 23 or 25 hours long.
 export function itinerary(f: Flight): Itinerary | undefined {
   const leg = route(f);
@@ -79,7 +90,10 @@ export function itinerary(f: Flight): Itinerary | undefined {
     const date = new Date(time).toISOString().slice(0, 10);
     if (date >= firstArchive) days.push(date);
   }
-  const number = (f.operatingNumber || f.number).toUpperCase().replace(/\s/g, '');
+  const number = (f.operatingNumber?.trim() || f.number).toUpperCase().replace(/[\s*-]/g, '');
+  const carrier = airlineCode(number);
+  const operator = carrier?.length === 2 ? icao.get(carriers[carrier]) : carrier;
+  const ident = carrier && number.slice(carrier.length);
   return {
     ...leg,
     days,
@@ -89,9 +103,8 @@ export function itinerary(f: Flight): Itinerary | undefined {
     departure,
     arrival,
     registration: f.registration?.toUpperCase().replace(/[-\s]/g, '') || undefined,
-    // Never manufacture an ATC callsign by expanding an IATA marketing prefix.
-    exact: /^[A-Z]{3}\d[A-Z\d]{0,4}$/.test(number) ? number : undefined,
-    suffix: number.match(/^[A-Z\d]{2,3}?(\d{1,4}[A-Z]?)$/)?.[1],
+    exact: operator && ident && /^\d[A-Z\d]{0,4}$/.test(ident) ? operator + ident : undefined,
+    suffix: ident && /^\d{1,4}[A-Z]?$/.test(ident) ? ident : undefined,
   };
 }
 
