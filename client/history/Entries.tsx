@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, LockKeyhole, Pencil, Search } from 'lucide-react';
-import { airport } from '@shared/airports';
+import { matches, searchText, words } from '@shared/entries';
 import { start } from '@shared/journeys';
-import type { Flight, FlightActions } from '@shared/model';
+import type { FlightActions } from '@shared/model';
 import { Dropdown } from '@/components/Dropdown';
 import { FlightDate, FlightNumber, outcomes, RouteName, StatusBadge } from '@/travel/Itinerary';
 import { dateLabel, timing } from '@/travel/timing';
@@ -14,53 +14,6 @@ const filters = Object.entries({
   times: 'Missing times',
   airports: 'Unknown airports',
 }).map(([value, label]) => ({ value, label }));
-
-function matches(f: Flight, filter: string) {
-  switch (filter) {
-    case 'all':
-      return true;
-    case 'number':
-      return !f.number.trim();
-    case 'times':
-      return (
-        !(f.departure || f.actualDeparture || f.takeoff || f.scheduledTakeoff) ||
-        !(f.arrival || f.actualArrival || f.landing || f.scheduledLanding)
-      );
-    case 'airports':
-      return !airport(f.from) || !airport(f.to) || (!!f.divertedTo && !airport(f.divertedTo));
-    default:
-      return f.outcome === filter;
-  }
-}
-
-function words(value: string) {
-  const folded = value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
-  return folded.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-}
-
-function searchText(f: Flight) {
-  const fields = [
-    f.number,
-    f.operatingNumber,
-    f.number.replace(/[-\s]/g, ''),
-    f.date,
-    f.from + f.to,
-    f.airline,
-    f.aircraft,
-    f.registration,
-    f.cabin,
-    f.seat,
-    f.source,
-    outcomes[f.outcome],
-    f.notes,
-  ];
-  for (const code of [f.from, f.to, f.divertedTo]) {
-    if (!code) continue;
-    const place = airport(code);
-    fields.push(code, place?.city, place?.name, place?.country);
-  }
-  return words(fields.join(' '));
-}
 
 export function Entries({ flights, inspect, edit }: Pick<FlightActions, 'flights' | 'inspect' | 'edit'>) {
   const [search, setSearch] = useState('');

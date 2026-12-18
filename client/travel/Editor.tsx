@@ -1,6 +1,7 @@
 import { type FormEvent, useMemo, useState } from 'react';
 import { ArrowLeft, BriefcaseBusiness, Trash2 } from 'lucide-react';
 import { flightSchema, type Flight, type FlightActions } from '@shared/model';
+import { tripUpdates, type TripChoice } from '@shared/trips';
 import { Dropdown } from '@/components/Dropdown';
 import { NotesField } from '@/components/NotesField';
 import { AirportField } from '@/travel/AirportField';
@@ -8,7 +9,7 @@ import { origins } from '@/travel/Board';
 import { outcomes } from '@/travel/Itinerary';
 import { Lookup, manualFlight } from '@/travel/Lookup';
 import { initialTimes, instant, TimeFields, withTimes } from '@/travel/TimeFields';
-import { TripEditor, tripPlan, tripUpdates, type TripChoice } from '@/travel/Trip';
+import { TripEditor, tripPlan } from '@/travel/Trip';
 import { dateLabel, today } from '@/travel/timing';
 import '@/travel/editor.css';
 

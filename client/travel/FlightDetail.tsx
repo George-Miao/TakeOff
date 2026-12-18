@@ -3,10 +3,11 @@ import { ScrollArea } from '@base-ui/react/scroll-area';
 import { BellOff, BriefcaseBusiness, EyeOff, NotebookPen, Pencil, Plane } from 'lucide-react';
 import { resolve } from '@shared/live';
 import type { Flight, FlightActions, Report } from '@shared/model';
+import { tripUpdates } from '@shared/trips';
 import { TrackPanel } from '@/components/TrackPanel';
 import { FlightBoard, RouteMap, Timeline } from '@/travel/Board';
 import { carrierName, FlightNumber } from '@/travel/Itinerary';
-import { TripEditor, tripPlan, tripUpdates } from '@/travel/Trip';
+import { TripEditor, tripPlan } from '@/travel/Trip';
 import { dateLabel, useNow } from '@/travel/timing';
 import { needsReview } from '@/travel/review';
 

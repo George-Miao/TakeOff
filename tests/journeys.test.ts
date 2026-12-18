@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
-import { tripPlan, tripUpdates } from '@/travel/Trip';
+import { tripPlan } from '@/travel/Trip';
 import { flightOverview, needsReview } from '@/travel/review';
 import { isUpcoming } from '../shared/journeys';
 import type { Flight, Report } from '../shared/model';
+import { tripUpdates } from '../shared/trips';
 
 const inbound: Flight = {
   id: crypto.randomUUID(),
@@ -53,11 +54,15 @@ test('joining a hidden muted trip propagates both controls; split keeps other le
   expect(split.every((f) => !f.tripId)).toBe(true);
 });
 
-test('joining a FlightAware leg keeps the whole itinerary private even with an earlier share choice', () => {
-  const restricted: Flight = { ...inbound, source: 'flightaware', hidden: false };
-  const plan = tripPlan(outbound, [restricted]);
-  const joined = tripUpdates(outbound, plan, { action: restricted.id, hidden: false });
+test('a FlightAware trip can be shared, hidden on merge, and made visible again', () => {
+  const flight: Flight = { ...outbound, source: 'flightaware' };
+  const [saved] = tripUpdates(flight, tripPlan(flight, []), { action: '' });
+  expect(saved.hidden).toBeFalsy();
+
+  const joined = tripUpdates(saved, tripPlan(saved, [inbound]), { action: inbound.id });
   expect(joined.map((f) => f.hidden)).toEqual([true, true]);
+  const visible = tripUpdates(joined[0], tripPlan(joined[0], joined), { action: '', hidden: false });
+  expect(visible.map((f) => f.hidden)).toEqual([false, false]);
 });
 
 test('date-only flights need review after the departure airport rolls over, not at UTC midnight', () => {

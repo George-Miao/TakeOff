@@ -2,17 +2,21 @@ import { useState } from 'react';
 import { BellOff, EyeOff, Link2 } from 'lucide-react';
 import { journeys, start } from '@shared/journeys';
 import type { Flight } from '@shared/model';
+import { selectedTrip, type TripChoice, type TripPlan } from '@shared/trips';
 import { Dialog } from '@/components/Dialog';
 import { Dropdown, type DropdownGroup } from '@/components/Dropdown';
 import { compactDuration, dateLabel, minutes } from '@/travel/timing';
-
-export type TripChoice = { action: string; hidden?: boolean; muted?: boolean };
 
 function summary(legs: Flight[]) {
   const first = legs[0];
   const last = legs[legs.length - 1];
   const name = legs.length === 1 ? first.number : `${legs.length} legs`;
-  return `${first.from} to ${last.divertedTo ?? last.to} · ${dateLabel(first.date)}${name ? ` · ${name}` : ''}`;
+  return (
+    <>
+      <abbr>{first.from}</abbr> to <abbr>{last.divertedTo ?? last.to}</abbr> · {dateLabel(first.date)}
+      {name && ` · ${name}`}
+    </>
+  );
 }
 
 // A connection is an invitation, never an implicit change to the public itinerary.
@@ -21,7 +25,7 @@ export function tripPlan(flight: Flight, flights: Flight[]) {
   const current = groups.find((group) => group.some((f) => f.id === flight.id));
   const mine = current?.map((f) => (f.id === flight.id ? flight : f)) ?? [flight];
   const others = groups.filter((group) => group !== current);
-  const suggestions = new Map<string, string>();
+  const suggestions: Plan['suggestions'] = new Map();
   const plan = { id: flight.id, mine, others, suggestions };
   if (!flight.date || !/^[A-Z0-9]{3,4}$/.test(flight.from) || !/^[A-Z0-9]{3,4}$/.test(flight.to)) return plan;
   mine.sort((a, b) => start(a) - start(b));
@@ -60,69 +64,15 @@ export function tripPlan(flight: Flight, flights: Flight[]) {
     if ((incoming.divertedTo ?? incoming.to) !== outbound.from || !arrival || !departure) return;
     const ms = Date.parse(departure) - Date.parse(arrival);
     if (ms >= 0 && ms <= 86_400_000)
-      suggestions.set(id, `${compactDuration(minutes(arrival, departure))} at ${outbound.from}`);
+      suggestions.set(id, { duration: compactDuration(minutes(arrival, departure)), airport: outbound.from });
   }
   if (before) suggest(beforeId, before, first);
   if (after) suggest(afterId, last, after);
   return plan;
 }
 
-interface Plan {
-  id: string;
-  mine: Flight[];
-  others: Flight[][];
-  suggestions: Map<string, string>;
-}
-
-function selectedTrip(plan: Plan, choice: TripChoice) {
-  const { mine, others, id } = plan;
-  const { action } = choice;
-  let legs = mine;
-  let separate: Flight[] = [];
-  if (action === 'detach') {
-    legs = mine.filter((f) => f.id === id);
-    separate = mine.filter((f) => f.id !== id);
-  } else if (action.startsWith('split:')) {
-    const index = mine.findIndex((f) => f.id === action.slice(6));
-    if (index <= 0) return;
-    const earlier = mine.slice(0, index);
-    const later = mine.slice(index);
-    [legs, separate] = earlier.some((f) => f.id === id) ? [earlier, later] : [later, earlier];
-  } else if (action) {
-    const target = others.find((group) => group[0].id === action);
-    if (!target) return;
-    legs = [...mine, ...target];
-  }
-  const privateOnly = legs.some((f) => f.source === 'flightaware');
-  const hidden = privateOnly || (choice.hidden ?? legs.some((f) => f.hidden));
-  const muted = choice.muted ?? legs.some((f) => f.muted);
-  return { legs, separate, hidden, muted, privateOnly };
-}
-
-export function tripUpdates(flight: Flight, plan: Plan, choice: TripChoice): Flight[] {
-  const result = selectedTrip(plan, choice);
-  if (!result) throw new Error('That trip changed. Choose how to group your flights again.');
-  const { legs, separate, hidden, muted } = result;
-  const tripId =
-    legs.length === 1
-      ? undefined
-      : separate.length
-        ? crypto.randomUUID()
-        : (legs.find((f) => f.tripId)?.tripId ?? crypto.randomUUID());
-  const changed: Flight[] = [];
-  for (const leg of legs) {
-    const here = leg.id === flight.id;
-    if (here || leg.tripId !== tripId || !!leg.hidden !== hidden || !!leg.muted !== muted) {
-      changed.push({
-        ...(here ? flight : leg),
-        tripId,
-        hidden: hidden === !!leg.hidden ? leg.hidden : hidden,
-        muted: muted === !!leg.muted ? leg.muted : muted,
-      });
-    }
-  }
-  if (separate.length === 1) changed.push({ ...separate[0], tripId: undefined });
-  return changed;
+interface Plan extends TripPlan {
+  suggestions: Map<string, { duration: string; airport: string }>;
 }
 
 function tripOptions({ mine, others }: Plan, unavailable?: string) {
@@ -132,9 +82,14 @@ function tripOptions({ mine, others }: Plan, unavailable?: string) {
   if (unavailable) current.items.push({ value: unavailable, label: 'Trip unavailable', disabled: true });
   const groups = [current];
   if (mine.length > 1) {
-    const items = mine.slice(1).map((leg) => ({
+    const items: DropdownGroup['items'] = mine.slice(1).map((leg) => ({
       value: `split:${leg.id}`,
-      label: `Split before ${leg.from} to ${leg.to}${leg.date ? ` · ${dateLabel(leg.date)}` : ''} ${leg.number}`.trimEnd(),
+      label: (
+        <>
+          Split before <abbr>{leg.from}</abbr> to <abbr>{leg.to}</abbr>
+          {leg.date && ` · ${dateLabel(leg.date)}`}{leg.number && ` ${leg.number}`}
+        </>
+      ),
     }));
     if (mine.length > 2) items.unshift({ value: 'detach', label: 'Separate this flight only' });
     groups.push({ label: 'Split this trip', items });
@@ -192,7 +147,7 @@ export function TripEditor({
   );
 }
 
-function TripFields({
+export function TripFields({
   plan,
   choice,
   change,
@@ -216,7 +171,7 @@ function TripFields({
             <div key={id} className="tf-suggestion">
               <Link2 size={18} aria-hidden="true" />
               <div>
-                <strong>Connection · {connection}</strong>
+                <strong>Connection · {connection.duration} at <abbr>{connection.airport}</abbr></strong>
                 <small>{summary(target)}</small>
               </div>
               <button className="btn" type="button" onClick={() => group(id)}>
@@ -247,16 +202,11 @@ function TripFields({
             <EyeOff size={19} aria-hidden="true" />
             <span>
               Hide trip
-              <small>
-                {selected.privateOnly
-                  ? 'Trips with FlightAware flights stay private.'
-                  : 'Exclude this trip from the public itinerary and public statistics.'}
-              </small>
+              <small>Remove from your public profile and revoke this trip’s link.</small>
             </span>
             <input
               type="checkbox"
               checked={selected.hidden}
-              disabled={selected.privateOnly}
               onChange={(e) => change({ ...choice, hidden: e.currentTarget.checked })}
             />
           </label>
