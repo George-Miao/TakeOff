@@ -23,6 +23,37 @@ function open(db: Database) {
   return { store, generation, cursor };
 }
 
+test('link access follows schedule edits but not hiding, regrouping or reusing flight IDs', () => {
+  using db = new Database(':memory:');
+  const { store, generation, cursor } = open(db);
+  const { id } = flight;
+  const ids = [id];
+  const issue = () => new URL(store.links.manage('https://test.invalid', { action: 'create', ids })!.url!).hash.slice(1);
+  const original = issue();
+  const updated = { ...flight, departure: '2026-05-06T11:00:00Z' };
+  store.save([{ id, base: flight, mine: updated }]);
+  expect(store.links.read(original)?.[0].departure).toBe(updated.departure);
+  const hidden = { ...updated, hidden: true };
+  store.sync({
+    generation, cursor,
+    batch: { device: crypto.randomUUID(), sequence: 1, edits: [{ id, base: updated, mine: hidden }] },
+  });
+  expect(store.links.manage('https://test.invalid', { action: 'create', ids })).toBeUndefined();
+  store.save([{ id, base: hidden, mine: updated }]);
+  expect(store.links.read(original)).toBeFalsy();
+  const beforeMerge = issue();
+  const other = { ...updated, id: crypto.randomUUID(), tripId: id };
+  store.save([{ id: other.id, mine: other }]);
+  expect(store.links.read(beforeMerge)).toBeFalsy();
+  const joined = store.links.manage('https://test.invalid', { action: 'create', ids: [id, other.id] })!;
+  store.save([{ id: other.id, base: other, mine: { ...other, tripId: undefined } }]);
+  expect(store.links.read(new URL(joined.url!).hash.slice(1))).toBeFalsy();
+  const beforeDelete = issue();
+  store.save([{ id, base: updated }]);
+  store.save([{ id, mine: updated }]);
+  expect(store.links.read(beforeDelete)).toBeFalsy();
+});
+
 test('a contested seat is reviewed without discarding either independent edit', () => {
   using db = new Database(':memory:');
   const { store, generation, cursor } = open(db);

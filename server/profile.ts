@@ -1,9 +1,56 @@
 import { airlineCode } from '../shared/airline';
 import { isUpcoming, journeys } from '../shared/journeys';
-import { publishable } from '../shared/live';
+import { publishable, resolve } from '../shared/live';
 import { statistics } from '../shared/stats';
-import type { PublicProfile } from '../shared/http';
+import type { PublicLeg, PublicProfile } from '../shared/http';
 import type { Flight, Report, Settings } from '../shared/model';
+
+// A trip link can show operational updates, never the full report (position, aircraft IDs, etc.).
+function linkedReport(reports: Report[], now: number): PublicLeg['report'] {
+  const live = resolve(reports, now);
+  if (!live) return;
+  const { status, departure, arrival, actualDeparture, actualArrival, gate, terminal, arrivalGate, arrivalTerminal } = live;
+  if (!status && !departure && !arrival && !actualDeparture && !actualArrival &&
+    !gate && !terminal && !arrivalGate && !arrivalTerminal) return;
+  return {
+    source: live.source, at: live.at, fetched: live.fetched, validUntil: live.validUntil,
+    status, departure, arrival, actualDeparture, actualArrival, gate, terminal, arrivalGate, arrivalTerminal,
+  };
+}
+
+export function publicTrip(
+  legs: Flight[],
+  reports: Record<string, Report[]>,
+  audience: 'profile' | 'link',
+  now = Date.now(),
+): PublicLeg[] {
+  return legs.map((f) => {
+    const own = f.source !== 'aerodatabox';
+    const updates = reports[f.id] ?? [];
+    const leg: PublicLeg = {
+      from: f.from,
+      to: f.to,
+      date: f.date,
+      outcome: f.outcome,
+      airline: own ? airlineCode(f.number.trim()) : undefined,
+      departure: own || audience === 'link' ? f.departure : undefined,
+      arrival: own || audience === 'link' ? f.arrival : undefined,
+    };
+    if (audience === 'profile') {
+      leg.report = publishable(updates, now);
+    } else {
+      leg.report = linkedReport(updates, now);
+      leg.actualDeparture = f.actualDeparture;
+      leg.actualArrival = f.actualArrival;
+      leg.divertedTo = f.divertedTo;
+      leg.departureGate = f.departureGate;
+      leg.arrivalGate = f.arrivalGate;
+      leg.departureTerminal = f.departureTerminal;
+      leg.arrivalTerminal = f.arrivalTerminal;
+    }
+    return leg;
+  });
+}
 
 export function profile(
   name: string,
@@ -14,28 +61,15 @@ export function profile(
 ): PublicProfile | null {
   if (!settings.showTrips && !settings.showStats) return null;
   const view: PublicProfile = { name };
-  const hidden = new Set(
-    flights.filter((f) => f.hidden || f.source === 'flightaware').map((f) => f.tripId ?? f.id),
-  );
+  const hidden = new Set<string>();
+  for (const f of flights) {
+    if (f.hidden) hidden.add(f.tripId ?? f.id);
+  }
   const visible = flights.filter((f) => !hidden.has(f.tripId ?? f.id));
   if (settings.showTrips) {
     view.trips = journeys(visible)
       .filter((legs) => legs.some((f) => isUpcoming(f, now)))
-      .map((legs) =>
-        legs.map((f) => {
-          const own = f.source !== 'aerodatabox';
-          return {
-            from: f.from,
-            to: f.to,
-            date: f.date,
-            outcome: f.outcome,
-            airline: own ? airlineCode(f.number.trim()) : undefined,
-            departure: own ? f.departure : undefined,
-            arrival: own ? f.arrival : undefined,
-            report: publishable(reports[f.id] ?? [], now),
-          };
-        }),
-      );
+      .map((legs) => publicTrip(legs, reports, 'profile', now));
   }
   if (settings.showStats) {
     const byYear = new Map<string, Flight[]>();

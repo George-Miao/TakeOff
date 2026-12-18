@@ -12,7 +12,7 @@ test('a flight notification opens the same record online or from the offline she
 
 test('the offline shell covers owner deep links but never public, API or unknown paths', () => {
   for (const path of ['/', '/flights', '/logbook', '/settings']) expect(isOwnerPage(path)).toBe(true);
-  for (const path of ['/profile', '/profile/logbook', '/api/profile', '/api/overview', '/logbook.csv', '/flights/a/b', '/missing']) {
+  for (const path of ['/profile', '/profile/logbook', '/trip', '/api/trip', '/api/profile', '/api/overview', '/logbook.csv', '/flights/a/b', '/missing']) {
     expect(isOwnerPage(path)).toBe(false);
   }
 });

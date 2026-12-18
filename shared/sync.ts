@@ -35,6 +35,8 @@ function uniqueIds(rows: { id: string }[]) {
   return new Set(rows.map((row) => row.id)).size === rows.length;
 }
 
+export const editsSchema = z.array(editSchema).min(1).refine(uniqueIds, 'Duplicate edit');
+
 export const requestSchema = z
   .strictObject({
     generation: z.uuid().optional(),
@@ -43,7 +45,7 @@ export const requestSchema = z
       .strictObject({
         device: z.uuid(),
         sequence: z.int().positive(),
-        edits: z.array(editSchema).min(1).max(maxEdits).refine(uniqueIds, 'Duplicate edit'),
+        edits: editsSchema.max(maxEdits),
       })
       .optional(),
   })

@@ -1,16 +1,19 @@
 import type { Database } from 'bun:sqlite';
 import { flightSchema, type Flight } from '../shared/model';
 import {
+  editsSchema,
   maxBytes,
   maxPage,
   mergeFlight,
   requestSchema,
   sameFlight,
   syncedFlight,
+  type Edit,
   type Remote,
   type SyncRequest,
   type SyncResponse,
 } from '../shared/sync';
+import { createTripLinks } from './trip-links';
 
 interface Change {
   version: number;
@@ -65,12 +68,30 @@ export function createStore(db: Database) {
     return row ? JSON.parse(row.body) : undefined;
   }
 
+  const links = createTripLinks(db, flight);
+  function write(id: string, before?: Flight, after?: Flight) {
+    links.changing(before, after);
+    put.run(id, after ? JSON.stringify(after) : null);
+  }
+
   const setOutcome = db.transaction((id: string, outcome: Flight['outcome']) => {
     // Observation requests can finish after a manual decision or deletion.
     const current = flight(id);
     if (current?.outcome !== 'planned' || outcome === 'planned') return;
     current.outcome = flightSchema.shape.outcome.parse(outcome);
     put.run(id, JSON.stringify(current));
+  });
+
+  // Direct owner edits share the device change log, but have no outbox or receipt.
+  // A trip or import is one decision: stale legs must roll the whole change back.
+  const save = db.transaction((edits: Edit[]): Remote[] => {
+    const rows: Remote[] = [];
+    for (const { id, base, mine } of editsSchema.parse(edits)) {
+      if (!sameFlight(base, flight(id))) throw new Error('Flight changed. Read the current record before saving.');
+      if (!sameFlight(base, mine)) write(id, base, mine);
+      rows.push({ id, flight: mine });
+    }
+    return rows;
   });
 
   const exchange = db.transaction((request: SyncRequest, digest: string): SyncResponse => {
@@ -99,8 +120,8 @@ export function createStore(db: Database) {
           const ok = !merged.fields.length;
           accepted.push(ok);
           if (ok && !sameFlight(current, merged.mine)) {
+            write(edit.id, current, merged.mine);
             current = merged.mine;
-            put.run(edit.id, current ? JSON.stringify(current) : null);
           }
         }
         rows.set(edit.id, { id: edit.id, flight: current });
@@ -136,6 +157,7 @@ export function createStore(db: Database) {
   }
 
   const replace = db.transaction((items: Flight[]) => {
+    links.clear();
     db.run('DELETE FROM flights');
     db.run('DELETE FROM flight_receipts');
     db.run('UPDATE flight_generation SET generation = ?', [crypto.randomUUID()]);
@@ -145,7 +167,7 @@ export function createStore(db: Database) {
     }
   });
 
-  return { flights, flight, setOutcome: setOutcome.immediate, sync, replace: replace.immediate };
+  return { flights, flight, links, save: save.immediate, setOutcome: setOutcome.immediate, sync, replace: replace.immediate };
 }
 
 export type Store = ReturnType<typeof createStore>;

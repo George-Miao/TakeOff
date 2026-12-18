@@ -13,6 +13,8 @@ function leg(from: string, to: string, day: string, data: Partial<Flight> = {}):
     departure: `${day}T05:00:00Z`,
     number: 'PRIVATE77',
     seat: 'PRIVATE_SEAT',
+    departureTerminal: 'PRIVATE_DEPARTURE',
+    arrivalTerminal: 'PRIVATE_ARRIVAL',
     cabin: 'PRIVATE_CABIN',
     notes: 'PRIVATE_NOTES',
     registration: 'PRIVATE_TAIL',
@@ -91,12 +93,18 @@ test('a restricted live report does not change independently entered itinerary o
   expect(JSON.stringify(page)).not.toMatch(/VariFlight|PRIVATE|11:35|delayed|position/);
 });
 
-test('personal FlightAware results cannot expose a connection or public totals even without a hidden flag', () => {
-  const privateLeg: Flight = { ...first, source: 'flightaware', outcome: 'flown' };
-  const view = profile('Owner', opts, [privateLeg, connection, later, history], {}, now)!;
-  expect(view.trips).toMatchObject([[{ from: 'LHR', to: 'MAD' }]]);
-  expect(view.years?.all.flights).toBe(1);
-  expect(JSON.stringify(view)).not.toMatch(/TPE|HND|SFO|FlightAware/);
+test('a FlightAware connection follows trip visibility in the itinerary and statistics', () => {
+  const arriving: Flight = { ...first, source: 'flightaware', outcome: 'flown' };
+  const view = profile('Owner', opts, [arriving, connection, history], {}, now)!;
+  expect(view.trips).toMatchObject([[{ from: 'TPE', to: 'HND' }, { from: 'HND', to: 'SFO' }]]);
+  expect(view.years?.all.flights).toBe(2);
+  expect(view.years?.['2026'].flights).toBe(1);
+  expect(JSON.stringify(view)).not.toMatch(/PRIVATE|flightaware/i);
+
+  const hidden = profile('Owner', opts, [{ ...arriving, hidden: true }, connection, history], {}, now)!;
+  expect(hidden.trips).toEqual([]);
+  expect(hidden.years?.all.flights).toBe(1);
+  expect(JSON.stringify(hidden)).not.toMatch(/TPE|HND|SFO/);
 });
 
 test('visitor disruption data does not carry over after expiry', () => {
