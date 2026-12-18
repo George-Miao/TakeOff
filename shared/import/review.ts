@@ -1,6 +1,6 @@
-import type { Flight } from '@shared/model';
-import { events, fields, type EventKey } from '@/import/csv';
-import type { Candidate } from '@/import/flight';
+import type { Flight } from '../model';
+import { events, fields, type EventKey } from './csv';
+import type { Candidate } from './flight';
 
 export type Detail = keyof typeof fields | EventKey | 'outcome';
 const eventKeys = new Set<string>(events.map(([key]) => key));

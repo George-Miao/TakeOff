@@ -7,7 +7,6 @@ export function supportsUpdates(flight: Flight, provider: Provider) {
 }
 
 const minute = 60_000;
-const airportFeeds = { Avinor: true, TPE: true };
 
 // A new fetch must not turn an old observation into a fresh one. For dynamic
 // boards the adapter also clips validUntil to the feed's own update deadline.
@@ -35,7 +34,9 @@ export function expiresAt(r: Report): number {
 
 function current(reports: Report[], now: number, open: boolean) {
   const list = reports.filter((r) => {
-    if (open && !Object.hasOwn(airportFeeds, r.source) && r.source !== 'AeroDataBox') return false;
+    // Avinor requires a link next to its data. Only the dedicated Settings row can display it.
+    if (r.source === 'Avinor') return false;
+    if (open && r.source !== 'TPE' && r.source !== 'AeroDataBox') return false;
     return Date.parse(r.fetched) <= now + 5 * minute && expiry(r, open) > now;
   });
   list.sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || Date.parse(b.fetched) - Date.parse(a.fetched));
@@ -73,7 +74,7 @@ function combine(reports: Report[], now: number, open: boolean): Report | undefi
   if (open) return out.status || out.departure || out.arrival ? out : undefined;
 
   for (const field of ['gate', 'terminal', 'arrivalGate', 'arrivalTerminal', 'belt'] as const) {
-    const local = legs.find((r) => Object.hasOwn(airportFeeds, r.source) && r[field]);
+    const local = legs.find((r) => r.source === 'TPE' && r[field]);
     const value = (local ?? legs.find((r) => r[field]))?.[field];
     if (value) out[field] = value;
   }

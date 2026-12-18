@@ -162,6 +162,8 @@ export function matches(rows: unknown[], query: Search, now: number, scheduled: 
     };
     if (scheduled) {
       flight.aircraft = text(row.aircraft_type);
+      flight.departureTerminal = text(row.terminal_origin);
+      flight.arrivalTerminal = text(row.terminal_destination);
       legs.set(key, { flight });
     } else {
       legs.set(key, { flight, report: observation(row, now) });

@@ -86,6 +86,8 @@ test('published codeshares retain both occurrences of a repeated local hour but 
     scheduled_out: '2026-11-01T05:30:00Z',
     scheduled_in: '2026-11-01T12:20:00Z',
     aircraft_type: 'B789',
+    terminal_origin: '8',
+    terminal_destination: '3',
     fa_flight_id: null,
   };
   const second = { ...first, scheduled_out: '2026-11-01T06:30:00Z' };
@@ -95,7 +97,9 @@ test('published codeshares retain both occurrences of a repeated local hour but 
     '2026-11-01T05:30:00.000Z',
     '2026-11-01T06:30:00.000Z',
   ]);
-  expect(items[0].flight).toMatchObject({ number: 'BA1500', operatingNumber: 'AA100', aircraft: 'B789' });
+  expect(items[0].flight).toMatchObject({
+    number: 'BA1500', operatingNumber: 'AA100', aircraft: 'B789', departureTerminal: '8', arrivalTerminal: '3',
+  });
   expect(items[0].flight.id).not.toBe(items[1].flight.id);
   expect(items[0].report).toBeUndefined();
   expect(matches([first], { date, number: 'AAL100' }, now, true)[0].flight.number).toBe('AAL100');

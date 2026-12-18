@@ -3,6 +3,7 @@ import { Temporal } from '@js-temporal/polyfill';
 import { z } from 'zod';
 import { airport } from '../../../shared/airports';
 import type { Flight, Match, Report, Search } from '../../../shared/model';
+import { budgetUnavailable, requestFailure } from '../errors';
 import { flightNumber } from '../number';
 import { matches, reportFor } from './flights';
 
@@ -47,13 +48,6 @@ function iso(ms: number) {
   return new Date(ms).toISOString().replace('.000Z', 'Z');
 }
 
-function failure(status: number) {
-  if (status === 401 || status === 403) return 'FlightAware rejected the API key or subscription.';
-  if (status === 402 || status === 429) return 'FlightAware quota or rate limit reached.';
-  if (status === 400) return 'FlightAware rejected the request. Check the date and flight details.';
-  return `FlightAware request failed (HTTP ${status}).`;
-}
-
 export function createFlightAware(db: Database, connection: Connection): FlightAware {
   const { key, limit } = connection;
   if (!Number.isSafeInteger(limit) || limit < 0)
@@ -80,11 +74,10 @@ export function createFlightAware(db: Database, connection: Connection): FlightA
 
   // Reserve each page before dispatch. A failed response may still be billable.
   const charge = db.transaction((units: number) => {
-    if (!key) throw new Error('FlightAware is not configured.');
+    if (!key) throw new Error('Flight search is not configured. See Settings for setup.');
     const { used, calls, now, before } = spending();
-    if (used + units > limit)
-      throw new Error(`FlightAware monthly budget unavailable: ${used} of ${limit} units used.`);
-    if (calls >= pagesPerMinute) throw new Error('FlightAware rate limit reached. Try again in a minute.');
+    if (used + units > limit) throw new Error(budgetUnavailable(used, limit));
+    if (calls >= pagesPerMinute) throw new Error('Rate limit reached. Try again in a minute.');
     prune.run(before);
     record.run(now, units);
   });
@@ -100,14 +93,14 @@ export function createFlightAware(db: Database, connection: Connection): FlightA
         signal: AbortSignal.timeout(15_000),
       });
     } catch {
-      throw new Error('FlightAware is unreachable or timed out.');
+      throw new Error('Flight search is unreachable or timed out.');
     }
     if (!response.ok) {
       await response.body?.cancel();
-      throw new Error(failure(response.status));
+      throw new Error(requestFailure(response.status));
     }
     const data = envelope.safeParse(await response.json().catch(() => undefined));
-    if (!data.success) throw new Error('FlightAware returned unreadable data.');
+    if (!data.success) throw new Error('Flight search returned unreadable data.');
     return data.data;
   }
 
@@ -116,10 +109,10 @@ export function createFlightAware(db: Database, connection: Connection): FlightA
     url.searchParams.set('max_pages', '1');
     const cursors = new Set<string>();
     let rows: unknown[] | undefined;
-    for (;;) {
+    for (; ;) {
       const data = await page(url, scheduled ? 4 : 1);
       const batch = data[scheduled ? 'scheduled' : 'flights'];
-      if (!Array.isArray(batch)) throw new Error('FlightAware returned an invalid flight list.');
+      if (!Array.isArray(batch)) throw new Error('Search returned an invalid flight list.');
       if (rows) rows.push(...batch);
       else rows = batch;
       if (!data.links?.next) return rows;
@@ -127,9 +120,9 @@ export function createFlightAware(db: Database, connection: Connection): FlightA
       const next = URL.parse(data.links.next, url);
       const cursor = next?.searchParams.get('cursor');
       if (next?.origin !== url.origin || !cursor || cursors.has(cursor))
-        throw new Error('FlightAware returned an invalid page link.');
+        throw new Error('Search returned an invalid page link.');
       if (cursors.size + 1 >= pagesPerMinute)
-        throw new Error('FlightAware search is too broad. Try a specific flight number.');
+        throw new Error('Search is too broad. Try a specific flight number.');
       cursors.add(cursor);
       url.searchParams.set('cursor', cursor);
     }
@@ -153,7 +146,7 @@ export function createFlightAware(db: Database, connection: Connection): FlightA
     const now = Temporal.Instant.fromEpochMilliseconds(connection.now()).toZonedDateTimeISO('UTC');
     const start = Math.max(day.start, now.subtract({ months: 3 }).epochMilliseconds);
     const end = Math.min(day.end, now.add({ years: 1 }).epochMilliseconds);
-    if (start >= end) throw new Error('FlightAware schedules cover the past 3 months and the next year.');
+    if (start >= end) throw new Error('Schedules cover the past 3 months and the next year.');
     const path = `/schedules/${iso(start)}/${iso(end)}`;
     if ('number' in input) {
       // FlightAware accepts only an integer here. Match any suffix against the returned designator.

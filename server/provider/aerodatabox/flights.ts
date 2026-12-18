@@ -131,6 +131,12 @@ function observedRunway(end: Movement, code: string, completed: boolean, at: str
   if (runway && runway <= at) return runway;
 }
 
+function terminalSource(row: Item, end: Movement) {
+  if (!end.terminal || end.quality?.includes('Approximate')) return;
+  if (!end.quality || end.quality.includes('Live')) return 'live';
+  if (row.status === 'Expected' && end.quality.includes('Basic')) return 'scheduled';
+}
+
 function observation(
   row: Item,
   dep: Movement,
@@ -168,9 +174,7 @@ function observation(
     actualDeparture,
     actualArrival,
     gate: dep.gate,
-    terminal: dep.terminal,
     arrivalGate: arr.gate,
-    arrivalTerminal: arr.terminal,
     belt: arr.baggageBelt,
     aircraft: row.aircraft?.model,
     registration: row.aircraft?.reg,
@@ -232,6 +236,11 @@ function matches(rows: unknown[], filter: Filter, now: number): Match[] {
     if (notification && (!updated || !row.status || !Object.hasOwn(statuses, row.status))) continue;
     if (row.lastUpdatedUtc && (!updated || Date.parse(updated) > now + 60_000)) continue;
     const at = updated ?? new Date(now).toISOString();
+    const report = observation(row, dep, arr, from, to, at, now);
+    const departureSource = terminalSource(row, dep);
+    const arrivalSource = terminalSource(row, arr);
+    if (departureSource === 'live') report.terminal = dep.terminal;
+    if (arrivalSource === 'live') report.arrivalTerminal = arr.terminal;
     result.push({
       flight: {
         id: crypto.randomUUID(),
@@ -244,13 +253,15 @@ function matches(rows: unknown[], filter: Filter, now: number): Match[] {
         airline: row.airline?.name,
         departure,
         arrival: timestamp(arr.scheduledTime, arr, to),
+        departureTerminal: departureSource === 'scheduled' ? dep.terminal : undefined,
+        arrivalTerminal: arrivalSource === 'scheduled' ? arr.terminal : undefined,
         aircraft: row.aircraft?.model,
         registration: row.aircraft?.reg,
       },
-      report: observation(row, dep, arr, from, to, at, now),
+      report,
     });
   }
-  if (rows.length && !readable && !notification) throw new Error('AeroDataBox returned invalid flight data.');
+  if (rows.length && !readable && !notification) throw new Error('Search returned invalid flight data.');
   return result;
 }
 
@@ -258,11 +269,11 @@ export function flights(input: unknown, filter: Filter, now: number): Match[] {
   if (input === undefined) return []; // HTTP 204
   if (!filter.number) {
     if (!input || typeof input !== 'object' || !('departures' in input))
-      throw new Error('AeroDataBox returned an invalid departure board.');
+      throw new Error('Search returned an invalid departure board.');
     if (input.departures === null) return [];
     input = input.departures;
   }
-  if (!Array.isArray(input)) throw new Error('AeroDataBox returned an invalid flight list.');
+  if (!Array.isArray(input)) throw new Error('Search returned an invalid flight list.');
   return matches(input, filter, now);
 }
 

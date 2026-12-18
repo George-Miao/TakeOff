@@ -11,9 +11,16 @@ export interface Overview extends Omit<FlightData, 'flights'> {
   contact?: string;
   name: string;
 }
-export interface PublicLeg extends Pick<Flight, 'from' | 'to' | 'date' | 'outcome' | 'departure' | 'arrival'> {
+type Times = 'departure' | 'arrival' | 'actualDeparture' | 'actualArrival';
+export interface PublicLeg extends Pick<Flight,
+  | 'from' | 'to' | 'date' | 'outcome' | 'divertedTo' | Times
+  | 'departureGate' | 'arrivalGate' | 'departureTerminal' | 'arrivalTerminal'
+> {
   airline?: string;
-  report?: Pick<Report, 'source' | 'at' | 'fetched' | 'validUntil' | 'status' | 'departure' | 'arrival'>;
+  report?: Pick<Report,
+    | 'source' | 'at' | 'fetched' | 'validUntil' | 'status' | Times
+    | 'gate' | 'arrivalGate' | 'terminal' | 'arrivalTerminal'
+  >;
 }
 export interface PublicProfile {
   name: string;

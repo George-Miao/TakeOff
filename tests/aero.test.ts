@@ -114,6 +114,18 @@ test('local departure date and airline aliases survive an overnight lookup witho
   expect(sent[0].url.searchParams.get('withLocation')).toBe('true');
 });
 
+test('a schedule-only terminal can be booked without copying live assignments into the booking', async () => {
+  using db = new Database(':memory:');
+  const scheduled = { ...leg, status: 'Expected', departure: { ...dep, quality: ['Basic'] } };
+  const { connection, sent } = offline([[scheduled]]);
+  const [match] = await createAero(db, connection).search({ number: 'AA100', date });
+  expect(match.flight.departureTerminal).toBe('8');
+  expect(match.flight.arrivalTerminal).toBeUndefined();
+  expect(match.report?.terminal).toBeUndefined();
+  expect(match.report?.arrivalTerminal).toBe('3');
+  expect(sent).toHaveLength(1);
+});
+
 test('refresh disambiguates repeated legs by scheduled instant and never upgrades uncertain events', async () => {
   using db = new Database(':memory:');
   const later = { ...leg, departure: { ...dep, gate: 'B5', scheduledTime: { utc: '2027-01-01 04:50Z' } } };
@@ -236,7 +248,7 @@ test('missing key, invalid balance and upstream quota errors are not empty resul
   using db = new Database(':memory:');
   const { connection } = offline([new Response(null, { status: 429 }), new Response(null, { status: 204 })]);
   const q = { number: 'AA100', date };
-  await expect(createAero(db, { ...connection, key: undefined }).search(q)).rejects.toThrow(/AERODATABOX_KEY/);
+  await expect(createAero(db, { ...connection, key: undefined }).search(q)).rejects.toThrow(/not configured/);
   const aero = createAero(db, connection);
   await expect(aero.search(q)).rejects.toThrow(/quota/);
   await expect(aero.credits()).rejects.toThrow(/balance/);

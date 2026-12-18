@@ -4,7 +4,7 @@ import type { PublicLeg } from '@shared/http';
 import type { Flight, Status } from '@shared/model';
 import { dateLabel } from '@/travel/timing';
 import { airlineCode } from '@shared/airline';
-import { codes, names, side } from '@/travel/airlines.json';
+import { codes, names, side } from '@shared/data/airlines.json';
 import '@/travel/itinerary.css';
 
 export const statusLabels: Record<Status, string> = {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { parseCsv } from '@/import/csv';
-import { readFlight } from '@/import/flight';
-import { compare, planImport, type Choice } from '@/import/review';
+import { parseCsv } from '@shared/import/csv';
+import { readFlight } from '@shared/import/flight';
+import { compare, planImport, type Choice } from '@shared/import/review';
 
 const now = Date.parse('2026-02-01T12:00:00Z');
 const legacy =
@@ -14,6 +14,20 @@ function readRows(csv: string) {
 }
 
 describe('flight history CSV', () => {
+  test('scheduled terminals survive byAir and Flighty imports independently of gates and missing values', () => {
+    const [byAir] = readRows(
+      `${current},Departure Terminal,Arrival Terminal,Departure Gate\nKE84,JFK,ICN,mine,123,,2027-03-15 10:30,,,, 1 ,T2,07A`,
+    );
+    expect(byAir.flight).toMatchObject({ departureTerminal: '1', arrivalTerminal: 'T2', departureGate: '07A' });
+    const [booking] = readRows(
+      `${flighty},Terminal Departure (Scheduled),Arrival Gate\n2027-03-15,JL,913,HND,OKA,2027-03-15T10:30,false,abc,,1,B2`,
+    );
+    expect(booking.flight?.departureTerminal).toBe('1');
+    expect(booking.flight?.arrivalTerminal).toBeUndefined();
+    expect(booking.flight?.arrivalGate).toBe('B2');
+    expect(booking.flight?.departureGate).toBeUndefined();
+  });
+
   test('Flighty keeps schedule, gate, runway and diversion clocks distinct, including quoted multiline notes', () => {
     const [record] = readRows(
       '\uFEFFDate,Airline,Flight,From,To,Canceled,Diverted To,Gate Departure (Scheduled),Gate Departure (Actual),Take off (Scheduled),Take off (Actual),Landing (Scheduled),Landing (Actual),Gate Arrival (Scheduled),Gate Arrival (Actual),Aircraft Type Name,Tail Number,Seat,Cabin Class,Notes,Flight Flighty ID\r\n' +

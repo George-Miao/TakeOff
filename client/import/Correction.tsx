@@ -1,8 +1,8 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Dropdown } from '@/components/Dropdown';
 import { NotesField } from '@/components/NotesField';
-import { events, fields, type Values } from '@/import/csv';
-import { readFlight, type Candidate } from '@/import/flight';
+import { details, events, fields, type Values } from '@shared/import/csv';
+import { readFlight, type Candidate } from '@shared/import/flight';
 import { AirportField } from '@/travel/AirportField';
 
 interface Props {
@@ -107,7 +107,7 @@ export function Correction({ record, now, apply, cancel }: Props) {
       <section className="ti-section">
         <strong>Flight details</strong>
         <div className="ti-fields">
-          {(['airline', 'operatingNumber', 'aircraft', 'registration', 'seat', 'cabin'] as const).map((key) => (
+          {details.map((key) => key !== 'notes' && (
             <label key={key} className="field">
               {fields[key]}
               <input value={values[key]} onChange={(event) => change(key, event.target.value)} />

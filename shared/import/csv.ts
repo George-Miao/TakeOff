@@ -1,5 +1,6 @@
 import Papa from 'papaparse';
-import { airlineCode } from '@shared/airline';
+import { v4 as uuid } from 'uuid';
+import { airlineCode } from '../airline';
 
 export type Source = 'flighty' | 'byair';
 export const appNames = { flighty: 'Flighty', byair: 'byAir' };
@@ -24,12 +25,20 @@ export const fields = {
   divertedTo: 'Diverted to',
   airline: 'Airline',
   operatingNumber: 'Operating flight',
+  departureTerminal: 'Departure terminal',
+  arrivalTerminal: 'Arrival terminal',
+  departureGate: 'Departure gate',
+  arrivalGate: 'Arrival gate',
   aircraft: 'Aircraft',
   registration: 'Registration',
   seat: 'Seat',
   cabin: 'Cabin',
   notes: 'Notes',
 };
+export const details = [
+  'airline', 'operatingNumber', 'departureTerminal', 'arrivalTerminal', 'departureGate', 'arrivalGate',
+  'aircraft', 'registration', 'seat', 'cabin', 'notes',
+] as const;
 export type Values = Record<keyof typeof fields | EventKey | 'canceled', string>;
 export interface CsvRow {
   row: number;
@@ -115,7 +124,7 @@ export function parseCsv(text: string): CsvRow[] {
         : `Expected ${heads.length} columns, found ${cells.length}. Check missing cells and quote text containing commas.`;
     rows.push({
       row: i + 1,
-      id: crypto.randomUUID(),
+      id: uuid(),
       source,
       sourceId: sourceId || codeshareId,
       codeshareId,
@@ -139,6 +148,16 @@ export function parseCsv(text: string): CsvRow[] {
         takeoff: read('Take off (Actual)', 'Actual Takeoff'),
         landing: read('Landing (Actual)', 'Actual Landing'),
         operatingNumber: cleanNumber(read('Operating Flight Number', 'Operating Flight', 'Operating Flight Code')),
+        departureTerminal: read(
+          'Scheduled Departure Terminal', 'Terminal Departure (Scheduled)', 'Departure Terminal (Scheduled)',
+          'Departure Terminal', 'Terminal Departure', 'Departure Airport Terminal', 'From Terminal',
+        ),
+        arrivalTerminal: read(
+          'Scheduled Arrival Terminal', 'Terminal Arrival (Scheduled)', 'Arrival Terminal (Scheduled)',
+          'Arrival Terminal', 'Terminal Arrival', 'Arrival Airport Terminal', 'To Terminal',
+        ),
+        departureGate: read('Departure Gate', 'Departure Gate Number'),
+        arrivalGate: read('Arrival Gate', 'Arrival Gate Number'),
         aircraft: read('Aircraft Type Name', 'Aircraft Type', 'Aircraft'),
         registration: read('Tail Number', 'Registration'),
         seat: read('Seat', 'Seat Number'),

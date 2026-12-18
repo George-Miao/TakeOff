@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent }
 import { ArrowRight, Download, FileSpreadsheet, Upload } from 'lucide-react';
 import type { FlightActions } from '@shared/model';
 import { Dropdown } from '@/components/Dropdown';
-import { appNames, parseCsv, type CsvRow } from '@/import/csv';
-import { readFlight, type Candidate } from '@/import/flight';
-import { compare, planImport, type Choice, type Preview } from '@/import/review';
+import { appNames, parseCsv, type CsvRow } from '@shared/import/csv';
+import { readFlight, type Candidate } from '@shared/import/flight';
+import { compare, planImport, type Choice, type Preview } from '@shared/import/review';
 import { Correction } from '@/import/Correction';
 import { ReviewRow } from '@/import/ReviewRow';
 import '@/import/import.css';

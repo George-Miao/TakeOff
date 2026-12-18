@@ -1,5 +1,6 @@
 import { airport, toInstant } from '@shared/airports';
 import type { Flight } from '@shared/model';
+import { outOfOrder } from '@shared/times';
 import { parts } from '@/travel/timing';
 
 const labels = {
@@ -76,20 +77,12 @@ export function withTimes(initial: Flight, flight: Flight, fields: TimeValues) {
     }
     result[key] = value;
   }
-  const ordered: [Key, Key][] = [
-    ['departure', 'arrival'],
-    ['actualDeparture', 'actualArrival'],
-    ['scheduledTakeoff', 'scheduledLanding'],
-    ['takeoff', 'landing'],
-  ];
-  for (const [a, b] of ordered) {
-    const from = result[a];
-    const to = result[b];
-    if (from && to && Date.parse(from) >= Date.parse(to)) {
-      throw new Error(
-        `${labels[b]} must be after ${labels[a].toLowerCase()}. Check the dates in each airport’s time zone.`,
-      );
-    }
+  const invalid = outOfOrder(result);
+  if (invalid) {
+    const [a, b] = invalid;
+    throw new Error(
+      `${labels[b]} must be after ${labels[a].toLowerCase()}. Check the dates in each airport’s time zone.`,
+    );
   }
   return result;
 }
@@ -138,7 +131,7 @@ export function TimeFields({
         {keys.slice(2).map((key) => (
           <div key={key} className="tf-event">
             <span>
-              {labels[key]} <small>{endpoint(key, flight)}</small>
+              {labels[key]} <small><abbr>{endpoint(key, flight)}</abbr></small>
             </span>
             {date(key)}
             {time(key)}

@@ -3,7 +3,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 import '@/components/dropdown.css';
 
-type Option<T extends string> = { value: T; label: string; disabled?: boolean };
+type Option<T extends string> = { value: T; label: ReactNode; disabled?: boolean };
 export type DropdownGroup<T extends string = string> = { label?: string; items: Option<T>[] };
 type Items<T extends string> = Option<T>[] | DropdownGroup<T>[];
 

@@ -2,9 +2,9 @@ import { ArrowRight, ChevronDown, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { localParts } from '@shared/airports';
 import type { Flight } from '@shared/model';
-import { Dropdown } from '@/components/Dropdown';
-import { events, fields } from '@/import/csv';
-import type { Choice, Detail, Preview } from '@/import/review';
+import { Dropdown, type DropdownGroup } from '@/components/Dropdown';
+import { details, events, fields } from '@shared/import/csv';
+import type { Choice, Detail, Preview } from '@shared/import/review';
 
 const labels: Record<string, string> = { ...fields, outcome: 'Status' };
 for (const [key, label] of events) labels[key] = label;
@@ -20,6 +20,7 @@ function value(flight: Flight, key: Detail) {
   if (key === 'outcome') return outcomes[flight.outcome];
   const text = flight[key];
   if (!text) return <span className="muted">Not set</span>;
+  if (key === 'from' || key === 'to' || key === 'divertedTo') return <abbr>{text}</abbr>;
   const event = events.find(([name]) => name === key);
   if (!event) return text;
   const end = event[2];
@@ -27,7 +28,7 @@ function value(flight: Flight, key: Detail) {
   const { date, time } = localParts(text, code);
   return (
     <>
-      {date} {time} {code}
+      {date} {time} <abbr>{code}</abbr>
       <small className="muted">{text}</small>
     </>
   );
@@ -65,7 +66,7 @@ export function ReviewRow({ item, choose, edit }: Props) {
         : flight.outcome === 'canceled'
           ? 'Include as canceled'
           : 'Include in history';
-    const options = [{ value: 'skip', label: 'Skip row' }, { value: 'add', label: add }];
+    const options: DropdownGroup['items'] = [{ value: 'skip', label: 'Skip row' }, { value: 'add', label: add }];
     if (previous.length && !saved.length) {
       options.push({
         value: 'swap',
@@ -73,9 +74,9 @@ export function ReviewRow({ item, choose, edit }: Props) {
       });
     }
     for (const { flight: target } of saved) {
-      const name = target.number || `${target.from} to ${target.to}`;
+      const name = target.number || <><abbr>{target.from}</abbr> to <abbr>{target.to}</abbr></>;
       const time = target.departure ? ` ${localParts(target.departure, target.from).time}` : '';
-      options.push({ value: target.id, label: `Update ${name} · ${target.date}${time}` });
+      options.push({ value: target.id, label: <>Update {name} · {target.date}{time}</> });
     }
     return options;
   }
@@ -97,8 +98,8 @@ export function ReviewRow({ item, choose, edit }: Props) {
             {source.date && ` · ${source.date}`}
           </div>
           <div className="ti-route">
-            {source.from || '?'} <ArrowRight size={15} aria-hidden /> {source.to || '?'}
-            {source.divertedTo && <small>Diverted to {source.divertedTo}</small>}
+            <abbr>{source.from || '?'}</abbr> <ArrowRight size={15} aria-hidden /> <abbr>{source.to || '?'}</abbr>
+            {source.divertedTo && <small>Diverted to <abbr>{source.divertedTo}</abbr></small>}
             {flight?.outcome === 'canceled' && <small className="error">Canceled</small>}
             {flight?.outcome === 'planned' && <small>Upcoming</small>}
             {flight && !timed && <small className="muted">Date only</small>}
@@ -118,7 +119,7 @@ export function ReviewRow({ item, choose, edit }: Props) {
             <summary>
               <ChevronDown size={15} aria-hidden />
               {match.reason}: {match.row ? `row ${match.row}` : 'saved'}{' '}
-              {match.flight.number || `${match.flight.from} to ${match.flight.to}`}
+              {match.flight.number || <><abbr>{match.flight.from}</abbr> to <abbr>{match.flight.to}</abbr></>}
             </summary>
             <table>
               <thead>
@@ -168,7 +169,7 @@ export function ReviewRow({ item, choose, edit }: Props) {
                 <dd>Date only</dd>
               </div>
             )}
-            {(['airline', 'operatingNumber', 'aircraft', 'registration', 'seat', 'cabin', 'notes'] as const).map(
+            {details.map(
               (key) =>
                 flight[key] && (
                   <div key={key}>

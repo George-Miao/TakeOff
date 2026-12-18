@@ -39,5 +39,5 @@ const sheet = new Resvg(
 const folder = new URL('../client/travel/', import.meta.url);
 const index = { side, codes: Object.fromEntries(codes), names };
 await new Bun.Image(sheet.asPng()).webp({ lossless: true }).write(new URL('airlines.webp', folder).pathname);
-await Bun.write(new URL('airlines.json', folder), JSON.stringify(index) + '\n');
+await Bun.write(new URL('../shared/data/airlines.json', import.meta.url), JSON.stringify(index) + '\n');
 console.log(`Generated ${images.length} airline marks in a ${side} by ${side} sprite`);

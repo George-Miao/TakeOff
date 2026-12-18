@@ -1,6 +1,7 @@
-import { airport, localParts, toInstant } from '@shared/airports';
-import { flightSchema, type Flight } from '@shared/model';
-import { cleanNumber, events, fields, type CsvRow, type EventKey } from '@/import/csv';
+import { airport, localParts, toInstant } from '../airports';
+import { flightSchema, type Flight } from '../model';
+import { timePairs } from '../times';
+import { cleanNumber, details, events, fields, type CsvRow } from './csv';
 
 export interface Candidate {
   input: CsvRow;
@@ -11,12 +12,6 @@ export interface Candidate {
 }
 
 const dayMs = 86_400_000;
-const pairs: [EventKey, EventKey, string][] = [
-  ['departure', 'arrival', 'Scheduled gate'],
-  ['scheduledTakeoff', 'scheduledLanding', 'Scheduled runway'],
-  ['actualDeparture', 'actualArrival', 'Actual gate'],
-  ['takeoff', 'landing', 'Actual runway'],
-];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const timestamp = /^(?:(\d{4}-\d{2}-\d{2})[T ])?(\d{1,2}):(\d\d)(?::(\d\d)(?:\.(\d{1,9}))?)?(Z|[+-]\d\d:?\d\d)?$/i;
 
@@ -95,7 +90,7 @@ function parseTimes(candidate: Candidate, flight: Flight) {
     }
   }
   if (!flight.date) errors.push('Enter the original departure date as YYYY-MM-DD.');
-  for (const [from, to, label] of pairs) {
+  for (const [from, to, label] of timePairs) {
     if (flight[from] && flight[to] && Date.parse(flight[to]) <= Date.parse(flight[from])) {
       errors.push(`${label} times are out of order. Check the local dates or clear the incorrect time.`);
     }
@@ -141,15 +136,7 @@ export function readFlight(input: CsvRow, now: number): Candidate {
       );
     else flight[key] = field.code;
   }
-  for (const key of [
-    'airline',
-    'operatingNumber',
-    'aircraft',
-    'registration',
-    'seat',
-    'cabin',
-    'notes',
-  ] as const) {
+  for (const key of details) {
     const text = values[key].trim();
     if (text) flight[key] = text;
   }

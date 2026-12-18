@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite';
+import { budgetUnavailable, requestFailure } from '../errors';
 
 const host = 'aerodatabox.p.rapidapi.com';
 const hour = 3_600_000;
@@ -32,23 +33,6 @@ function monthStart(now: number) {
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
 }
 
-function failure(status: number) {
-  switch (status) {
-    case 401:
-    case 403:
-      return 'RapidAPI rejected the AeroDataBox key or subscription.';
-    case 402:
-    case 429:
-      return 'AeroDataBox quota or rate limit reached on RapidAPI.';
-    case 400:
-      return 'AeroDataBox rejected the request. Check the input and your plan limits.';
-    case 451:
-      return 'AeroDataBox cannot provide this information for legal reasons.';
-    default:
-      return `AeroDataBox request failed (HTTP ${status}).`;
-  }
-}
-
 export function createRapid(db: Database, connection: Connection) {
   const { key, limit } = connection;
   if (!Number.isSafeInteger(limit) || limit < 0) {
@@ -78,16 +62,15 @@ export function createRapid(db: Database, connection: Connection) {
     const now = connection.now();
     const start = monthStart(now);
     const { used, calls } = totals.get(start)!;
-    if (calls + pages > (basic ? 1_600 : 20_000)) throw new Error('AeroDataBox monthly request limit reached.');
+    if (calls + pages > (basic ? 1_600 : 20_000)) throw new Error('Monthly request limit reached.');
     if (basic && recent.get(now - hour)!.calls + pages > 1_000)
-      throw new Error('AeroDataBox hourly request limit reached.');
+      throw new Error('Hourly request limit reached.');
     if (units) {
       const needed = used + pages * units;
-      if (needed > limit)
-        throw new Error(`AeroDataBox monthly budget unavailable: ${used} of ${limit} units used.`);
+      if (needed > limit) throw new Error(budgetUnavailable(used, limit));
       const keep = priority === 'live' ? 0 : priority === 'refill' ? 2 : reserve;
       if (needed > limit - keep)
-        throw new Error(`AeroDataBox reserves the last ${keep} units for upcoming flights.`);
+        throw new Error(`TakeOff reserves the last ${keep} units for upcoming flights.`);
     }
     const previous = last.get();
     if (previous) {
@@ -106,7 +89,7 @@ export function createRapid(db: Database, connection: Connection) {
     method: 'GET' | 'POST' | 'DELETE' = 'GET',
     body?: object,
   ): Promise<unknown> {
-    if (!key) throw new Error('AeroDataBox is not configured. Set AERODATABOX_KEY on the server.');
+    if (!key) throw new Error('Flight search is not configured. See Settings for setup.');
     if (
       cost.priority === 'refill' &&
       (!Number.isInteger(cost.units) || cost.units < 1 || cost.units > maxRefill)
@@ -134,16 +117,16 @@ export function createRapid(db: Database, connection: Connection) {
           signal: AbortSignal.timeout(15_000),
         })
         .catch(() => {
-          throw new Error('AeroDataBox is unreachable or timed out.');
+          throw new Error('Flight search is unreachable or timed out.');
         });
       if (response.status === 204) return undefined;
       if (!response.ok || method === 'DELETE') {
         await response.body?.cancel();
         if (method === 'DELETE' && (response.ok || response.status === 404)) return undefined;
-        throw new Error(failure(response.status));
+        throw new Error(requestFailure(response.status));
       }
       return await response.json().catch(() => {
-        throw new Error('AeroDataBox returned unreadable data.');
+        throw new Error('Flight search returned unreadable data.');
       });
     } finally {
       release();

@@ -6,6 +6,7 @@ if (typeof window !== 'undefined') z.config({ jitless: true });
 const code = z.string().regex(/^[A-Z0-9]{3,4}$/);
 const instant = z.iso.datetime({ offset: true });
 const short = z.string().max(130);
+const gate = short.trim().toUpperCase().optional();
 export const flightSchema = z.object({
   id: z.uuid(),
   number: z.string().max(16),
@@ -19,6 +20,10 @@ export const flightSchema = z.object({
   operatingNumber: short.optional(),
   departure: instant.optional(),
   arrival: instant.optional(),
+  departureTerminal: short.trim().optional(),
+  arrivalTerminal: short.trim().optional(),
+  departureGate: gate,
+  arrivalGate: gate,
   actualDeparture: instant.optional(),
   actualArrival: instant.optional(),
   takeoff: instant.optional(),

@@ -74,6 +74,7 @@ test('only short-lived public status and estimates reach visitors, never owner f
   const privateData: Report[] = [
     { ...report, source: 'VariFlight', departure: flight.departure, status: 'delayed' },
     { ...report, source: 'ODPT', status: 'canceled', terminal: '2' },
+    { ...report, source: 'Avinor', status: 'canceled', arrival: flight.arrival },
   ];
   expect(resolve([older], now)?.arrival).toBe(flight.arrival);
   expect(publishable([older, ...privateData], now)).toBeUndefined();
