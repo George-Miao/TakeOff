@@ -979,9 +979,6 @@ footer.pref-about {
     max-height: calc(100svh - 70px - env(safe-area-inset-bottom));
     overflow-y: auto;
   }
-  .map-page > :is(.tf-overview, .tf-welcome, .lb-hero) canvas {
-    touch-action: pan-y;
-  }
   .map-page > .map-content:not(:empty) {
     position: relative;
     display: grid;

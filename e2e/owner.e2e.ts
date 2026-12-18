@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type CDPSession, type Page, type Route } from '@playwright/test';
 import { addArrival, addButton, arrival, privateNote, signIn, test } from './fixtures';
 
 async function currentPage(page: Page, name: string) {
@@ -235,11 +235,23 @@ test('the next trip opens from its times or keyboard without making the detail c
   await expect(connection).toBeVisible();
 });
 
+// Native touch input lets Chromium take over the gesture when panning is allowed.
+async function swipeUp(touch: CDPSession, x: number, y: number) {
+  for (const dy of [0, 30, 60, 90, 120]) {
+    await touch.send('Input.dispatchTouchEvent', {
+      type: dy ? 'touchMove' : 'touchStart',
+      touchPoints: [{ x, y: y - dy }],
+    });
+  }
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
 test('mobile maps pin at the top while the next section scrolls over them', async ({ owner }) => {
   await owner.emulateMedia({ reducedMotion: 'reduce' });
   await owner.setViewportSize({ width: 365, height: 740 });
   await importItinerary(owner);
-  for (const name of ['Upcoming routes', 'Flight map and totals']) {
+  const touch = await owner.context().newCDPSession(owner);
+  for (const name of ['Routes', 'Flight map and totals']) {
     if (name === 'Flight map and totals') await owner.getByRole('link', { name: 'Logbook' }).click();
     const panel = owner.getByRole('region', { name });
     await expect(panel).toBeVisible();
@@ -247,6 +259,15 @@ test('mobile maps pin at the top while the next section scrolls over them', asyn
     expect(await panel.boundingBox()).toMatchObject({ x: 0, y: 0, width: 365 });
     await expect(addButton(owner)).toBeInViewport();
     await expect(owner.getByRole('button', { name: /Refresh now/ })).toBeInViewport();
+
+    const globe = panel.getByRole('img', { name: /World globe/ });
+    const pixels = () => globe.evaluate(globePixels);
+    const before = await pixels();
+    const map = (await panel.locator('.tg-globe').boundingBox())!;
+    await swipeUp(touch, map.x + map.width / 2, map.y + map.height / 2);
+    await expect.poll(pixels).not.toEqual(before);
+    expect(await owner.evaluate(() => window.scrollY)).toBe(0);
+
     await panel.evaluate((el) => {
       const { top, height } = el.getBoundingClientRect();
       window.scrollBy(0, top + height / 2);
@@ -259,7 +280,97 @@ test('mobile maps pin at the top while the next section scrolls over them', asyn
   }
 });
 
-test('flight details scroll the globe and map controls under the pinned flight title', async ({ owner }) => {
+test('the mobile Logbook header resizes smoothly into and out of a year without arrivals', async ({ owner }) => {
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await importItinerary(owner);
+  await owner.getByRole('link', { name: 'Logbook' }).click();
+  const header = owner.getByRole('region', { name: 'Flight map and totals' });
+  const period = header.getByRole('combobox', { name: 'Statistics period' });
+
+  for (const year of ['2099', 'Lifetime']) {
+    await period.click();
+    const [heights] = await Promise.all([
+      header.evaluate(async (element, year) => {
+        const sizes = [element.clientHeight];
+        do {
+          const frame = Promise.withResolvers<number>();
+          requestAnimationFrame(frame.resolve);
+          await frame.promise;
+          sizes.push(element.clientHeight);
+        } while (!element.textContent?.includes(year) || element.getAnimations().some(a => a.playState === 'running'));
+        return sizes;
+      }, year),
+      owner.getByRole('option', { name: year }).click(),
+    ]);
+    const start = heights[0];
+    const end = heights.at(-1)!;
+    expect(heights.some(h => h > Math.min(start, end) && h < Math.max(start, end))).toBe(true);
+    await expect(header.getByText('A sky unwritten')).toHaveCount(year === '2099' ? 1 : 0);
+    await expect(period).toBeInViewport();
+  }
+});
+
+function globePixels(canvas: HTMLCanvasElement) {
+  // Sample the center of the map, not the canvas extension behind the Logbook totals.
+  const y = canvas.height * canvas.parentElement!.clientHeight / (2 * canvas.clientHeight);
+  return Array.from(canvas.getContext('2d')!.getImageData(0, y, canvas.width, 1).data);
+}
+
+// Redrawing the same coastlines can differ slightly at antialiased edges.
+function pixelDifference(a: number[], b: number[]) {
+  return a.reduce((sum, channel, i) => sum + Math.abs(channel - b[i]), 0) / a.length;
+}
+
+test('Fit routes moves through intermediate views and yields to manual rotation', async ({ owner }) => {
+  await importItinerary(owner);
+  const globe = owner.getByRole('img', { name: /World globe: 4 airports/ });
+  await expect(globe).toBeVisible();
+  const now = Date.now();
+  await owner.clock.install({ time: now });
+  await owner.clock.pauseAt(now + 1000);
+  const pixels = () => globe.evaluate(globePixels);
+  const fitted = await pixels();
+  await globe.press('ArrowRight');
+  await globe.press('+');
+  await owner.clock.fastForward(1000);
+  const adjusted = await pixels();
+
+  await owner.getByRole('button', { name: 'Fit routes' }).click();
+  await owner.clock.fastForward(300);
+  const turning = await pixels();
+  expect(pixelDifference(turning, adjusted)).toBeGreaterThan(1);
+  expect(pixelDifference(turning, fitted)).toBeGreaterThan(1);
+
+  await globe.press('ArrowUp');
+  await owner.clock.fastForward(1000);
+  expect(pixelDifference(await pixels(), fitted)).toBeGreaterThan(1);
+  await globe.press('Home');
+  await owner.clock.fastForward(1000);
+  expect(pixelDifference(await pixels(), fitted)).toBeLessThan(1);
+});
+
+test('vertical touch drags rotate the flight globe but only scroll the sheet outside it', async ({ owner }) => {
+  await owner.emulateMedia({ reducedMotion: 'reduce' });
+  await owner.setViewportSize({ width: 360, height: 600 });
+  await addArrival(owner);
+  await owner.getByRole('link', { name: 'Logbook' }).click();
+  await arrival(owner).click();
+  const globe = owner.getByRole('dialog').getByRole('img', { name: /World globe/ });
+  await expect(globe).toBeInViewport({ ratio: 1 });
+  const map = (await globe.boundingBox())!;
+  const pixels = () => globe.evaluate(globePixels);
+
+  const touch = await owner.context().newCDPSession(owner);
+  const x = map.x + map.width / 2;
+  const before = await pixels();
+  await swipeUp(touch, x, map.y + map.height - 40);
+  await expect.poll(pixels).not.toEqual(before);
+  expect(await globe.boundingBox()).toEqual(map);
+  await swipeUp(touch, x, map.y + map.height + 40);
+  await expect.poll(async () => (await globe.boundingBox())!.y).toBeLessThan(map.y);
+});
+
+test('flight details scroll under the pinned title while the globe zooms independently', async ({ owner }) => {
   await owner.emulateMedia({ reducedMotion: 'reduce' });
   await addArrival(owner);
   await owner.getByRole('link', { name: 'Logbook' }).click();
@@ -270,7 +381,7 @@ test('flight details scroll the globe and map controls under the pinned flight t
   const close = dialog.getByRole('button', { name: 'Close', exact: true });
   const title = dialog.getByRole('heading', { name: /BA304/ });
   const route = dialog.getByRole('heading', { name: 'London to Paris' });
-  const attach = dialog.getByRole('button', { name: 'Attach GPX or KML' });
+  const attach = dialog.getByRole('button', { name: 'Upload', exact: true });
   for (const [width, height] of [[320, 655], [365, 740], [920, 560], [700, 360]]) {
     await owner.setViewportSize({ width, height });
     await arrival(owner).click();
@@ -289,6 +400,14 @@ test('flight details scroll the globe and map controls under the pinned flight t
     const heading = await title.boundingBox();
     const start = (await route.boundingBox())!.y;
     await globe.hover();
+    const fitted = await globe.evaluate(globePixels);
+    const differenceFromFit = async () => pixelDifference(await globe.evaluate(globePixels), fitted);
+    await owner.mouse.wheel(0, 120);
+    await expect.poll(differenceFromFit).toBeGreaterThan(1);
+    expect(await globe.boundingBox()).toEqual(map);
+    await fit.click();
+    await expect.poll(differenceFromFit).toBeLessThan(1);
+    await route.hover();
     await owner.mouse.wheel(0, 120);
     await expect.poll(async () => (await globe.boundingBox())!.y).toBeLessThan(map!.y);
     await attach.scrollIntoViewIfNeeded();

@@ -1,14 +1,5 @@
 import type { ReactNode } from 'react';
-import {
-  ArrowLeftRight,
-  Clock3,
-  Earth,
-  Layers,
-  MapPin,
-  Plane,
-  Route as RouteIcon,
-  type LucideIcon,
-} from 'lucide-react';
+import { ArrowLeftRight, Clock3, Route as RouteIcon } from 'lucide-react';
 import { airport } from '@shared/airports';
 import type { Route } from '@shared/model';
 import type { Stats } from '@shared/stats';
@@ -20,8 +11,6 @@ const number = new Intl.NumberFormat('en', { maximumFractionDigits: 0 }).format;
 function Totals({ stats }: { stats: Stats }) {
   const { actual, scheduled } = stats.duration;
   const timed = actual.flights + scheduled.flights;
-  const mixed = actual.flights > 0 && scheduled.flights > 0;
-  const label = !timed || mixed ? 'Flight time' : actual.flights ? 'Actual time' : 'Scheduled time';
   return (
     <>
       <div className="lb-kicker">
@@ -46,59 +35,40 @@ function Totals({ stats }: { stats: Stats }) {
       )}
       <div className="lb-totals">
         <div>
-          <strong>{number(stats.flights)}</strong>Arrivals
+          <strong>{number(stats.flights)}</strong>Flights
         </div>
         <div>
           <strong>{timed ? compactDuration(actual.minutes + scheduled.minutes) : 'Unknown'}</strong>
-          {label}
+          Air Time
         </div>
       </div>
-      {timed > 0 && (mixed || timed < stats.flights) && (
-        <p className="lb-breakdown">
-          {mixed && (
-            <span>
-              {compactDuration(actual.minutes)} actual · {compactDuration(scheduled.minutes)} scheduled
-            </span>
-          )}
-          {timed < stats.flights && (
-            <span>
-              Time known for {number(timed)} of {number(stats.flights)} flights
-            </span>
-          )}
+      {timed > 0 && timed < stats.flights && (
+        <p className="lb-coverage">
+          Time known for {number(timed)} of {number(stats.flights)} flights
         </p>
       )}
     </>
   );
 }
 
-function Fact({
-  icon: Icon,
-  label,
-  value,
-  children,
-}: {
-  icon: LucideIcon;
-  label: string;
+function Fact({ scene, label, value, note }: {
+  scene: 'tower' | 'atlas' | 'tails' | 'route' | 'jet';
+  label: ReactNode;
   value: number;
-  children: ReactNode;
+  note?: string;
 }) {
   return (
-    <div className="lb-fact">
-      <dt>
-        <Icon size={17} aria-hidden />
-        {label}
-      </dt>
-      <dd>
-        {value ? <strong>{number(value)}</strong> : <span className="lb-unknown">Unknown</span>}
-        {value > 0 && <span>{children}</span>}
-      </dd>
+    <div className="lb-fact" data-scene={scene}>
+      <dt>{label}</dt>
+      <dd>{value ? number(value) : <span>Unknown</span>}</dd>
+      {note && <dd>{note}</dd>}
     </div>
   );
 }
 
-function coverage(known: number, total: number, unit: 'flight' | 'airport') {
-  const count = known === total ? number(total) : `${number(known)} of ${number(total)}`;
-  return `From ${count} ${unit}${total === 1 ? '' : 's'}`;
+function coverage(known: number, total: number, unit: 'flights' | 'airports') {
+  if (!known || known === total) return;
+  return `From ${number(known)} of ${number(total)} ${unit}`;
 }
 
 function Facts({ stats }: { stats: Stats }) {
@@ -106,23 +76,32 @@ function Facts({ stats }: { stats: Stats }) {
   return (
     <section className="panel lb-facts" aria-label="Travel totals">
       <dl>
-        <Fact icon={MapPin} label="Airports" value={airports.length}>
-          {stats.aircraft ? `${number(routes.length)} ${routes.length === 1 ? 'route' : 'routes'}` : coverage(stats.flights, stats.flights, 'flight')}
-        </Fact>
-        <Fact icon={Earth} label="Countries" value={stats.countries}>
-          {coverage(stats.countryAirports, airports.length, 'airport')}
-        </Fact>
-        <Fact icon={Plane} label="Airlines" value={stats.airlines}>
-          {coverage(stats.airlineFlights, stats.flights, 'flight')}
-        </Fact>
+        <Fact scene="tower" label="Airports" value={airports.length} />
+        <Fact
+          scene="atlas"
+          label="Countries"
+          value={stats.countries}
+          note={coverage(stats.countryAirports, airports.length, 'airports')}
+        />
+        <Fact
+          scene="tails"
+          label="Airlines"
+          value={stats.airlines}
+          note={coverage(stats.airlineFlights, stats.flights, 'flights')}
+        />
         {stats.aircraft ? (
-          <Fact icon={Layers} label="Aircraft types" value={stats.aircraft}>
-            {coverage(stats.aircraftFlights, stats.flights, 'flight')}
-          </Fact>
+          <Fact
+            scene="jet"
+            label="Aircraft types"
+            value={stats.aircraft}
+            note={coverage(stats.aircraftFlights, stats.flights, 'flights')}
+          />
         ) : (
-          <Fact icon={RouteIcon} label="Routes" value={routes.length}>
-            Both directions
-          </Fact>
+          <Fact
+            scene="route"
+            label={<>Routes<span className="visually-hidden"> (both directions)</span></>}
+            value={routes.length}
+          />
         )}
       </dl>
       <div className="lb-delays">
@@ -149,7 +128,7 @@ function Facts({ stats }: { stats: Stats }) {
   );
 }
 
-function Ranking({ title, rows }: { title: string; rows: Stats['routes'] | Stats['airports'] }) {
+export function Ranking({ title, rows }: { title: string; rows: Stats['routes'] | Stats['airports'] }) {
   return (
     <section className="panel lb-ranking">
       <div className="lb-rank-header">
@@ -166,14 +145,14 @@ function Ranking({ title, rows }: { title: string; rows: Stats['routes'] | Stats
               <span className="lb-rank-label">
                 {'code' in row ? (
                   <>
-                    {row.code}
+                    <abbr>{row.code}</abbr>
                     <span>{stop?.city || stop?.name}</span>
                   </>
                 ) : (
                   <>
-                    {row.from}
+                    <abbr>{row.from}</abbr>
                     <ArrowLeftRight size={15} role="img" aria-label="both ways" />
-                    {row.to}
+                    <abbr>{row.to}</abbr>
                   </>
                 )}
               </span>
@@ -190,35 +169,42 @@ function Ranking({ title, rows }: { title: string; rows: Stats['routes'] | Stats
 }
 
 export function Summary({
+  year,
   stats,
   routes,
   controls,
   entries,
-  children,
+  children = (
+    <>
+      <h2>A sky unwritten</h2>
+      <p>This logbook starts with the first shared arrival.</p>
+    </>
+  ),
   measured,
 }: {
+  year: string;
   stats: Stats;
   routes: Route[];
   controls?: ReactNode;
   entries?: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
   measured?: { flights: number; km: number };
 }) {
   return (
     <>
       <section className="lb-hero" aria-label="Flight map and totals">
         <div className="lb-map">
-          <Globe routes={routes} />
-        </div>
-        <div className="lb-summary">
-          {controls}
-          {stats.flights ? <Totals stats={stats} /> : <div className="lb-empty">{children}</div>}
-          {measured && (
-            <p className="lb-coverage">
-              Recorded distance: {number(measured.km)} km across {number(measured.flights)} complete{' '}
-              {measured.flights === 1 ? 'track' : 'tracks'}
-            </p>
-          )}
+          <Globe routes={routes} viewKey={year} />
+          <div className="lb-summary">
+            {controls}
+            {stats.flights ? <Totals stats={stats} /> : <div className="lb-empty">{children}</div>}
+            {measured && (
+              <p className="lb-coverage">
+                Recorded distance: {number(measured.km)} km across {number(measured.flights)} complete{' '}
+                {measured.flights === 1 ? 'track' : 'tracks'}
+              </p>
+            )}
+          </div>
         </div>
       </section>
       <div className="map-content">

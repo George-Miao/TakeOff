@@ -359,17 +359,9 @@ export function RouteMap({
     position,
   }], [flight.from, destination, track, position]);
   return (
-    <>
-      <div className="tf-map-surface">
-        <Globe routes={routes} wheelZoom={false} />
-      </div>
-      {position && (
-        <p className="tf-map-caption">
-          {stale ? 'Stale position' : 'Last reported position'} · {useTrack ? track?.source : report?.source} ·{' '}
-          {pointTime ? stamp(new Date(pointTime).toISOString(), flight.from) : 'Time unknown'}
-        </p>
-      )}
-    </>
+    <div className="tf-map-surface">
+      <Globe routes={routes} />
+    </div>
   );
 }
 

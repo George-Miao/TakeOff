@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import {
   geoCentroid,
@@ -27,10 +27,19 @@ const routeColor = '#e0e0e080';
 
 type Coord = [longitude: number, latitude: number];
 type View = { center: Coord; zoom: number };
-type Camera = View & { adjusted: boolean };
+type Camera = View & { adjusted: boolean; turn?: Turn };
+type Turn = {
+  start: number;
+  center: Coord;
+  longitudeDelta: number;
+  zoom: number;
+  fade?: { routes: Scene; initialOpacity: number; opacity: number };
+};
+type Viewport = { width: number; height: number; insetTop: number };
 type Pin = { code: string; at: Coord; count: number };
 type Lines = { type: 'MultiLineString'; coordinates: Coord[][] };
 type Scene = {
+  viewKey?: string;
   pins: Pin[];
   direct: Lines;
   tracks: Lines;
@@ -94,7 +103,7 @@ function trackLevels(tracks: Lines) {
   };
 }
 
-function prepare(routes: Route[]): Scene {
+function prepare(routes: Route[], viewKey?: string): Scene {
   const pins = new Map<string, Pin>();
   const connections = new Set<string>();
   const direct: Lines = { type: 'MultiLineString', coordinates: [] };
@@ -136,6 +145,7 @@ function prepare(routes: Route[]): Scene {
   const ordered = [...pins.values()].sort((a, b) => b.count - a.count);
   const populated = !!(pins.size || planes.length || tracks.coordinates.length || samples.length);
   return {
+    viewKey,
     pins: ordered,
     direct,
     tracks,
@@ -218,14 +228,80 @@ function drawEarth(ctx: CanvasRenderingContext2D, projection: GeoProjection, pat
   ctx.stroke();
 }
 
+function airportLabels(layer: HTMLDivElement) {
+  const tags = new Map<string, { node: HTMLSpanElement; at: Coord; fade: Animation; placed: boolean }>();
+  // One real glyph tracks font loading, variable width and spacing without layout reads during rotation.
+  const glyph = document.createElement('abbr');
+  glyph.className = 'tg-glyph';
+  layer.replaceChildren(glyph);
+
+  function remove(code: string) {
+    const { node, fade } = tags.get(code)!;
+    fade.onfinish = null;
+    fade.cancel();
+    node.remove();
+    tags.delete(code);
+  }
+
+  function place(pin: Pin, x: number, y: number, dx: number, dy: number) {
+    let tag = tags.get(pin.code);
+    if (!tag) {
+      const node = document.createElement('span');
+      const code = document.createElement('abbr');
+      code.textContent = pin.code;
+      node.append(code);
+      layer.append(node);
+      const fade = node.animate(
+        [{ opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1 }],
+        { duration: 180, easing: 'ease-in-out', fill: 'both' },
+      );
+      fade.onfinish = () => {
+        if (fade.playbackRate < 0) remove(pin.code);
+      };
+      tag = { node, at: pin.at, fade, placed: false };
+      tags.set(pin.code, tag);
+    }
+    // Follow the pin immediately. Only the offset chosen by collision detection eases.
+    tag.node.style.translate = `${x}px ${y}px`;
+    tag.node.style.transform = `translate(${dx}px, ${dy}px)`;
+    tag.placed = true;
+  }
+
+  function finish(projection: GeoProjection, opacity: number, instant: boolean) {
+    layer.style.opacity = String(opacity);
+    for (const [code, tag] of tags) {
+      const { placed, fade } = tag;
+      if (!placed && (instant || fade.currentTime === 0)) {
+        remove(code);
+        continue;
+      }
+      // Set the direction synchronously: reverse() queues a change until the next animation tick.
+      const rate = placed ? 1 : -1;
+      if (fade.playbackRate !== rate) {
+        fade.playbackRate = rate;
+        fade.play();
+      }
+      if (instant && fade.playState !== 'finished') fade.finish();
+      if (!placed) {
+        const point = projection(tag.at);
+        if (point) tag.node.style.translate = `${point[0]}px ${point[1]}px`;
+      }
+      tag.placed = false;
+    }
+  }
+
+  return { place, finish, glyph, advance: 0 };
+}
+
 function drawFlights(
   ctx: CanvasRenderingContext2D,
   projection: GeoProjection,
   path: GeoPath,
   scene: Scene,
+  labels: ReturnType<typeof airportLabels>,
   width: number,
   height: number,
-  insetTop: number,
+  viewport: Viewport,
   detailScale: number,
 ) {
   const [lon, lat] = projection.rotate();
@@ -252,7 +328,7 @@ function drawFlights(
     disc(ctx, ...p, 3);
   }
 
-  const dots: { x: number; y: number; code: string }[] = [];
+  const dots: { x: number; y: number; pin: Pin }[] = [];
   const occupied: [number, number, number, number][] = [];
   for (const pin of scene.pins) {
     const p = visible(pin.at);
@@ -265,7 +341,7 @@ function drawFlights(
     disc(ctx, x, y, size + 1.6);
     ctx.fillStyle = '#fff';
     disc(ctx, x, y, size);
-    dots.push({ x, y, code: pin.code });
+    dots.push({ x, y, pin });
     occupied.push([x - 6, y - 6, x + 6, y + 6]);
   }
   for (const at of scene.planes) {
@@ -305,35 +381,31 @@ function drawFlights(
     ctx.restore();
   }
 
-  ctx.font = 'bold 11px system-ui, sans-serif';
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'center';
-  let labels = clamp(Math.floor((width * height) / 18000), 2, 10);
-  for (const { x, y, code } of dots) {
-    const w = Math.ceil(ctx.measureText(code).width) + 14;
-    const outside = x < width / 2 ? x - w - 10 : x + 10;
-    const inside = x < width / 2 ? x + 10 : x - w - 10;
+  if (!labels.advance) return;
+  const insetLeft = width - viewport.width;
+  const middle = insetLeft + viewport.width / 2;
+  let remaining = clamp(Math.floor((viewport.width * viewport.height) / 18000), 2, 10);
+  for (const { x, y, pin } of dots) {
+    if (x < insetLeft || y > viewport.height) continue;
+    const w = Math.ceil(labels.advance * pin.code.length) + 14;
     const choices = [
-      [outside, y - 10],
-      [x - w / 2, y - 31],
-      [x - w / 2, y + 11],
-      [inside, y - 10],
+      [x < middle ? -w - 10 : 10, -10],
+      [-w / 2, -31],
+      [-w / 2, 11],
+      [x < middle ? 10 : -w - 10, -10],
     ];
-    for (const [left, top] of choices) {
-      if (left < 5 || left + w > width - 5 || top < insetTop + 5 || top + 20 > height - 5) continue;
-      if (left + w > width - 56 && (top < 56 || top + 20 > height - 56)) continue;
+    for (const [dx, dy] of choices) {
+      const left = x + dx, top = y + dy;
+      if (left < insetLeft + 5 || left + w > width - 5) continue;
+      if (top < viewport.insetTop + 5 || top + 20 > viewport.height - 5) continue;
+      if (left + w > width - 56 && (top < 56 || top + 20 > viewport.height - 56)) continue;
       if (occupied.some(([l, t, r, b]) => left < r && left + w > l && top < b && top + 20 > t)) continue;
       occupied.push([left - 3, top - 3, left + w + 3, top + 23]);
-      ctx.beginPath();
-      ctx.roundRect(left, top, w, 20, 6);
-      ctx.fillStyle = '#101923f2';
-      ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.fillText(code, left + w / 2, top + 10);
-      labels--;
+      labels.place(pin, x, y, dx, dy);
+      remaining--;
       break;
     }
-    if (!labels) break;
+    if (!remaining) break;
   }
 }
 
@@ -343,14 +415,22 @@ interface Controls {
   dispose(): void;
 }
 
-function mount(canvas: HTMLCanvasElement, view: Camera, wheelZoom: boolean): Controls {
+function mount(canvas: HTMLCanvasElement, labelLayer: HTMLDivElement, view: Camera): Controls {
   const ctx = canvas.getContext('2d')!;
+  const labels = airportLabels(labelLayer);
   const projection = geoOrthographic().clipAngle(90).precision(0.35);
   const path = geoPath(projection, ctx);
   const pointers = new Map<number, Coord>();
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const insetTop = parseFloat(getComputedStyle(canvas).getPropertyValue('--tg-inset-top')) || 0;
+  // The canvas can extend behind stats. Fit the camera and labels to the clear area at top right.
+  const frame = canvas.parentElement!;
+  const viewport: Viewport = {
+    width: 0,
+    height: 0,
+    insetTop: parseFloat(getComputedStyle(canvas).getPropertyValue('--tg-inset-top')) || 0,
+  };
   let scene: Scene;
+  let fadingRoutes: Scene | undefined;
   let width = 0,
     height = 0,
     density = 0,
@@ -361,7 +441,8 @@ function mount(canvas: HTMLCanvasElement, view: Camera, wheelZoom: boolean): Con
   let motion: { target: number; focus?: Coord; last: number } | undefined;
 
   function fit() {
-    const size = scene.populated ? Math.min(width - 42, height - 32) : Math.min(width, height);
+    const { width: w, height: h, insetTop } = viewport;
+    const size = scene.populated ? Math.min(w - 42, h - 32) : Math.min(w, h);
     base = Math.max(1, size * 0.447);
     if (insetTop && scene.populated) {
       // Fill the backdrop unless doing so would cut off the route or put it under the title.
@@ -392,7 +473,7 @@ function mount(canvas: HTMLCanvasElement, view: Camera, wheelZoom: boolean): Con
         clamp(height / 2 + shift, insetTop + pad - top * scale, height - pad - bottom * scale),
       ]);
     } else {
-      projection.translate([width / 2, height / 2]);
+      projection.translate([width - w / 2, h / 2]);
     }
     projection.clipExtent([
       [-6, -6],
@@ -403,10 +484,63 @@ function mount(canvas: HTMLCanvasElement, view: Camera, wheelZoom: boolean): Con
     const [lon, lat] = view.center;
     projection.rotate([-lon, -lat]).scale(base * view.zoom);
   }
+  function snapHome() {
+    view.turn = undefined;
+    motion = undefined;
+    clearTimeout(settleTimer);
+    settleTimer = 0;
+    Object.assign(view, scene.home);
+    view.adjusted = false;
+    schedule();
+  }
+  function startTurn(previous?: Scene) {
+    if (!previous && !view.adjusted) return;
+    if (reducedMotion.matches) return snapHome();
+
+    motion = undefined;
+    view.adjusted = false;
+    const delta = scene.home.center[0] - view.center[0];
+    const fade = view.turn?.fade;
+    const opacity = fade?.opacity ?? 1;
+    view.turn = {
+      start: performance.now(),
+      center: view.center,
+      // Take the short way across the date line, even after manual spins.
+      longitudeDelta: delta - 360 * Math.round(delta / 360),
+      zoom: view.zoom,
+      fade: previous && { routes: fade?.routes ?? previous, initialOpacity: opacity, opacity },
+    };
+    schedule();
+  }
+  function advanceTurn(turn: Turn, time: number) {
+    const t = clamp((time - turn.start) / 720, 0, 1);
+    if (t === 1 || reducedMotion.matches) {
+      Object.assign(view, scene.home);
+      view.turn = undefined;
+      return;
+    }
+    const eased = t * t * (3 - 2 * t);
+    const [lon, lat] = turn.center;
+    view.center = [lon + turn.longitudeDelta * eased, lat + (scene.home.center[1] - lat) * eased];
+    view.zoom = turn.zoom * (scene.home.zoom / turn.zoom) ** eased;
+
+    // Only a change of routes needs a fade. Keep the same labels visible while homing.
+    if (turn.fade) {
+      if (eased < 0.5) {
+        turn.fade.opacity = turn.fade.initialOpacity * (1 - 2 * eased);
+      } else {
+        turn.fade.routes = scene;
+        turn.fade.opacity = 2 * eased - 1;
+      }
+    }
+    schedule();
+  }
   function paint(time: number) {
     frameId = 0;
     if (!width || !height) return;
-    if (motion) {
+    if (view.turn) {
+      advanceTurn(view.turn, time);
+    } else if (motion) {
       // Ease in log space so a given wheel step feels the same at every scale.
       const { target, focus, last } = motion;
       const remaining = Math.log(view.zoom / target) * Math.exp(-Math.max(0, time - last) / 55);
@@ -419,7 +553,7 @@ function mount(canvas: HTMLCanvasElement, view: Camera, wheelZoom: boolean): Con
         schedule();
       }
     }
-    const active = !!motion || !!settleTimer;
+    const active = !!view.turn || !!motion || !!settleTimer;
     if (active !== moving) {
       moving = active;
       resolution();
@@ -429,7 +563,17 @@ function mount(canvas: HTMLCanvasElement, view: Camera, wheelZoom: boolean): Con
     // One CSS pixel of geometric error in motion, one eighth once the view settles.
     const detailScale = projection.scale() * (moving ? 1 : 8);
     drawEarth(ctx, projection, path, detailScale);
-    if (scene.populated) drawFlights(ctx, projection, path, scene, width, height, insetTop, detailScale);
+    const fade = view.turn?.fade;
+    const overlay = fade?.routes ?? scene;
+    if (overlay.populated) {
+      if (fade) ctx.globalAlpha = fade.opacity;
+      drawFlights(ctx, projection, path, overlay, labels, width, height, viewport, detailScale);
+      if (fade) ctx.globalAlpha = 1;
+    }
+    // A drag can interrupt the fade before its midpoint. Retire the last painted tags either way.
+    const swapped = fadingRoutes !== undefined && fadingRoutes !== overlay;
+    fadingRoutes = fade?.routes;
+    labels.finish(projection, fade?.opacity ?? 1, reducedMotion.matches || swapped);
   }
   function schedule() {
     if (!frameId) frameId = requestAnimationFrame(paint);
@@ -448,9 +592,15 @@ function mount(canvas: HTMLCanvasElement, view: Camera, wheelZoom: boolean): Con
   }
   function resize() {
     const { clientWidth, clientHeight } = canvas;
-    if (clientWidth === width && clientHeight === height && density === devicePixelRatio) return;
+    const { clientWidth: w, clientHeight: h } = frame;
+    if (
+      clientWidth === width && clientHeight === height &&
+      w === viewport.width && h === viewport.height && density === devicePixelRatio
+    ) return;
     width = clientWidth;
     height = clientHeight;
+    viewport.width = w;
+    viewport.height = h;
     density = devicePixelRatio;
     if (!width || !height) return;
     resolution();
@@ -463,17 +613,10 @@ function mount(canvas: HTMLCanvasElement, view: Camera, wheelZoom: boolean): Con
     schedule();
   }
   function interact() {
+    view.turn = undefined;
     view.adjusted = true;
     clearTimeout(settleTimer);
     settleTimer = window.setTimeout(settle, 150);
-    schedule();
-  }
-  function reset() {
-    motion = undefined;
-    clearTimeout(settleTimer);
-    settleTimer = 0;
-    Object.assign(view, scene.home);
-    view.adjusted = false;
     schedule();
   }
   function rotate(dx: number, dy: number) {
@@ -569,15 +712,24 @@ function mount(canvas: HTMLCanvasElement, view: Camera, wheelZoom: boolean): Con
         break;
       case 'Home':
       case '0':
-        reset();
+        startTurn();
         break;
       default:
         return;
     }
     event.preventDefault();
   }
-  const observer = new ResizeObserver(resize);
+  const observer = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.target !== labels.glyph) continue;
+      labels.advance = entry.contentRect.width;
+      if (scene.pins.length) schedule();
+    }
+    resize();
+  });
   observer.observe(canvas);
+  observer.observe(frame);
+  observer.observe(labels.glyph);
   const controller = new AbortController();
   const options = { signal: controller.signal };
   canvas.addEventListener('pointerdown', down, options);
@@ -585,22 +737,27 @@ function mount(canvas: HTMLCanvasElement, view: Camera, wheelZoom: boolean): Con
   canvas.addEventListener('pointerup', release, options);
   canvas.addEventListener('pointercancel', release, options);
   canvas.addEventListener('lostpointercapture', release, options);
-  if (wheelZoom) canvas.addEventListener('wheel', wheel, { ...options, passive: false });
+  canvas.addEventListener('wheel', wheel, { ...options, passive: false });
   canvas.addEventListener('keydown', key, options);
   window.addEventListener('resize', resize, options);
   return {
     update(next) {
-      const preserve =
-        view.adjusted &&
-        (!scene || (scene.pins.length === next.pins.length && scene.pins.every((p, i) => p.code === next.pins[i].code)));
+      const previous = scene;
       scene = next;
-      if (!preserve) reset();
+      if (previous && previous.viewKey !== next.viewKey) {
+        startTurn(previous);
+      } else {
+        const preserve = (view.adjusted || view.turn) && (!previous || (
+          previous.pins.length === next.pins.length && previous.pins.every((p, i) => p.code === next.pins[i].code)
+        ));
+        if (!preserve) snapHome();
+      }
       if (base) {
         fit();
         schedule();
       } else resize();
     },
-    reset,
+    reset: startTurn,
     dispose() {
       observer.disconnect();
       controller.abort();
@@ -614,26 +771,29 @@ function GlobeSurface({
   scene,
   camera,
   description,
-  wheelZoom,
+  active,
 }: {
   scene: Scene;
   camera: RefObject<Camera>;
   description: string;
-  wheelZoom: boolean;
+  active: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const labelLayer = useRef<HTMLDivElement>(null);
   const controls = useRef<Controls | null>(null);
   useLayoutEffect(() => {
-    const globe = mount(canvas.current!, camera.current, wheelZoom);
+    // Leave the last frame in place while the other surface takes over the camera.
+    if (!active) return;
+    const globe = mount(canvas.current!, labelLayer.current!, camera.current);
     controls.current = globe;
     return () => {
       controls.current = null;
       globe.dispose();
     };
-  }, [camera, wheelZoom]);
+  }, [active, camera]);
   useLayoutEffect(() => {
     controls.current?.update(scene);
-  }, [scene, wheelZoom]);
+  }, [active, scene]);
   const reset = description ? 'Fit routes' : 'Reset globe';
   return (
     <>
@@ -659,8 +819,9 @@ function GlobeSurface({
         ref={canvas}
         role="img"
         tabIndex={0}
-        aria-label={`World globe${description}. Drag or use arrow keys to rotate. Pinch${wheelZoom ? ', scroll' : ''} or use the plus and minus keys to zoom. Home resets the view.`}
+        aria-label={`World globe${description}. Drag or use arrow keys to rotate. Pinch, scroll or use the plus and minus keys to zoom. Home resets the view.`}
       />
+      <div className="tg-labels" ref={labelLayer} aria-hidden="true" />
       <button type="button" className="tg-control tg-reset" aria-label={reset} title={reset} onClick={() => controls.current?.reset()}>
         <LocateFixed size={18} aria-hidden />
       </button>
@@ -668,28 +829,50 @@ function GlobeSurface({
   );
 }
 
-export function Globe({ routes, wheelZoom = true }: { routes: Route[]; wheelZoom?: boolean }) {
-  const [expanded, setExpanded] = useState(false);
-  const scene = useMemo(() => (routes.length ? prepare(routes) : emptyScene), [routes]);
+function fullscreenOrigin(inline: HTMLElement): CSSProperties | undefined {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const { left, top, width, height } = inline.getBoundingClientRect();
+  const dx = left + (width - innerWidth) / 2;
+  const dy = top + (height - innerHeight) / 2;
+  // Scale uniformly and crop the excess so the globe stays round across aspect ratios.
+  const x = width / innerWidth;
+  const y = height / innerHeight;
+  const scale = Math.max(x, y);
+  return {
+    transform: `translate(${dx}px, ${dy}px) scale(${scale})`,
+    clipPath: `inset(${50 * (1 - y / scale)}% ${50 * (1 - x / scale)}% round var(--radius-hero))`,
+    opacity: 0,
+  };
+}
+
+export function Globe({ routes, viewKey }: { routes: Route[]; viewKey?: string }) {
+  const inline = useRef<HTMLDivElement>(null);
+  const [{ expanded, origin }, setDisplay] = useState<{ expanded: boolean; origin?: CSSProperties }>({ expanded: false });
+  const scene = useMemo(() => (routes.length || viewKey ? prepare(routes, viewKey) : emptyScene), [routes, viewKey]);
   // Keep one camera across both surfaces, but only one canvas rendering at a time.
   const camera = useRef<Camera>({ ...scene.home, adjusted: false });
   const description = routes.length === 1
     ? `: ${routes[0].from} to ${routes[0].to}`
     : routes.length ? `: ${scene.pins.length} airports` : '';
-  const surface = (
-    <GlobeSurface scene={scene} camera={camera} description={description} wheelZoom={expanded || wheelZoom} />
-  );
+  const surface = { scene, camera, description };
   return (
-    <div className="tg-globe">
-      <Dialog.Root open={expanded} onOpenChange={setExpanded}>
-        {!expanded && surface}
+    <div className="tg-globe" ref={inline}>
+      <Dialog.Root
+        open={expanded}
+        onOpenChange={(open) => setDisplay({ expanded: open, origin: fullscreenOrigin(inline.current!) })}
+      >
+        <GlobeSurface {...surface} active={!expanded} />
         <Dialog.Trigger className="tg-control tg-expand" aria-label="Expand globe" title="Expand globe">
           <Maximize2 size={18} aria-hidden />
         </Dialog.Trigger>
         <Dialog.Portal>
-          <Dialog.Popup className="tg-expanded" aria-label="Expanded globe">
+          <Dialog.Popup
+            className="tg-expanded"
+            aria-label="Expanded globe"
+            style={({ transitionStatus }) => transitionStatus === 'starting' || transitionStatus === 'ending' ? origin : undefined}
+          >
             <div className="tg-globe">
-              {expanded && surface}
+              <GlobeSurface {...surface} active={expanded} />
               <Dialog.Close className="tg-control tg-expand" aria-label="Collapse globe" title="Collapse globe">
                 <Minimize2 size={18} aria-hidden />
               </Dialog.Close>

@@ -1,4 +1,5 @@
-import { ReactNode, useMemo, useState } from 'react';
+import { ReactNode, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Plus } from 'lucide-react';
 import type { FlightActions } from '@shared/model';
 import { statistics, type Stats } from '@shared/stats';
@@ -12,6 +13,8 @@ type OwnerLogbook = FlightActions & { actions: ReactNode };
 
 export function Logbook(props: OwnerLogbook | { years: Record<string, Stats> }) {
   const [selected, setSelected] = useState('all');
+  const tools = useRef<HTMLDivElement>(null);
+  const resize = useRef<Animation>(null);
   const flights = 'flights' in props ? props.flights : undefined;
   const shared = 'years' in props ? props.years : undefined;
   const years = useMemo(() => {
@@ -21,19 +24,43 @@ export function Logbook(props: OwnerLogbook | { years: Record<string, Stats> }) 
     return options.sort().reverse();
   }, [flights, shared]);
   const year = years.includes(selected) ? selected : 'all';
+
+  function changeYear(next: string) {
+    if (next === year) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      resize.current?.cancel();
+      setSelected(next);
+      return;
+    }
+
+    // The globe stays live outside the text snapshots. Animate its sticky frame, not the canvas.
+    const hero = tools.current!.closest<HTMLElement>('.lb-hero')!;
+    const update = () => {
+      const from = hero.getBoundingClientRect().height;
+      resize.current?.cancel();
+      flushSync(() => setSelected(next));
+      const to = hero.getBoundingClientRect().height;
+      if (from === to) return;
+      const frame = (height: number) => ({ height: `${height}px`, overflow: 'hidden' });
+      resize.current = hero.animate([frame(from), frame(to)], {
+        duration: 360,
+        easing: getComputedStyle(hero).getPropertyValue('--ease'),
+      });
+    };
+    if (document.startViewTransition) document.startViewTransition(update);
+    else update();
+  }
+
   const controls = years.length > 0 && (
-    <div className="row sky-actions lb-tools">
-      <Period years={years} value={year} onChange={setSelected} />
-      {'actions' in props && props.actions}
+    <div ref={tools} className="row lb-tools">
+      <Period years={years} value={year} onChange={changeYear} />
     </div>
   );
   return (
     <section className="lb map-page" aria-label="Flight statistics">
       <h1 className="visually-hidden">Logbook</h1>
       {'years' in props ? (
-        <Summary stats={props.years[year]} routes={props.years[year].routes} controls={controls}>
-          <h2>No shared arrivals yet</h2>
-        </Summary>
+        <Summary year={year} stats={props.years[year]} routes={props.years[year].routes} controls={controls} />
       ) : (
         <OwnerSummary {...props} year={year} controls={controls} />
       )}
@@ -72,6 +99,7 @@ function OwnerSummary({ flights, tracks, edit, inspect, actions, year, controls 
 
   return (
     <Summary
+      year={year}
       stats={stats}
       routes={routes}
       measured={measured}
@@ -80,8 +108,8 @@ function OwnerSummary({ flights, tracks, edit, inspect, actions, year, controls 
     >
       {entries.length ? (
         <>
-          <h2>No arrivals yet</h2>
-          <p>Mark a flight as arrived to include it on the globe and in your totals.</p>
+          <h2>A sky unwritten</h2>
+          <p>Mark a flight as arrived to trace the first line.</p>
         </>
       ) : (
         <>

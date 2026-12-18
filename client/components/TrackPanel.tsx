@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { Check, ChevronDown, FileUp, MapPin, Radio, RefreshCw, Route as RouteIcon, X } from 'lucide-react';
+import { Check, ChevronDown, FileUp, MapPin, RefreshCw, X } from 'lucide-react';
 import type { Flight, Point, Track, TrackInfo } from '@shared/model';
 import type { Choice } from '../../server/tracks/paths';
 import { api } from '@/utils/api';
@@ -13,7 +13,7 @@ interface Props {
   sync: () => Promise<void>;
 }
 const titles: Record<TrackInfo['state'], string> = {
-  queued: 'Archive search',
+  queued: 'Search queued',
   recording: 'Recording',
   ready: 'Recorded',
   missing: 'Direct route',
@@ -51,7 +51,9 @@ function ChoiceRow({
   const aircraft = [candidate.callSign, candidate.registration, candidate.hex?.toUpperCase()].filter(Boolean);
   return (
     <li className="tp-choice">
-      <strong>{aircraft.length ? aircraft.join(' · ') : `${candidate.source} file`}</strong>
+      <strong>
+        {aircraft.length ? aircraft.join(' · ') : candidate.source === 'adsb.lol' ? 'Recorded track' : `${candidate.source} file`}
+      </strong>
       <p>{candidate.reason}</p>
       {first[2] != null && last[2] != null && (
         <p>
@@ -99,6 +101,11 @@ export function TrackPanel({ flight, info, online, sync }: Props) {
   const last = track?.paths.at(-1)?.at(-1);
   const choices = info?.candidates?.filter((item: Track): item is Choice => 'key' in item && 'reason' in item);
   const automatic = !info || !('remoteDisabled' in info && info.remoteDisabled);
+  const canRetry = automatic && state !== 'queued' && flight.date >= '2023-02-15';
+  const canRemove = !!track || state === 'review' || state === 'queued';
+  const uploadLabel = track ? 'Replace' : 'Upload';
+  const retryLabel = state === 'failed' ? 'Retry' : 'Search archive again';
+  const removeLabel = track ? 'Remove track' : 'Skip track';
   const locked = busy || !online;
 
   async function change(
@@ -122,87 +129,91 @@ export function TrackPanel({ flight, info, online, sync }: Props) {
   }
 
   if (!info && (flight.outcome === 'canceled' || flight.outcome === 'skipped')) return null;
+  const source = track?.source === 'adsb.lol' ? undefined : track?.source;
+  const distance = track?.partial ? undefined : track?.distanceKm;
+  const hasSummary = !!source || distance != null;
+  const actions = flown && (
+    <>
+      {canRetry && (
+        <button
+          className="icon-btn"
+          type="button"
+          aria-label={retryLabel}
+          title={retryLabel}
+          onClick={() => (track || choices?.length ? setConfirm('retry') : change({ action: 'retry' }))}
+          disabled={locked}
+        >
+          <RefreshCw size={17} aria-hidden />
+        </button>
+      )}
+      {canRemove && (
+        <button
+          className="icon-btn"
+          type="button"
+          aria-label={removeLabel}
+          title={removeLabel}
+          disabled={locked}
+          onClick={() => (track ? setConfirm('skip') : change({ action: 'skip' }))}
+        >
+          <X size={18} aria-hidden />
+        </button>
+      )}
+    </>
+  );
   return (
     <section className="tp-root" aria-labelledby={heading} aria-busy={busy}>
-      <header>
-        <h3 id={heading}>
-          <RouteIcon className="tf-detail-icon" aria-hidden /> Flight path
-        </h3>
-        <span className={`tag tp-${state}`}>
-          {state === 'recording' && <Radio size={14} aria-hidden />}
-          {track?.partial && state === 'ready' ? 'Partial track' : titles[state]}
-        </span>
-      </header>
-      {track && (
-        <div className="tp-observation">
-          <strong>{track.source === 'adsb.lol' ? 'ADS-B' : track.source}</strong>
-          {!track.partial && track.distanceKm != null && (
-            <span>{Math.round(track.distanceKm).toLocaleString()} km recorded</span>
-          )}
-          {last?.[2] != null && (
-            <p className="tp-fix">
-              <MapPin size={14} aria-hidden />
-              <span>
-                Last fix: {dateTime.format(last[2])} UTC · {location(last)}
-                {state === 'recording' && (!online || last[2] < Date.now() - 60_000) && ' · Stale'}
-              </span>
-            </p>
-          )}
+      <header className="tf-detail-row">
+        <div className="tp-heading">
+          <h3 id={heading}>Flight path</h3>
+          <span className={`tf-detail-meta tp-${state}`}>
+            {track?.partial && state === 'ready' ? 'Partial track' : titles[state]}
+          </span>
         </div>
+        {flown && (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={uploadLabel}
+            title={uploadLabel}
+            onClick={() => file.current?.click()}
+            disabled={locked}
+          >
+            <FileUp size={18} aria-hidden />
+          </button>
+        )}
+        {!hasSummary && actions}
+      </header>
+      {hasSummary && (
+        <div className="tp-observation">
+          {source && <strong>{source}</strong>}
+          {distance != null && <span>{Math.round(distance).toLocaleString()} km recorded</span>}
+          {actions}
+        </div>
+      )}
+      {last?.[2] != null && (
+        <p className="tp-fix">
+          <MapPin size={14} aria-hidden />
+          <span>
+            Last fix: {dateTime.format(last[2])} UTC · {location(last)}
+            {state === 'recording' && (!online || last[2] < Date.now() - 60_000) && ' · Stale'}
+          </span>
+        </p>
       )}
       {state === 'failed' && info?.message && <p role="status">{info.message}</p>}
       {flown && (
         <>
-          {!!choices?.length && (
-            <ol className="tp-choices">
-              {choices.map((candidate) => (
-                <ChoiceRow
-                  key={candidate.key}
-                  candidate={candidate}
-                  flight={flight}
-                  locked={locked}
-                  choose={() => change({ action: 'choose', key: candidate.key })}
-                />
-              ))}
-            </ol>
-          )}
-          <div className="tp-controls">
-            <input
-              ref={file}
-              hidden
-              type="file"
-              aria-label="Flight track"
-              accept=".gpx,.kml,application/gpx+xml,application/vnd.google-earth.kml+xml"
-              onChange={(event) => {
-                const selected = event.currentTarget.files?.[0];
-                event.currentTarget.value = '';
-                if (selected) void change({ action: 'upload', file: selected });
-              }}
-            />
-            <button className="btn" type="button" onClick={() => file.current?.click()} disabled={locked}>
-              <FileUp size={16} aria-hidden /> {track ? 'Replace with' : 'Attach'} GPX or KML
-            </button>
-            {automatic && state !== 'queued' && flight.date >= '2023-02-15' && (
-              <button
-                className="btn quiet"
-                type="button"
-                onClick={() => (track || choices?.length ? setConfirm('retry') : change({ action: 'retry' }))}
-                disabled={locked}
-              >
-                <RefreshCw size={15} aria-hidden /> {state === 'failed' ? 'Retry' : 'Search archive again'}
-              </button>
-            )}
-            {(track || state === 'review' || state === 'queued') && (
-              <button
-                className="btn quiet"
-                type="button"
-                disabled={locked}
-                onClick={() => (track ? setConfirm('skip') : change({ action: 'skip' }))}
-              >
-                <X size={15} aria-hidden /> {track ? 'Remove track' : 'Skip track'}
-              </button>
-            )}
-          </div>
+          <input
+            ref={file}
+            hidden
+            type="file"
+            aria-label="Flight track"
+            accept=".gpx,.kml,application/gpx+xml,application/vnd.google-earth.kml+xml"
+            onChange={(event) => {
+              const selected = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (selected) void change({ action: 'upload', file: selected });
+            }}
+          />
           {confirm && (
             <div className="tp-confirm">
               <p>
@@ -225,6 +236,19 @@ export function TrackPanel({ flight, info, online, sync }: Props) {
               </div>
             </div>
           )}
+          {!!choices?.length && (
+            <ol className="tp-choices">
+              {choices.map((candidate) => (
+                <ChoiceRow
+                  key={candidate.key}
+                  candidate={candidate}
+                  flight={flight}
+                  locked={locked}
+                  choose={() => change({ action: 'choose', key: candidate.key })}
+                />
+              ))}
+            </ol>
+          )}
           {!online && <p className="tp-help">Reconnect to change tracks.</p>}
           {error && (
             <p role="alert" className="error">
@@ -232,18 +256,6 @@ export function TrackPanel({ flight, info, online, sync }: Props) {
             </p>
           )}
         </>
-      )}
-      {(track?.source === 'adsb.lol' || choices?.some((c) => c.source === 'adsb.lol')) && (
-        <p className="tp-credit">
-          Positions:{' '}
-          <a href="https://www.adsb.lol/docs/open-data/api" target="_blank" rel="noreferrer">
-            adsb.lol
-          </a>
-          {' · '}
-          <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">
-            ODbL 1.0
-          </a>
-        </p>
       )}
     </section>
   );

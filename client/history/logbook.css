@@ -6,6 +6,32 @@
   gap: var(--panel-gap);
   min-width: 0;
 }
+
+/* Leave the rotating globe live and move the controls separately from the changing totals. */
+:root:has(.lb-tools) {
+  overflow-y: scroll;
+  view-transition-name: none;
+}
+:root:has(.lb)::view-transition {
+  pointer-events: none;
+}
+:root:has(.lb)::view-transition-group(*) {
+  animation-duration: 360ms;
+  animation-timing-function: var(--ease);
+}
+#root:has(.lb) > footer.app-bar {
+  view-transition-name: lb-tabs;
+}
+::view-transition-group(lb-tabs) {
+  z-index: 1;
+}
+::view-transition-old(lb-summary) {
+  animation: fade 140ms ease-out reverse both;
+}
+::view-transition-new(lb-summary) {
+  animation: reveal 300ms 90ms var(--ease) both;
+}
+
 .lb-entry-heading,
 .lb-rank-header {
   display: flex;
@@ -13,6 +39,7 @@
   gap: 10px;
 }
 .lb-summary .lb-tools {
+  view-transition-name: lb-tools;
   margin: 0 0 14px;
 }
 .lb-tools .lb-period {
@@ -48,9 +75,6 @@
   background: #ffffff12;
   box-shadow: none;
 }
-.lb-tools .flight-actions {
-  margin-left: auto;
-}
 .lb-search {
   position: relative;
   min-width: 0;
@@ -76,25 +100,61 @@
 }
 
 .lb-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
   isolation: isolate;
   overflow: hidden;
   color: white;
 }
 .lb-map {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
+}
+/* Anchor the canvas to the entire grid, but keep the controls in the clear cell. */
+.lb-map .tg-globe {
   grid-column: 2;
   grid-row: 1;
+  /* The square empty-state orbit must fit the map, not size its grid row. */
+  contain: size;
   min-height: clamp(352px, 40cqi, 450px);
-  min-width: 0;
+  aspect-ratio: auto;
+  position: static;
+  overflow: visible;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.lb-map :is(.tg-control, .tg-orbit) {
+  position: relative;
+  grid-area: 1 / 1;
+}
+.lb-map .tg-control {
+  place-self: start end;
+}
+.lb-map .tg-reset {
+  align-self: end;
 }
 .lb-summary {
+  view-transition-name: lb-summary;
   container-type: inline-size;
   grid-column: 1;
   grid-row: 1;
-  align-self: center;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   padding: 32px 0 32px clamp(28px, 4.4cqi, 50px);
+  pointer-events: none;
+  text-shadow: 0 1px 4px #03152bcc;
+}
+.lb-map::after {
+  content: '';
+  position: absolute;
+  inset: 0 50% 0 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, #03152bdf, #03152bb8 75%, transparent);
+}
+.lb-summary button {
+  pointer-events: auto;
 }
 .lb-kicker {
   display: flex;
@@ -124,8 +184,7 @@
   letter-spacing: -0.04em;
   color: var(--sky-text);
 }
-.lb-coverage,
-.lb-breakdown {
+.lb-coverage {
   color: var(--sky-text);
   font-size: 0.86rem;
   line-height: 1.55;
@@ -153,11 +212,6 @@
   color: white;
   margin-bottom: 5px;
 }
-.lb-breakdown {
-  display: grid;
-  gap: 3px;
-  margin-top: 17px;
-}
 .lb-empty :is(h2, h3) {
   max-width: 15ch;
   text-wrap: balance;
@@ -175,66 +229,82 @@
   margin-top: 22px;
 }
 
+.lb-facts {
+  view-transition-name: lb-facts;
+  overflow: clip;
+}
 .lb-facts dl {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding-block: 23px;
 }
 .lb-fact {
-  padding-inline: clamp(16px, 3cqi, 32px);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: clamp(18px, 2.35cqi, 28px) clamp(20px, 2.8cqi, 32px);
+  color: var(--muted);
 }
 .lb-fact + .lb-fact {
   border-left: 1px solid var(--line);
 }
-.lb-fact dt,
+/* Five equal frames, with the control tower at the left edge. */
+.lb-fact::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: min(80%, clamp(136px, 16cqi, 176px));
+  background: url('./scenes.svg') left bottom / 500% auto no-repeat;
+  mask-image: linear-gradient(90deg, transparent, black 68%);
+  opacity: 0.19;
+  pointer-events: none;
+}
+.lb-fact[data-scene='atlas']::after {
+  background-position-x: 25%;
+}
+.lb-fact[data-scene='tails']::after {
+  background-position-x: 50%;
+}
+.lb-fact[data-scene='route']::after {
+  background-position-x: 75%;
+}
+.lb-fact[data-scene='jet']::after {
+  background-position-x: 100%;
+}
+.lb-fact dt {
+  font-size: clamp(0.92rem, 1.7cqi, 1.04rem);
+  font-weight: 550;
+  line-height: 1.3;
+}
+.lb-fact dd:first-of-type {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  min-height: 1.1em;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: clamp(2.15rem, 4.3cqi, 2.7rem);
+  line-height: 1.1;
+  font-weight: 680;
+  letter-spacing: -0.045em;
+}
+.lb-fact dd span {
+  font-size: 0.52em;
+  letter-spacing: -0.02em;
+  color: var(--muted);
+}
+.lb-fact dd + dd {
+  font-size: 0.8rem;
+  text-wrap: balance;
+}
 .lb-delays > span:first-child {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 0.93rem;
   font-weight: 600;
-}
-.lb-fact svg {
-  width: 32px;
-  height: 32px;
-  padding: 7px;
-  border-radius: 10px;
-  color: var(--departure);
-  background: var(--departure-soft);
-}
-.lb-fact:nth-child(2) svg {
-  color: var(--arrival);
-  background: var(--arrival-soft);
-}
-.lb-fact:nth-child(3) svg {
-  color: var(--violet);
-  background: var(--violet-soft);
-}
-.lb-fact:nth-child(4) svg {
-  color: var(--warn);
-  background: var(--warn-soft);
-}
-.lb-fact dd {
-  display: grid;
-  gap: 3px;
-  color: var(--muted);
-  font-size: 0.84rem;
-  margin-top: 9px;
-}
-.lb-fact strong {
-  color: var(--ink);
-  font-family: var(--font-display);
-  font-size: 2.16rem;
-  line-height: 1.15;
-  font-weight: 690;
-  letter-spacing: -0.045em;
-}
-.lb-unknown {
-  font-family: var(--font-display);
-  font-size: 1.14rem;
-  line-height: 2.4rem;
-  font-weight: 580;
-  letter-spacing: -0.025em;
 }
 .lb-delays {
   display: flex;
@@ -275,6 +345,7 @@
 }
 
 .lb-rankings {
+  view-transition-name: lb-rankings;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--panel-gap);
@@ -328,7 +399,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 680;
   min-width: 0;
 }
 .lb-rank-label svg {
@@ -370,6 +440,13 @@
   font-weight: 675;
 }
 
+.lb-entries {
+  view-transition-name: lb-entries;
+}
+/* Crossfade rather than flying the list past two panels when a year has no arrivals. */
+.lb-entries:only-child {
+  view-transition-name: lb-entries-only;
+}
 .lb-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(240px, 345px) max-content;
@@ -437,13 +514,15 @@
 .lb-codes,
 .lb-open .tf-number {
   font-size: 0.87rem;
-  font-weight: 530;
   color: var(--muted);
 }
 .lb-codes {
   display: flex;
   gap: 7px;
   align-items: center;
+}
+.lb-open .tf-number {
+  font-weight: 530;
 }
 .lb-open .tf-number b {
   font-size: 0.93rem;
@@ -459,14 +538,8 @@
   font-size: 0.8rem;
   text-align: right;
 }
-.lb-no-results {
-  text-align: center;
-  padding: 18px;
+.lb-entries > .empty-state {
   border-top: 1px solid var(--line);
-}
-.lb-no-results p {
-  color: var(--muted);
-  margin-bottom: 14px;
 }
 @media (hover: hover) {
   .lb-tools .lb-period:hover {
@@ -488,6 +561,18 @@
   }
 }
 @container logbook (max-width:740px) {
+  .lb-facts dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lb-fact {
+    padding: clamp(16px, 5cqi, 23px) clamp(15px, 5.5cqi, 28px);
+  }
+  .lb-fact:nth-child(odd) {
+    border-left: 0;
+  }
+  .lb-fact:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
   .lb-toolbar {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 12px;
@@ -522,20 +607,26 @@
 }
 @container logbook (max-width:680px) {
   .lb-hero {
-    grid-template-columns: minmax(0, 1fr);
     --glow: 48% 28%;
   }
   .lb-map {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 17px;
+  }
+  .lb-map .tg-globe {
     grid-column: 1;
     min-height: 0;
-    height: clamp(246px, 82cqi, 360px);
-  }
-  .map-page .lb-map {
     height: clamp(220px, min(82cqi, 40svh), 360px);
   }
   .lb-summary {
     grid-row: 2;
-    padding: 17px clamp(21px, 6cqi, 34px) 26px;
+    padding: 0 clamp(21px, 6cqi, 34px) 26px;
+    pointer-events: auto;
+  }
+  .lb-map::after {
+    grid-row: 2 / 3;
+    inset: 0;
+    background: linear-gradient(transparent, #03152bb8 48px, #03152bdf);
   }
   .lb-kicker {
     font-size: 0.7rem;
@@ -546,23 +637,6 @@
   }
   .lb-totals {
     margin-top: 20px;
-  }
-  .lb-breakdown {
-    margin-top: 12px;
-  }
-  .lb-facts dl {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 23px;
-    padding-block: 19px;
-  }
-  .lb-fact:nth-child(odd) {
-    border-left: none;
-  }
-  .lb-fact {
-    padding-inline: clamp(16px, 5.5cqi, 28px);
-  }
-  .lb-fact dd {
-    margin-top: 5px;
   }
   .lb-delays {
     padding-inline: clamp(16px, 5.5cqi, 28px);
@@ -636,20 +710,7 @@
     font-size: 0.9rem;
   }
 }
-@container (max-width:360px) {
-  .lb-tools .flight-actions .primary {
-    padding: 0;
-    width: 46px;
-  }
-  .lb-tools .flight-actions .primary span {
-    display: none;
-  }
-}
 @container logbook (max-width:374px) {
-  .lb-fact dt {
-    font-size: 0.84rem;
-    gap: 5px;
-  }
   .lb-entry-heading h2 {
     font-size: 1.07rem;
   }
