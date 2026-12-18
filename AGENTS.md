@@ -6,6 +6,8 @@ Keep each external flight or tracking provider in its own module under `server/p
 
 Keep UI copy brief. Prefer clear labels and add explanatory text only when users need it to act.
 
+Use smooth transitions or animations for every visual UI change, including elements entering or leaving, state changes, and layout shifts. Verify both directions for sudden jumps. Respect `prefers-reduced-motion`.
+
 When debugging or checking the UI in a visible browser, keep it open and reuse the same window and tabs. Do not close and relaunch it between checks or when finished.
 
 ## Finish every round
