@@ -28,7 +28,7 @@ test('link access follows schedule edits but not hiding, regrouping or reusing f
   const { store, generation, cursor } = open(db);
   const { id } = flight;
   const ids = [id];
-  const issue = () => new URL(store.links.manage('https://test.invalid', { action: 'create', ids })!.url!).hash.slice(1);
+  const issue = () => new URL(store.links.manage('https://test.invalid', { action: 'create', ids })!.url!).pathname.split('/').pop()!;
   const original = issue();
   const updated = { ...flight, departure: '2026-05-06T11:00:00Z' };
   store.save([{ id, base: flight, mine: updated }]);
@@ -47,11 +47,36 @@ test('link access follows schedule edits but not hiding, regrouping or reusing f
   expect(store.links.read(beforeMerge)).toBeFalsy();
   const joined = store.links.manage('https://test.invalid', { action: 'create', ids: [id, other.id] })!;
   store.save([{ id: other.id, base: other, mine: { ...other, tripId: undefined } }]);
-  expect(store.links.read(new URL(joined.url!).hash.slice(1))).toBeFalsy();
+  expect(store.links.read(new URL(joined.url!).pathname.split('/').pop()!)).toBeFalsy();
   const beforeDelete = issue();
   store.save([{ id, base: updated }]);
   store.save([{ id, mine: updated }]);
   expect(store.links.read(beforeDelete)).toBeFalsy();
+});
+
+test('same-day links count issued trips per route, not saved flights or currently active links', () => {
+  using db = new Database(':memory:');
+  const store = createStore(db);
+  const second = { ...flight, id: crypto.randomUUID(), number: 'BA5' };
+  const third = { ...flight, id: crypto.randomUUID(), number: 'BA9' };
+  const reverse = { ...flight, id: crypto.randomUUID(), from: 'HND', to: 'LHR' };
+  const tomorrow = { ...flight, id: crypto.randomUUID(), date: '2026-05-07' };
+  store.replace([flight, second, third, reverse, tomorrow]);
+  const origin = 'https://test.invalid';
+  const issue = (f: Flight) => store.links.manage(origin, { action: 'create', ids: [f.id] })!.url;
+  const base = `${origin}/trip/20260506-LHR-HND`;
+  expect(issue(second)).toBe(base);
+  expect(issue(flight)).toBe(`${base}-2`);
+  expect(issue(second)).toBe(base);
+  expect(store.links.read('20260506-LHR-HND')?.[0].id).toBe(second.id);
+  expect(store.links.read('20260506-LHR-HND-2')?.[0].id).toBe(flight.id);
+  expect(issue(reverse)).toBe(`${origin}/trip/20260506-HND-LHR`);
+  expect(issue(tomorrow)).toBe(`${origin}/trip/20260507-LHR-HND`);
+  store.links.manage(origin, { action: 'revoke', ids: [flight.id] });
+  const reopened = createStore(db);
+  expect(reopened.links.manage(origin, { action: 'create', ids: [third.id] })).toEqual({ url: `${base}-3` });
+  expect(reopened.links.read('20260506-LHR-HND-2')).toBeFalsy();
+  expect(reopened.links.read('20260506-LHR-HND-3')?.[0].id).toBe(third.id);
 });
 
 test('a contested seat is reviewed without discarding either independent edit', () => {

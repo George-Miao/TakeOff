@@ -46,8 +46,8 @@ function TripLink({ legs }: { legs: Flight[] }) {
   return (
     <>
       <p className="muted">
-        Anyone with the link can see your display name, avatar, itinerary, live status, delays, gates and terminals.
-        Flight numbers, seats and notes stay private.
+        Anyone who knows the date and route can guess this link and see your name, avatar, itinerary and live updates,
+        including gates and terminals. Flight numbers, seats and notes stay private.
       </p>
       {url === undefined ? !error && <p role="status">Checking link…</p> : url ? (
         <>

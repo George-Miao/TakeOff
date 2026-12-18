@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite';
 import { z } from 'zod';
 import { start } from '../shared/journeys';
 import type { Flight } from '../shared/model';
-import { paths } from '../shared/navigation';
+import { paths, tripRoute, tripSlugPattern } from '../shared/navigation';
 
 export const tripLinkRequest = z.strictObject({
   action: z.enum(['status', 'create', 'revoke']),
@@ -11,6 +11,13 @@ export const tripLinkRequest = z.strictObject({
 
 export function createTripLinks(db: Database, flight: (id: string) => Flight | undefined) {
   db.run('CREATE TABLE IF NOT EXISTS trip_links (trip TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE)');
+  // Keep the high-water mark even after revocation or restore. Old URLs must never open another trip.
+  db.run('CREATE TABLE IF NOT EXISTS trip_link_counts (route TEXT PRIMARY KEY, issued INTEGER NOT NULL)');
+  const reserve = db.query<{ issued: number }, [string]>(`
+    INSERT INTO trip_link_counts (route, issued) VALUES (?, 1)
+    ON CONFLICT(route) DO UPDATE SET issued = issued + 1
+    RETURNING issued
+  `);
   const key = "COALESCE(json_extract(body, '$.tripId'), id)";
   db.run(`CREATE INDEX IF NOT EXISTS flights_by_trip ON flights(${key}) WHERE body IS NOT NULL`);
   const members = db.query<{ body: string }, [string]>(
@@ -18,7 +25,10 @@ export function createTripLinks(db: Database, flight: (id: string) => Flight | u
   );
   const byToken = db.query<{ trip: string }, [string]>('SELECT trip FROM trip_links WHERE token = ?');
   const byTrip = db.query<{ token: string }, [string]>('SELECT token FROM trip_links WHERE trip = ?');
-  const issue = db.query('INSERT INTO trip_links (trip, token) VALUES (?, ?)');
+  const issue = db.query(`
+    INSERT INTO trip_links (trip, token) VALUES (?, ?)
+    ON CONFLICT(trip) DO UPDATE SET token = excluded.token
+  `);
   const revoke = db.query('DELETE FROM trip_links WHERE trip = ?');
 
   function visible(trip: string) {
@@ -43,13 +53,16 @@ export function createTripLinks(db: Database, flight: (id: string) => Flight | u
       revoke.run(trip);
       return { url: null };
     }
-    let token = byTrip.get(trip)?.token;
-    if (action === 'create' && !token) {
-      token = crypto.randomUUID();
-      issue.run(trip, token);
+    // A previously issued private UUID is not consent to publish a guessable URL.
+    const existing = byTrip.get(trip)?.token;
+    let slug = existing && tripSlugPattern.test(existing) ? existing : undefined;
+    if (action === 'create' && !slug) {
+      const route = tripRoute(legs.sort((a, b) => start(a) - start(b)));
+      const { issued } = reserve.get(route)!;
+      slug = issued === 1 ? route : `${route}-${issued}`;
+      issue.run(trip, slug);
     }
-    // Keep the bearer value out of browser requests for the page and proxy access logs.
-    return { url: token ? `${origin}${paths.trip}#${token}` : null };
+    return { url: slug ? `${origin}${paths.trip}/${slug}` : null };
   });
 
   return {

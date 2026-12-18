@@ -10,9 +10,10 @@ import { Logbook } from '@/pages/Logbook';
 import { api, RequestError } from '@/utils/api';
 
 export function Profile() {
-  const { pathname, hash } = useLocation();
-  const token = pathname === paths.trip ? hash.slice(1) : undefined;
-  return <PublicPage key={token} pathname={pathname} token={token} />;
+  const { pathname } = useLocation();
+  const trip = pathname.startsWith(paths.trip);
+  const token = trip ? pathname.slice(paths.trip.length + 1) : undefined;
+  return <PublicPage key={token} pathname={trip ? paths.trip : pathname} token={token} />;
 }
 
 function PublicPage({ pathname, token }: { pathname: string; token?: string }) {

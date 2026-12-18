@@ -4,12 +4,12 @@ import '@/styles/base.css';
 import { Owner } from '@/pages/Owner';
 import { Profile } from '@/pages/Profile';
 import { MissingPage } from '@/components/Shell';
-import { isOwnerPage, paths, publicPages } from '@shared/navigation';
+import { isOwnerPage, paths, publicPage } from '@shared/navigation';
 
 function App() {
   const { pathname } = useLocation();
   if (pathname === '/' || pathname === '/index.html') return <Navigate replace to={paths.flights} />;
-  if (publicPages.includes(pathname)) return <Profile />;
+  if (publicPage(pathname)) return <Profile />;
   return isOwnerPage(pathname) ? <Owner /> : <MissingPage />;
 }
 

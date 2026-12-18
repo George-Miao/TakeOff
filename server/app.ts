@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import { z } from 'zod';
 import type { Overview } from '../shared/http';
+import { tripSlugPattern } from '../shared/navigation';
 import { createOwner, type OwnerConfig } from './owner';
 import { createProviders } from './provider';
 import { backupSchema, createActions, searchSchema, settingsPatch } from './actions';
@@ -84,7 +85,7 @@ export function createApp(db: Database, config: Config, providers = createProvid
       return fail(400, 'Invalid JSON.');
     }
     if (sharedTrip) {
-      const input = z.strictObject({ token: z.uuid() }).safeParse(body);
+      const input = z.strictObject({ token: z.string().regex(tripSlugPattern) }).safeParse(body);
       const view = input.success && actions.sharedTrip(input.data.token);
       return view ? Response.json(view) : fail(404, 'This trip is not shared.');
     }

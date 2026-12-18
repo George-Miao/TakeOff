@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 import { defaults, type Settings } from '@shared/model';
-import { paths } from '@shared/navigation';
+import { paths, tripRoute } from '@shared/navigation';
 import { Profile } from '@/pages/Profile';
 import { publicIdentity, publicTrip } from '../server/profile';
 import { connection, history, id, instant, now, onward, report } from './fixtures';
@@ -19,6 +19,7 @@ type Story = StoryObj<typeof meta>;
 const both = { ...defaults, ...traveler, showStats: true, showTrips: true };
 const trips = { ...defaults, showTrips: true };
 const stats = { ...defaults, showStats: true };
+const sharedPath = `${paths.trip}/${tripRoute(connection)}`;
 function shared(settings: Settings = both, extra: Scenario = {}) {
   return scene({ ...extra, data: { ...extra.data, settings } });
 }
@@ -37,7 +38,7 @@ export const NameOnly = shared({ ...trips, displayName: traveler.displayName });
 export const AvatarOnly = shared({ ...stats, avatar: traveler.avatar });
 export const SharedTrip: Story = {
   parameters: {
-    path: `${paths.trip}#${id(500)}`,
+    path: sharedPath,
     msw: {
       handlers: [http.post('/api/trip', () => HttpResponse.json({
         ...publicIdentity('', both),
@@ -57,7 +58,7 @@ export const SharedTrip: Story = {
 export const SharedTripOnPhone: Story = { ...SharedTrip, globals: phone };
 export const RevokedTrip: Story = {
   parameters: {
-    path: `${paths.trip}#${id(501)}`,
+    path: `${sharedPath}-2`,
     msw: { handlers: [http.post('/api/trip', () => failure('Not shared.', 404))] },
   },
 };
@@ -84,10 +85,10 @@ export const RegionalDelay = shared(both, {
 });
 export const NotShared = scene({});
 export const Offline = scene({ online: false });
-export const OfflineTrip = scene({ online: false }, `${paths.trip}#${id(500)}`);
+export const OfflineTrip = scene({ online: false }, sharedPath);
 export const UnavailableTrip: Story = {
   parameters: {
-    path: `${paths.trip}#${id(500)}`,
+    path: sharedPath,
     msw: { handlers: [http.post('/api/trip', () => failure('Unavailable.'))] },
   },
 };

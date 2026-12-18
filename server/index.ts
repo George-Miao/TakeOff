@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { createApp } from './app';
 import { readOidc } from './oidc';
 import { renderPage } from './metadata';
-import { isOwnerPage, publicPages } from '../shared/navigation';
+import { isOwnerPage, paths, publicPage, publicPages } from '../shared/navigation';
 
 const development = Bun.argv.includes('--dev');
 const {
@@ -46,8 +46,8 @@ const server = Bun.serve({
   idleTimeout: 90,
   async fetch(req, server): Promise<Response> {
     const path = new URL(req.url).pathname;
-    const profile = publicPages.includes(path);
-    const document = isOwnerPage(path) || profile;
+    const page = publicPage(path);
+    const document = isOwnerPage(path) || !!page;
     const resource = document ? '/index.html' : path === '/favicon.ico' ? '/icon-32.png' : path;
     let csp = policy;
     let res: Response;
@@ -78,9 +78,9 @@ const server = Bun.serve({
         const nonce = crypto.randomUUID();
         csp += `; script-src 'self' 'nonce-${nonce}'`;
         const shell = (await bundle.text()).replaceAll('<script>', `<script nonce="${nonce}">`);
-        res = documentResponse(renderPage(shell, origin, path));
+        res = documentResponse(renderPage(shell, origin, page ?? '/'));
       } else if (resource === '/index.html') {
-        res = documentResponse(documents.get(path) ?? home);
+        res = documentResponse(page ? documents.get(page)! : home);
       } else if (development && resource === '/sw.js') {
         res = new Response(`self.development = true;\n${await Bun.file('dist/sw.js').text()}`, {
           headers: { 'Content-Type': 'text/javascript' },
@@ -90,7 +90,7 @@ const server = Bun.serve({
       }
       res.headers.set(
         'Cache-Control',
-        profile
+        page
           ? 'no-store'
           : /-[\w]+\.(js|css)$/.test(path)
             ? 'public,max-age=31536000,immutable'
@@ -103,7 +103,7 @@ const server = Bun.serve({
     } else res = new Response('Not found', { status: 404 });
     res.headers.set('X-Robots-Tag', 'noindex, nofollow');
     res.headers.set('X-Content-Type-Options', 'nosniff');
-    res.headers.set('Referrer-Policy', path.startsWith('/api/oidc/') ? 'no-referrer' : 'strict-origin-when-cross-origin');
+    res.headers.set('Referrer-Policy', page === paths.trip || path.startsWith('/api/oidc/') ? 'no-referrer' : 'strict-origin-when-cross-origin');
     res.headers.set('Content-Security-Policy', csp);
     return res;
   },

@@ -1,6 +1,8 @@
 import { FetchInterceptor } from '@mswjs/interceptors/fetch';
 import { getResponse, http, HttpResponse, type RequestHandler } from 'msw';
 import type { LoginMethods } from '@shared/http';
+import { start } from '@shared/journeys';
+import { paths, tripRoute } from '@shared/navigation';
 import { settingsSchema, type Match, type Search } from '@shared/model';
 import { profile } from '../server/profile';
 import { flight, id, now, report, tracks } from './fixtures';
@@ -16,10 +18,18 @@ export function publicView() {
 
 function tripLinkHandler() {
   const links = new Map<string, string>();
+  const counts = new Map<string, number>();
   return http.post('/api/trip-link', async ({ request }) => {
     const { action, ids } = await request.json() as { action: string; ids: string[] };
     const trip = ids.sort().join(',');
-    if (action === 'create' && !links.has(trip)) links.set(trip, `https://takeoff.example.test/trip#${crypto.randomUUID()}`);
+    if (action === 'create' && !links.has(trip)) {
+      const legs = session.flights.filter((leg) => ids.includes(leg.id)).sort((a, b) => start(a) - start(b));
+      if (legs.length !== ids.length) return failure('Sync this trip and make sure it isn’t hidden.', 409);
+      const route = tripRoute(legs);
+      const issued = (counts.get(route) ?? 0) + 1;
+      counts.set(route, issued);
+      links.set(trip, `https://takeoff.example.test${paths.trip}/${route}${issued === 1 ? '' : `-${issued}`}`);
+    }
     if (action === 'revoke') links.delete(trip);
     return HttpResponse.json({ url: links.get(trip) ?? null });
   });

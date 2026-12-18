@@ -42,10 +42,15 @@ test('a trip link exposes only the selected legs, without enabling the public pr
   expect((await read('')).status).toBe(404);
   expect((await manage('create', [first.id])).status).toBe(409);
   expect((await manage('create', [next.id, other.id])).status).toBe(409);
+  const token = '20250110-SFO-CDG';
+  // Upgrading a private fragment link must not publish the same trip by date and route.
+  const previous = crypto.randomUUID();
+  db.run('INSERT INTO trip_links (trip, token) VALUES (?, ?)', [first.tripId!, previous]);
   expect(await (await manage('status')).json()).toEqual({ url: null });
+  expect((await read(previous)).status).toBe(404);
+  expect((await read(token)).status).toBe(404);
   const { url } = await (await manage('create')).json() as { url: string };
-  expect(url).toStartWith(`${origin}/trip#`);
-  const token = new URL(url).hash.slice(1);
+  expect(url).toBe(`${origin}/trip/${token}`);
   expect(await (await manage('create', [first.id, next.id])).json()).toEqual({ url });
   expect((await handle(request('profile'))).status).toBe(404);
   await handle(request('settings', { displayName: '  Sky  ' }, cookie));
@@ -66,9 +71,13 @@ test('a trip link exposes only the selected legs, without enabling the public pr
   await manage('revoke');
   expect((await read(token)).status).toBe(404);
   const fresh = await (await manage('create')).json() as { url: string };
-  expect(fresh.url).not.toBe(url);
+  expect(fresh.url).toBe(`${url}-2`);
+  expect((await read(token)).status).toBe(404);
+  expect((await read(`${token}-2`)).status).toBe(200);
   store.replace([first, next]);
-  expect((await read(new URL(fresh.url).hash.slice(1))).status).toBe(404);
+  expect((await read(`${token}-2`)).status).toBe(404);
+  expect(await (await manage('create')).json()).toEqual({ url: `${url}-3` });
+  expect((await read(`${token}-2`)).status).toBe(404);
 });
 
 test('missing and incomplete owner configuration fails closed', () => {
@@ -190,7 +199,8 @@ test('a trip link uses the confirmed FlightAware update without another call or 
   expect(JSON.stringify(owner)).not.toMatch(/test-only-credential|private-flight-id/);
   const link = await handle(request('trip-link', { action: 'create', ids: [flight.id] }, cookie));
   const { url } = await link.json() as { url: string };
-  const token = new URL(url).hash.slice(1);
+  const token = `${date.replaceAll('-', '')}-TPE-LHR`;
+  expect(url).toBe(`${origin}/trip/${token}`);
   const itinerary = await (await handle(request('trip', { token }))).json();
   expect(itinerary).toMatchObject({
     trips: [[{

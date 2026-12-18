@@ -85,10 +85,10 @@ test('reviewed imports respect choices, detect changes, and reach devices withou
   const ids = [id];
   const shared = await call('trip_link', { action: 'create', ids });
   const { url } = z.object({ url: z.url() }).parse(shared.structuredContent);
-  expect(url).toStartWith(`${origin}/trip#`);
+  expect(url).toBe(`${origin}/trip/20240109-HND-OKA`);
   expect(await (await owner('/api/trip-link', { action: 'status', ids })).json()).toEqual({ url });
   await call('trip_link', { action: 'revoke', ids });
-  expect((await handle(request('/api/trip', { token: new URL(url).hash.slice(1) }))).status).toBe(404);
+  expect((await handle(request('/api/trip', { token: '20240109-HND-OKA' }))).status).toBe(404);
   const correction = {
     csv: csv.replace('personal note', 'corrected note'),
     choices: [{ row: 2, choice: id }],
