@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { alertEvents, type AlertEvent, type Settings } from '@shared/model';
 import type { Overview } from '@shared/http';
+import { McpSettings } from '@/components/McpSettings';
 import { Brand, SourceName } from '@/components/Shell';
 import { api } from '@/utils/api';
 import { author, repository, version } from '../../package.json';
@@ -267,6 +268,7 @@ export function Preferences({ mobile, actions, data, online, pending, offlineRea
               />
             </label>
           </section>
+          <McpSettings online={online} />
         </div>
         <div className="stack">
           <section className="panel pref stack">
