@@ -570,27 +570,117 @@ nav a[aria-current] svg {
 .dialog-head svg {
   width: 20px;
 }
-.conflict-grid,
+.conflict {
+  overflow-wrap: anywhere;
+}
+.conflict header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+}
+.conflict header .row {
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 1.04rem;
+}
+.conflict header .row > span:last-child {
+  white-space: nowrap;
+  font-size: 0.94rem;
+}
+.conflict header svg,
+.conflict header time {
+  color: var(--muted);
+}
+.conflict header time {
+  grid-column: 1;
+  font-size: 0.86rem;
+}
+.conflict .tag {
+  grid-area: 1 / 2 / 3;
+}
+.conflict-diff {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  overflow: clip;
+  text-align: center;
+}
+.conflict-sources,
+.conflict-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.conflict-sources {
+  background: var(--soft);
+  font-weight: 620;
+  font-size: 0.88rem;
+}
+.conflict-sources span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 0;
+}
+.conflict dl > div {
+  padding-block: 12px;
+}
+.conflict dl > div + div {
+  border-top: 1px solid var(--line);
+}
+.conflict dt {
+  font-size: 0.83rem;
+  font-weight: 620;
+  margin-bottom: 5px;
+}
+.conflict dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr);
+  place-items: center;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+.conflict :is(del, ins) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: pre-wrap;
+  padding-inline: 12px;
+}
+.conflict del {
+  text-decoration-color: color-mix(in srgb, currentColor 75%, transparent);
+}
+.conflict ins {
+  text-decoration: none;
+  color: var(--green);
+  font-weight: 600;
+}
+.conflict-actions .btn {
+  padding-inline: 6px;
+  font-size: 0.9rem;
+}
+.conflict-actions .btn:first-child {
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+}
+.conflict-actions .btn:last-child {
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+}
+.conflict-actions .btn:last-child:not(.danger) {
+  background: var(--green);
+  border-color: var(--green);
+  color: white;
+}
+.conflict-actions .btn:last-child:not(.danger):enabled:hover {
+  background: #065f3b;
+  border-color: #065f3b;
+}
 .settings-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--panel-gap);
   align-items: start;
 }
-.conflict-side {
-  padding: 16px;
-  overflow-wrap: anywhere;
-}
-.conflict-side dt {
-  font-weight: 650;
-  text-transform: capitalize;
-}
-.conflict-side dd {
-  margin-bottom: 8px;
-  color: var(--muted);
-  white-space: pre-line;
-}
-#root:has(> .main > .preferences) {
+#root:has(.app-about) {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
@@ -1129,16 +1219,6 @@ footer.pref-about {
   .dialog-body {
     margin: 0;
     padding: 16px 16px max(24px, env(safe-area-inset-bottom));
-  }
-  .conflict-grid {
-    gap: 10px;
-  }
-  .conflict-side {
-    padding: 13px;
-    font-size: 0.85rem;
-  }
-  .conflict-side .btn {
-    padding-inline: 8px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
