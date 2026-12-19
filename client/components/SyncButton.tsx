@@ -3,10 +3,10 @@ import { CloudAlert, CloudCheck, CloudOff, CloudUpload, RefreshCw } from 'lucide
 import '@/components/sync-button.css';
 
 const indicators = {
-  offline: { icon: CloudOff, label: 'Offline', color: 'var(--red)' },
-  failed: { icon: CloudAlert, label: 'Sync failed', color: 'var(--red)' },
-  pending: { icon: CloudUpload, label: 'Pending changes', color: '#6b7280' },
-  synced: { icon: CloudCheck, label: 'Synced', color: 'var(--green)' },
+  offline: { icon: CloudOff, label: 'Offline', color: 'var(--color-text-danger)' },
+  failed: { icon: CloudAlert, label: 'Sync failed', color: 'var(--color-text-danger)' },
+  pending: { icon: CloudUpload, label: 'Pending changes', color: 'var(--color-text-subtle)' },
+  synced: { icon: CloudCheck, label: 'Synced', color: 'var(--color-text-positive)' },
 };
 
 interface Props {

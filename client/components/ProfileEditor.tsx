@@ -12,7 +12,7 @@ async function thumbnail(file: File) {
     canvas.width = canvas.height = avatarSize;
     const ctx = canvas.getContext('2d')!;
     const side = Math.min(image.width, image.height);
-    ctx.fillStyle = '#edf2f7';
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--color-background-neutral');
     ctx.fillRect(0, 0, avatarSize, avatarSize);
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, avatarSize, avatarSize);

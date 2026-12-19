@@ -1,0 +1,195 @@
+:root {
+  /* Surfaces are structural. Backgrounds communicate intent or interaction. */
+  --surface-page: #f3f6fa;
+  --surface-panel: #fff;
+  --surface-bar: #fffffff2;
+  --surface-sky: #081c33;
+  --surface-sky-glow: #15476e;
+  --surface-overlay: #101923e6;
+  --surface-scrim: #08192e70;
+
+  --color-text: #102035;
+  --color-text-subtle: #53657b;
+  --color-text-inverse: #fff;
+  --color-text-inverse-subtle: #d5e7f9;
+  --color-text-brand: #304e8e;
+  --color-text-information: #115ebc;
+  --color-text-selected: var(--color-text-information);
+  --color-text-positive: #087448;
+  --color-text-warning: #854a08;
+  --color-text-danger: #b52340;
+  --color-text-discovery: #7048a4;
+  --color-text-accent: #00736e;
+  --color-text-accent-inverse: #79dded;
+  --color-text-link-inverse: #c5edff;
+
+  --color-background-neutral: #edf2f7;
+  --color-background-neutral-hovered: var(--color-background-neutral);
+  --color-background-neutral-bold: #7c899b;
+  --color-background-neutral-strong: var(--color-text-subtle);
+  --color-background-scrollbar: #62799399;
+  --color-background-brand: var(--color-text-brand);
+  --color-background-brand-hovered: #1f386d;
+  --color-background-information: #e6f1ff;
+  --color-background-selected: var(--color-background-information);
+  --color-background-accent: #dbf6f0;
+  --color-background-accent-bold: var(--color-text-accent);
+  --color-background-positive: #e1f7ed;
+  --color-background-positive-bold: var(--color-text-positive);
+  --color-background-positive-bold-hovered: #065f3b;
+  --color-background-warning: #fff2d6;
+  --color-background-danger: #fff1f3;
+  --color-background-danger-hovered: #ffe3e6;
+  --color-background-danger-bold: var(--color-text-danger);
+  --color-background-discovery: #f0ebfc;
+  --color-background-inverse: #ffffff12;
+  --color-background-inverse-hovered: #ffffff26;
+  --color-background-inverse-bold: #081c33a8;
+  --color-background-skeleton-inverse: #d4e8ff36;
+
+  --color-border: #e0e7ef;
+  --color-border-strong: #c4cfdd;
+  --color-border-inverse: #ffffff38;
+  --color-border-inverse-strong: #ffffff52;
+  --color-border-inverse-hovered: #ffffff99;
+  --color-border-focused: var(--color-text-brand);
+  --color-border-focused-inverse: var(--color-text-inverse);
+  --color-border-warning: #f7e2b6;
+  --color-border-danger: #ffd4da;
+
+  /* Direction is independent of flight status and interaction state. */
+  --color-flight-departure: var(--color-text-information);
+  --color-flight-arrival: var(--color-text-accent);
+  --color-flight-connection: #ffb079;
+  --color-flight-route: #e0e0e080;
+  --color-flight-pin: #101923;
+  --color-flight-halo: color-mix(in srgb, var(--color-flight-connection) 40%, transparent);
+  --color-flight-aircraft: #994765;
+  --color-flight-path: linear-gradient(#a4ccfa, #8fdbd3);
+  --color-flight-sky: linear-gradient(115deg, #0b294d, #0b4e83);
+  --color-flight-shade: #03152bdf;
+  --color-flight-shade-subtle: #03152bb8;
+
+  --font-body: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Space Grotesk', var(--font-body);
+  --font-code: 'Victor Mono', ui-monospace, monospace;
+  --font-size-root: 15px;
+  --font-size-pin: 10px;
+  --font-size-micro: 0.73rem;
+  --font-size-caption: 0.8rem;
+  --font-size-small: 0.86rem;
+  --font-size-label: 0.93rem;
+  --font-size-body: 1rem;
+  --font-size-input: 16px;
+  --font-size-lead: 1.07rem;
+  --font-size-subheading: 1.14rem;
+  --font-size-heading: 1.24rem;
+  --font-size-section: clamp(1.24rem, 1.06rem + 0.4vw, 1.4rem);
+  --font-size-title: 1.44rem;
+  --font-size-metric: 1.6rem;
+  --font-size-display: 1.8rem;
+  --font-size-page: clamp(1.95rem, 3.5vw, 2.65rem);
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-label: 550;
+  --font-weight-semibold: 600;
+  --font-weight-strong: 650;
+  --font-weight-bold: 700;
+  --font-leading-tight: 1.12;
+  --font-leading-heading: 1.2;
+  --font-leading-compact: 1.35;
+  --font-leading-body: 1.5;
+  --font-leading-relaxed: 1.6;
+  --font-tracking-display: -0.045em;
+  --font-tracking-heading: -0.035em;
+  --font-tracking-tight: -0.02em;
+  --font-tracking-label: -0.01em;
+  --font-tracking-caps: 0.08em;
+  --font-tracking-wide: 0.14em;
+  --code-weight: var(--font-weight-bold);
+  --code-width: 100%;
+  --code-spacing: 0.04em;
+
+  /* One unit (100) is 8px. Section spacing adapts to the viewport. */
+  --space-025: 2px;
+  --space-050: 4px;
+  --space-075: 6px;
+  --space-100: 8px;
+  --space-125: 10px;
+  --space-150: 12px;
+  --space-175: 14px;
+  --space-200: 16px;
+  --space-225: 18px;
+  --space-250: 20px;
+  --space-300: 24px;
+  --space-350: 28px;
+  --space-400: 32px;
+  --space-450: 36px;
+  --space-500: 40px;
+  --space-600: 48px;
+  --space-section: clamp(var(--space-225), 2vw, var(--space-300));
+  --size-control-compact: 40px;
+  --size-control: 44px;
+  --size-control-large: 46px;
+
+  --border-width: 1px;
+  --border-width-selected: 2px;
+  --border-width-focus: 3px;
+  --radius-tiny: 4px;
+  --radius-small: 6px;
+  --radius-item: 8px;
+  --radius-control: 12px;
+  --radius-menu: 16px;
+  --radius-panel: 22px;
+  --radius-hero: 26px;
+  --radius-pill: 999px;
+  --radius-round: 50%;
+
+  --shadow-inset: inset 0 1px 2px #102a460d;
+  --shadow-focus: 0 0 0 4px #304e8e1c;
+  --shadow-control: 0 1px 2px #102a460d, 0 3px 8px #102a4610;
+  --shadow-primary: inset 0 1px #ffffff26, 0 2px 3px #152c5614, 0 6px 14px -6px #1a3f824d;
+  --shadow-primary-hovered: inset 0 1px #ffffff26, 0 5px 14px #19306236;
+  --shadow-panel: 0 2px 4px -1px #102a4609, 0 10px 24px -14px #163b6926;
+  --shadow-raised: 0 3px 7px -3px #0e2b4a1a, 0 16px 30px -16px #10335740;
+  --shadow-bar: 0 4px 16px -10px #102a4626;
+  --shadow-floating: 0 0 0 1px #102a4612, 0 2px 5px #102a4612, 0 8px 24px -5px #102a4633;
+  --shadow-overlay: 0 4px 16px #04112e36;
+  --shadow-window: 0 16px 48px #020e2066;
+  --shadow-stage: 0 32px 84px -32px #10192340, var(--shadow-panel);
+  --shadow-sheet: 0 -5px 22px 6px #04132955;
+  --shadow-dialog: 0 6px 18px -6px #091d3433, 0 32px 80px -20px #091d3466;
+  --shadow-text-inverse: 0 1px 4px #03152bcc;
+  --layer-navigation: 10;
+  --layer-fullscreen: 30;
+  --layer-popup: 100;
+  --opacity-disabled: 0.56;
+
+  --duration-press: 80ms;
+  --duration-quick: 100ms;
+  --duration-feedback: 160ms;
+  --duration-move: 220ms;
+  --duration-reveal: 260ms;
+  --duration-expand: 320ms;
+  --duration-layout: 360ms;
+  --duration-emphasis: 500ms;
+  --duration-progress: 600ms;
+  --duration-spin: 1300ms;
+  --duration-pulse: 1650ms;
+  --ease-standard: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --ease-exit: cubic-bezier(0.75, 0, 0.8, 0.25);
+  --ease-fade: ease-out;
+  --ease-repeat: ease-in-out;
+  --transition-control:
+    background-color var(--duration-feedback), color var(--duration-feedback),
+    border-color var(--duration-feedback), box-shadow var(--duration-feedback),
+    transform var(--duration-feedback) var(--ease-standard);
+}
+
+@media (max-width: 760px) {
+  :root {
+    --radius-panel: 18px;
+    --radius-hero: 22px;
+    --space-section: var(--space-200);
+  }
+}

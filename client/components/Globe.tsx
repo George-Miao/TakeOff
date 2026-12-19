@@ -15,6 +15,7 @@ import { airport } from '@shared/airports';
 import type { Point, Route } from '@shared/model';
 import { traceCoast } from '@/utils/coastline';
 import { globeLine } from '@/utils/globe-line';
+import { durationMs } from '@/styles/motion';
 import '@/components/globe.css';
 
 const grid = geoGraticule().stepMinor([15, 15])();
@@ -23,7 +24,26 @@ const minZoom = 0.72;
 const maxZoom = 44;
 const degrees = 180 / Math.PI;
 const tau = 2 * Math.PI;
-const routeColor = '#e0e0e080';
+
+type FlightPalette = {
+  route: string;
+  pin: string;
+  marker: string;
+  ring: string;
+  halo: string;
+  aircraft: string;
+};
+
+function flightPalette(style: CSSStyleDeclaration): FlightPalette {
+  return {
+    route: style.getPropertyValue('--color-flight-route'),
+    pin: style.getPropertyValue('--color-flight-pin'),
+    marker: style.getPropertyValue('--color-text-inverse'),
+    ring: style.getPropertyValue('--color-border-inverse'),
+    halo: style.getPropertyValue('--color-flight-halo'),
+    aircraft: style.getPropertyValue('--color-flight-aircraft'),
+  };
+}
 
 type Coord = [longitude: number, latitude: number];
 type View = { center: Coord; zoom: number };
@@ -237,7 +257,9 @@ function drawEarth(ctx: CanvasRenderingContext2D, projection: GeoProjection, pat
   ctx.stroke();
 }
 
-function airportLabels(layer: HTMLDivElement) {
+function airportLabels(layer: HTMLDivElement, style: CSSStyleDeclaration) {
+  const duration = durationMs(style, '--duration-feedback');
+  const easing = style.getPropertyValue('--ease-repeat');
   const tags = new Map<string, { node: HTMLSpanElement; at: Coord; fade: Animation; placed: boolean }>();
   // One real glyph tracks font loading, variable width and spacing without layout reads during rotation.
   const glyph = document.createElement('abbr');
@@ -262,7 +284,7 @@ function airportLabels(layer: HTMLDivElement) {
       layer.append(node);
       const fade = node.animate(
         [{ opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1 }],
-        { duration: 180, easing: 'ease-in-out', fill: 'both' },
+        { duration, easing, fill: 'both' },
       );
       fade.onfinish = () => {
         if (fade.playbackRate < 0) remove(pin.code);
@@ -308,6 +330,7 @@ function drawFlights(
   path: GeoPath,
   scene: Scene,
   labels: ReturnType<typeof airportLabels>,
+  palette: FlightPalette,
   width: number,
   height: number,
   viewport: Viewport,
@@ -326,14 +349,14 @@ function drawFlights(
     ctx.beginPath();
     path(scene.direct);
     if (scene.tracksAt) path(scene.tracksAt(detailScale));
-    ctx.strokeStyle = routeColor;
+    ctx.strokeStyle = palette.route;
     ctx.lineWidth = dense ? 3 : 5;
     ctx.stroke();
   }
   for (const point of scene.samples) {
     const p = visible(point);
     if (!p) continue;
-    ctx.fillStyle = routeColor;
+    ctx.fillStyle = palette.route;
     disc(ctx, ...p, 3);
   }
 
@@ -344,11 +367,11 @@ function drawFlights(
     if (!p) continue;
     const [x, y] = p;
     const size = dense ? 2.4 : 4.2;
-    ctx.fillStyle = '#ffffff35';
+    ctx.fillStyle = palette.ring;
     disc(ctx, x, y, size * 2.35);
-    ctx.fillStyle = '#101923';
+    ctx.fillStyle = palette.pin;
     disc(ctx, x, y, size + 1.6);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = palette.marker;
     disc(ctx, x, y, size);
     dots.push({ x, y, pin });
     occupied.push([x - 6, y - 6, x + 6, y + 6]);
@@ -358,11 +381,11 @@ function drawFlights(
     if (!p) continue;
     const [x, y] = p;
     occupied.push([x - 16, y - 16, x + 16, y + 16]);
-    ctx.fillStyle = '#ffb07966';
+    ctx.fillStyle = palette.halo;
     disc(ctx, x, y, 19);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = palette.marker;
     disc(ctx, x, y, 14);
-    ctx.fillStyle = '#994765';
+    ctx.fillStyle = palette.aircraft;
     disc(ctx, x, y, 12);
     ctx.save();
     ctx.translate(x, y);
@@ -385,7 +408,7 @@ function drawFlights(
     ctx.lineTo(-8, 1.4);
     ctx.lineTo(-1.7, -2.5);
     ctx.quadraticCurveTo(-1.7, -9, 0, -9);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = palette.marker;
     ctx.fill();
     ctx.restore();
   }
@@ -426,7 +449,9 @@ interface Controls {
 
 function mount(canvas: HTMLCanvasElement, labelLayer: HTMLDivElement, view: Camera): Controls {
   const ctx = canvas.getContext('2d')!;
-  const labels = airportLabels(labelLayer);
+  const style = getComputedStyle(canvas);
+  const palette = flightPalette(style);
+  const labels = airportLabels(labelLayer, style);
   const projection = geoOrthographic().clipAngle(90).precision(0.35);
   const path = geoPath(projection, ctx);
   const pointers = new Map<number, Coord>();
@@ -436,7 +461,7 @@ function mount(canvas: HTMLCanvasElement, labelLayer: HTMLDivElement, view: Came
   const viewport: Viewport = {
     width: 0,
     height: 0,
-    insetTop: parseFloat(getComputedStyle(canvas).getPropertyValue('--tg-inset-top')) || 0,
+    insetTop: parseFloat(style.getPropertyValue('--tg-inset-top')) || 0,
   };
   let scene: Scene;
   let fadingRoutes: Scene | undefined;
@@ -576,7 +601,7 @@ function mount(canvas: HTMLCanvasElement, labelLayer: HTMLDivElement, view: Came
     const overlay = fade?.routes ?? scene;
     if (overlay.populated) {
       if (fade) ctx.globalAlpha = fade.opacity;
-      drawFlights(ctx, projection, path, overlay, labels, width, height, viewport, detailScale);
+      drawFlights(ctx, projection, path, overlay, labels, palette, width, height, viewport, detailScale);
       if (fade) ctx.globalAlpha = 1;
     }
     // A drag can interrupt the fade before its midpoint. Retire the last painted tags either way.

@@ -10,7 +10,7 @@ const meta = {
   render: function Example({ years, value, onChange }) {
     const [year, changeYear] = useState(value);
     return (
-      <div className="lb-tools" style={{ padding: 32, background: 'var(--navy)', color: 'white' }}>
+      <div className="lb-tools" style={{ padding: 'var(--space-400)', background: 'var(--surface-sky)', color: 'var(--color-text-inverse)' }}>
         <Period years={years} value={year} onChange={(next) => { changeYear(next); onChange(next); }} />
       </div>
     );

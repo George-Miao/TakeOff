@@ -7,6 +7,7 @@ import { Entries } from '@/history/Entries';
 import { Period } from '@/history/Period';
 import { Summary } from '@/history/Summary';
 import { ownerRoutes } from '@/history/routes';
+import { durationMs } from '@/styles/motion';
 import '@/history/logbook.css';
 
 export function Logbook(props: FlightActions | { years: Record<string, Stats> }) {
@@ -40,9 +41,10 @@ export function Logbook(props: FlightActions | { years: Record<string, Stats> })
       const to = hero.getBoundingClientRect().height;
       if (from === to) return;
       const frame = (height: number) => ({ height: `${height}px`, overflow: 'hidden' });
+      const style = getComputedStyle(hero);
       resize.current = hero.animate([frame(from), frame(to)], {
-        duration: 360,
-        easing: getComputedStyle(hero).getPropertyValue('--ease'),
+        duration: durationMs(style, '--duration-layout'),
+        easing: style.getPropertyValue('--ease-standard'),
       });
     };
     if (document.startViewTransition) document.startViewTransition(update);

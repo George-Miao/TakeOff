@@ -1,14 +1,14 @@
 .tp-root {
   container: track / inline-size;
   display: grid;
-  gap: 10px;
+  gap: var(--space-125);
   min-width: 0;
-  color: var(--ink);
+  color: var(--color-text);
 }
 .tp-root .icon-btn {
-  background: var(--bg);
+  background: var(--surface-page);
   border-color: transparent;
-  color: var(--blue);
+  color: var(--color-text-brand);
 }
 .tp-observation .icon-btn:first-of-type {
   margin-left: auto;
@@ -17,17 +17,17 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-100);
 }
 .tp-observation {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-100);
   white-space: nowrap;
-  font-size: clamp(0.8rem, 5cqi, 0.88rem);
+  font-size: clamp(var(--font-size-caption), 5cqi, var(--font-size-small));
 }
 .tp-root .tf-detail-row {
-  gap: 4px;
+  gap: var(--space-050);
 }
 .tp-heading {
   flex: 1;
@@ -42,7 +42,7 @@
 @container track-heading (width >= 205px) {
   .tp-heading .tf-detail-meta::before {
     content: ' · ';
-    color: var(--muted);
+    color: var(--color-text-subtle);
   }
 }
 @container track-heading (width < 205px) {
@@ -52,92 +52,92 @@
 }
 .tp-root .tp-recording,
 .tp-root .tp-ready {
-  color: var(--green);
+  color: var(--color-text-positive);
 }
 .tp-root .tp-review,
 .tp-root .tp-failed {
-  color: #88510b;
+  color: var(--color-text-warning);
 }
 @container track (width < 300px) {
   .tp-observation {
-    gap: 4px;
+    gap: var(--space-050);
   }
   .tp-root .tf-detail-row h3 {
-    font-size: 1.05rem;
+    font-size: var(--font-size-lead);
   }
   .tp-root .tf-detail-meta {
-    font-size: 0.81rem;
+    font-size: var(--font-size-caption);
   }
 }
 .tp-root p {
-  font-size: 0.86rem;
+  font-size: var(--font-size-small);
   margin: 0;
-  color: var(--muted);
-  line-height: 1.5;
+  color: var(--color-text-subtle);
+  line-height: var(--font-leading-body);
   overflow-wrap: anywhere;
 }
 .tp-root .error {
-  color: var(--red);
+  color: var(--color-text-danger);
 }
 .tp-root .tp-help {
-  font-size: 0.78rem;
+  font-size: var(--font-size-caption);
 }
 .tp-confirm,
 .tp-choice {
-  font-size: 0.88rem;
+  font-size: var(--font-size-small);
 }
 .tp-observation > span {
-  color: var(--arrival);
-  font-weight: 640;
+  color: var(--color-text-accent);
+  font-weight: var(--font-weight-strong);
 }
 .tp-choice + .tp-choice {
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
+  border-top: var(--border-width) solid var(--color-border);
+  padding-top: var(--space-150);
 }
 .tp-fix {
   display: flex;
-  gap: 6px;
+  gap: var(--space-075);
   align-items: baseline;
 }
 .tp-fix svg {
   flex: none;
   align-self: flex-start;
-  margin-top: 3px;
-  color: var(--muted);
+  margin-top: var(--space-050);
+  color: var(--color-text-subtle);
 }
 .tp-choices {
   padding: 0;
   margin: 0;
   list-style: none;
   display: grid;
-  gap: 10px;
+  gap: var(--space-125);
 }
 .tp-choice {
   display: grid;
-  gap: 4px;
+  gap: var(--space-050);
   min-width: 0;
 }
 .tp-choice .tp-controls,
 .tp-confirm .tp-controls {
-  margin-top: 9px;
+  margin-top: var(--space-125);
 }
 .tp-preview {
   height: 230px;
   position: relative;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   overflow: hidden;
-  margin-top: 8px;
-  background: var(--navy);
+  margin-top: var(--space-100);
+  background: var(--surface-sky);
 }
 .tp-controls .btn {
-  font-size: 0.83rem;
+  font-size: var(--font-size-caption);
 }
 .tp-root input[hidden] {
   display: none;
 }
 @media (max-width: 480px) {
   .tp-controls {
-    gap: 6px;
+    gap: var(--space-075);
   }
   .tp-controls .btn {
     flex: 1 1 auto;

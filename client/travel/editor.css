@@ -8,22 +8,22 @@
 }
 .tf-entry h3,
 .tf-lookup-form h3 {
-  color: var(--ink);
-  font-size: 1.02rem;
-  letter-spacing: -0.015em;
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  letter-spacing: var(--font-tracking-tight);
   margin: 0;
 }
 .tf-entry small,
 .tf-lookup-form small {
-  font-weight: 470;
-  font-size: 0.79rem;
-  line-height: 1.45;
+  font-weight: var(--font-weight-medium);
+  font-size: var(--font-size-caption);
+  line-height: var(--font-leading-body);
 }
 .tf-entry small {
-  color: var(--muted);
+  color: var(--color-text-subtle);
 }
 .tf-entry h3 small {
-  margin-left: 4px;
+  margin-left: var(--space-050);
   font-family: var(--font-body);
 }
 .tf-form-reset,
@@ -32,7 +32,7 @@
 .tf-results {
   min-inline-size: 0;
   display: grid;
-  gap: 16px;
+  gap: var(--space-200);
   grid-template-columns: minmax(0, 1fr);
 }
 .tf-form-reset {
@@ -57,49 +57,49 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: 12px;
+  gap: var(--space-150);
 }
 .tf-pair-swap {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: 8px;
+  gap: var(--space-100);
 }
 .tf-swap {
-  margin-top: 26px;
+  margin-top: var(--space-350);
 }
 .tf-modes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-radius: calc(var(--radius-control) + 4px);
-  background: var(--soft);
-  padding: 4px;
-  gap: 3px;
+  border-radius: var(--radius-menu);
+  background: var(--color-background-neutral);
+  padding: var(--space-050);
+  gap: var(--space-050);
 }
 .tf-modes > button {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  transition: color 160ms, background-color 160ms, box-shadow 160ms;
+  gap: var(--space-075);
+  min-height: var(--size-control);
+  transition: color var(--duration-feedback), background-color var(--duration-feedback), box-shadow var(--duration-feedback);
   appearance: none;
   background: transparent;
   font: inherit;
-  font-size: 0.9rem;
-  font-weight: 620;
-  color: var(--muted);
-  border: 1px solid transparent;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-subtle);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
-  padding: 10px 6px;
+  padding: var(--space-125) var(--space-075);
   cursor: pointer;
 }
 .tf-modes > button:hover {
-  color: var(--ink);
+  color: var(--color-text);
 }
 .tf-modes > [aria-pressed='true'] {
-  color: var(--blue);
-  background: var(--surface);
-  border-color: var(--line);
-  box-shadow: 0 1px 2px #102a460d, 0 3px 8px #102a4610;
+  color: var(--color-text-brand);
+  background: var(--surface-panel);
+  border-color: var(--color-border);
+  box-shadow: var(--shadow-control);
 }
 .tf-modes > button:disabled {
   cursor: progress;
@@ -118,15 +118,15 @@
 }
 .tf-suggestions > [role='option'] {
   grid-template-columns: max-content minmax(0, 1fr);
-  font-size: 0.83rem;
+  font-size: var(--font-size-caption);
 }
 .tf-results {
-  margin-top: 18px;
-  gap: 10px;
+  margin-top: var(--space-225);
+  gap: var(--space-125);
 }
 .tf-results p {
   margin: 0;
-  font-size: 0.93rem;
+  font-size: var(--font-size-label);
 }
 .tf-allowance {
   display: grid;
@@ -135,30 +135,30 @@
   height: 36px;
   padding: 0;
   margin-inline: -4px auto;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   outline-offset: 0;
-  color: var(--muted);
+  color: var(--color-text-subtle);
 }
 .tf-allowance:is(:hover, :focus-visible, [data-popup-open]) {
-  color: var(--blue);
-  background: var(--soft);
+  color: var(--color-text-brand);
+  background: var(--color-background-neutral-hovered);
 }
 .tf-allowance-tip {
   max-width: min(24rem, var(--available-width));
-  padding: 10px 14px;
+  padding: var(--space-125) var(--space-175);
   border-radius: var(--radius-control);
-  background: var(--navy);
-  color: white;
+  background: var(--surface-sky);
+  color: var(--color-text-inverse);
   box-shadow: var(--shadow-raised);
-  font-size: 0.88rem;
-  font-weight: 500;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
   text-align: center;
   text-wrap: balance;
 }
 .tf-allowance-arrow {
   width: 9px;
   height: 9px;
-  background: var(--navy);
+  background: var(--surface-sky);
   rotate: 45deg;
 }
 .tf-allowance-arrow[data-side='top'] {
@@ -172,20 +172,20 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-100);
 }
 .tf-entry-title strong {
   font-family: var(--font-display);
-  font-size: 0.91rem;
+  font-size: var(--font-size-label);
 }
 .tf-entry-title .btn.quiet {
-  padding-inline: 4px;
+  padding-inline: var(--space-050);
 }
 .tf-schedule,
 .tf-extra {
-  border-top: 1px solid var(--line);
-  padding-top: 18px;
-  gap: 13px;
+  border-top: var(--border-width) solid var(--color-border);
+  padding-top: var(--space-225);
+  gap: var(--space-175);
 }
 .tf-schedule > small {
   margin-top: -6px;
@@ -195,114 +195,114 @@
   align-items: end;
 }
 .tf-event > span {
-  font-size: 0.86rem;
-  font-weight: 580;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
   align-self: center;
 }
 .tf-more-times summary {
-  color: var(--blue);
-  font-size: 0.88rem;
+  color: var(--color-text-brand);
+  font-size: var(--font-size-small);
   cursor: pointer;
-  font-weight: 600;
-  padding: 7px 0;
+  font-weight: var(--font-weight-semibold);
+  padding: var(--space-100) 0;
 }
 .tf-more-times .tf-event {
-  margin: 10px 0;
+  margin: var(--space-125) 0;
 }
 .tf-check {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-150);
   min-height: 50px;
   cursor: pointer;
-  font-weight: 620;
-  font-size: 0.94rem;
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-label);
 }
 .tf-check > svg {
-  color: var(--muted);
+  color: var(--color-text-subtle);
 }
 .tf-check small,
 .tf-suggestion small {
   display: block;
-  margin-top: 3px;
+  margin-top: var(--space-050);
 }
 .tf-check input[type='checkbox'] {
   width: 20px;
   height: 20px;
-  accent-color: var(--blue);
+  accent-color: var(--color-background-brand);
   margin: 0;
   cursor: pointer;
 }
 .tf-suggestion {
   display: flex;
-  gap: 10px;
+  gap: var(--space-125);
   align-items: center;
   flex-wrap: wrap;
-  background: var(--soft);
-  padding: 12px;
-  border-radius: 13px;
-  font-size: 0.86rem;
+  background: var(--color-background-neutral);
+  padding: var(--space-150);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-small);
 }
 .tf-suggestion > div {
   flex: 1 1 160px;
 }
 .tf-suggestion > svg {
-  color: var(--muted);
+  color: var(--color-text-subtle);
 }
 .tf-delete {
   display: grid;
-  gap: 10px;
-  padding: 14px;
-  border-radius: 13px;
-  background: #fff1f3;
-  color: #882039;
-  font-size: 0.9rem;
+  gap: var(--space-125);
+  padding: var(--space-175);
+  border-radius: var(--radius-control);
+  background: var(--color-background-danger);
+  color: var(--color-text-danger);
+  font-size: var(--font-size-label);
 }
 .tf-submit {
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
+  padding-top: var(--space-200);
+  border-top: var(--border-width) solid var(--color-border);
 }
 @container tf-form (max-width: 470px) {
   .tf-form-reset :is(input:not([type='checkbox']), .dropdown, textarea) {
-    font-size: 1rem;
-    padding-inline: 9px;
+    font-size: var(--font-size-body);
+    padding-inline: var(--space-125);
   }
   .tf-form-reset .notes-input textarea {
-    padding-inline: 4px;
+    padding-inline: var(--space-050);
   }
   .tf-pair,
   .tf-event {
-    column-gap: 8px;
+    column-gap: var(--space-100);
   }
   .tf-pair-swap {
-    gap: 4px;
+    gap: var(--space-050);
   }
   .tf-modes > button {
-    font-size: 0.83rem;
+    font-size: var(--font-size-caption);
   }
   .tf-event {
     grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-    gap: 8px;
+    gap: var(--space-100);
   }
   .tf-event > :first-child {
     grid-column: 1 / -1;
   }
   .tf-more-times .tf-event {
-    margin-block: 16px;
+    margin-block: var(--space-200);
   }
   .tf-form-reset .tf-actions .btn {
-    font-size: 0.85rem;
-    padding-inline: 11px;
+    font-size: var(--font-size-small);
+    padding-inline: var(--space-150);
   }
 }
 @container tf-form (max-width: 400px) {
   .tf-modes > button {
     flex-direction: column;
-    gap: 4px;
-    padding: 8px 2px;
-    font-size: clamp(0.76rem, 4cqi, 0.83rem);
-    line-height: 1.3;
+    gap: var(--space-050);
+    padding: var(--space-100) var(--space-025);
+    font-size: clamp(var(--font-size-micro), 4cqi, var(--font-size-caption));
+    line-height: var(--font-leading-compact);
   }
 }
 @container tf-form (max-width: 335px) {

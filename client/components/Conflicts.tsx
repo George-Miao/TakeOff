@@ -52,7 +52,7 @@ export function Conflicts({
   if (!list.length)
     return (
       <div className="empty-state" role="status">
-        <CheckCircle2 size={32} color="var(--green)" aria-hidden />
+        <CheckCircle2 size={32} color="var(--color-text-positive)" aria-hidden />
         <h3>All conflicts resolved.</h3>
       </div>
     );

@@ -1,7 +1,7 @@
 .tf-route-name {
   font-family: var(--font-display);
-  font-weight: 700;
-  letter-spacing: -0.032em;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--font-tracking-heading);
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
@@ -9,42 +9,42 @@
   width: 1.02em;
   height: 1.02em;
   vertical-align: -0.15em;
-  color: var(--muted);
+  color: var(--color-text-subtle);
 }
 [data-side='departure'] {
-  --leg-color: var(--departure);
+  --leg-color: var(--color-flight-departure);
 }
 [data-side='arrival'] {
-  --leg-color: var(--arrival);
+  --leg-color: var(--color-flight-arrival);
 }
 .tf-direction {
   width: 1.25em;
   height: 1.25em;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   padding: 0.13em;
   background: var(--clock, var(--leg-color));
-  color: white;
+  color: var(--color-text-inverse);
 }
 .tf-number {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-075);
   min-width: 0;
 }
 .tf-logo {
   flex: none;
   width: 18px;
   height: 18px;
-  border-radius: 3px;
+  border-radius: var(--radius-tiny);
   background: url('./airlines.webp') no-repeat;
 }
 .tf-number svg {
-  color: var(--muted);
+  color: var(--color-text-subtle);
   fill: currentColor;
   stroke-width: 1.4;
 }
 .tf-number b {
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
 }
 .tf-designator {
   flex: none;
@@ -60,81 +60,68 @@
   display: grid;
   align-content: center;
   justify-items: center;
-  gap: 2px;
+  gap: var(--space-025);
   min-width: 3em;
-  color: var(--muted);
-  font-size: 0.76rem;
-  font-weight: 550;
-  line-height: 1.2;
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-label);
+  line-height: var(--font-leading-heading);
 }
 .tf-calendar span {
-  color: var(--departure);
+  color: var(--color-text-information);
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-weight: 720;
+  letter-spacing: var(--font-tracking-caps);
+  font-weight: var(--font-weight-bold);
 }
 .tf-calendar b {
-  color: var(--ink);
+  color: var(--color-text);
   font-family: var(--font-display);
   font-size: 2.2em;
-  line-height: 1.08;
-  letter-spacing: -0.035em;
-  font-weight: 690;
-}
-.tf-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 650;
-  font-size: 0.81rem;
-  line-height: 1.3;
-  letter-spacing: -0.005em;
-  color: var(--ink);
-  background: var(--soft);
-  padding: 5px 10px;
-  border-radius: 100px;
+  line-height: var(--font-leading-tight);
+  letter-spacing: var(--font-tracking-heading);
+  font-weight: var(--font-weight-bold);
 }
 .tf-badge::before {
   content: '';
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: currentColor;
   flex-shrink: 0;
 }
 .tf-badge:is(.tf-unknown, .tf-skipped) {
-  color: var(--muted);
+  color: var(--color-text-subtle);
 }
 .tf-badge:is(.tf-planned, .tf-scheduled) {
-  background: var(--departure-soft);
-  color: var(--departure);
+  background: var(--color-background-information);
+  color: var(--color-text-information);
 }
 .tf-badge:is(.tf-departed, .tf-airborne) {
-  background: var(--arrival-soft);
-  color: var(--arrival);
+  background: var(--color-background-accent);
+  color: var(--color-text-accent);
 }
 .tf-badge:is(.tf-arrived, .tf-flown, .tf-boarding, .tf-landed) {
-  background: #e1f7ed;
-  color: var(--green);
+  background: var(--color-background-positive);
+  color: var(--color-text-positive);
 }
 .tf-badge:is(.tf-uncertain, .tf-review) {
-  background: var(--warn-soft);
-  color: var(--warn);
+  background: var(--color-background-warning);
+  color: var(--color-text-warning);
 }
 .tf-badge:is(.tf-delayed, .tf-canceled) {
-  background: #ffe3e6;
-  color: #a91f3a;
+  background: var(--color-background-danger);
+  color: var(--color-text-danger);
 }
 .tf-badge.tf-diverted {
-  background: var(--violet-soft);
-  color: var(--violet);
+  background: var(--color-background-discovery);
+  color: var(--color-text-discovery);
 }
 .tf-clock {
-  color: var(--clock, var(--leg-color, var(--ink)));
+  color: var(--clock, var(--leg-color, var(--color-text)));
 }
 [data-change='late'] {
-  --clock: var(--red);
+  --clock: var(--color-text-danger);
 }
 [data-change='early'] {
-  --clock: var(--green);
+  --clock: var(--color-text-positive);
 }

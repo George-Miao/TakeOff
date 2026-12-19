@@ -13,5 +13,5 @@
   scale: var(--code-scale) 1;
   width: calc(100% / var(--code-scale));
   max-width: none;
-  padding-inline: calc(13px / var(--code-scale));
+  padding-inline: calc(var(--space-175) / var(--code-scale));
 }

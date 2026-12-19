@@ -6,11 +6,18 @@
   aspect-ratio: 2 / 1;
   min-width: 0;
   overflow: hidden;
-  color: white;
-  background: radial-gradient(ellipse at center, var(--sky-glow), var(--navy) 75%);
+  color: var(--color-text-inverse);
+  background: radial-gradient(ellipse at center, var(--surface-sky-glow), var(--surface-sky) 75%);
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+:root {
+  --stars:
+    radial-gradient(circle at 17px 27px, #ffffff80 0.6px, transparent 1.1px) 0 0 / 193px 149px,
+    radial-gradient(circle at 61px 11px, #ffffff55 0.45px, transparent 0.95px) 0 0 / 139px 93px,
+    radial-gradient(circle at 31px 63px, #ffffff38 0.65px, transparent 1px) 0 0 / 111px 119px;
 }
 
 .tg-globe::before {
@@ -18,10 +25,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background:
-    radial-gradient(circle at 17px 27px, #ffffff80 0.6px, transparent 1.1px) 0 0 / 193px 149px,
-    radial-gradient(circle at 61px 11px, #ffffff55 0.45px, transparent 0.95px) 0 0 / 139px 93px,
-    radial-gradient(circle at 31px 63px, #ffffff38 0.65px, transparent 1px) 0 0 / 111px 119px;
+  background: var(--stars);
 }
 
 .tg-orbit {
@@ -30,12 +34,12 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
-  color: var(--sky-text);
+  color: var(--color-text-inverse-subtle);
 }
 .tg-orbit > g {
   transform-origin: center;
   transform: rotate(25deg);
-  animation: orbit-in 1.25s var(--ease);
+  animation: orbit-in var(--duration-spin) var(--ease-standard);
 }
 @keyframes orbit-in {
   from {
@@ -63,7 +67,7 @@
   inset: 0;
   overflow: hidden;
   pointer-events: none;
-  font-size: 10px;
+  font-size: var(--font-size-pin);
   line-height: 20px;
   text-align: center;
 }
@@ -78,51 +82,51 @@
   position: absolute;
   top: 0;
   left: 0;
-  padding-inline: 7px;
-  border-radius: 6px;
-  background: #101923f2;
-  color: white;
-  transition: transform 220ms var(--ease);
+  padding-inline: var(--space-100);
+  border-radius: var(--radius-small);
+  background: var(--surface-overlay);
+  color: var(--color-text-inverse);
+  transition: transform var(--duration-move) var(--ease-standard);
 }
 
 .tg-globe > canvas:focus-visible,
 .tg-control:focus-visible {
-  outline: 2px solid white;
+  outline: var(--border-width-selected) solid var(--color-border-focused-inverse);
   outline-offset: -3px;
 }
 
 .tg-expanded {
   position: fixed;
   inset: 0;
-  z-index: 30;
+  z-index: var(--layer-fullscreen);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  background: var(--navy);
+  background: var(--surface-sky);
   clip-path: inset(0 round 0);
   transition:
-    transform 320ms var(--ease),
-    clip-path 320ms var(--ease),
-    opacity 120ms ease-out;
+    transform var(--duration-expand) var(--ease-standard),
+    clip-path var(--duration-expand) var(--ease-standard),
+    opacity var(--duration-quick) var(--ease-fade);
 }
 .tg-expanded[data-ending-style] {
-  transition-duration: 240ms, 240ms, 90ms;
+  transition-duration: var(--duration-move), var(--duration-move), var(--duration-quick);
 }
 .tg-control {
   position: absolute;
-  border: 1px solid #ffffff38;
-  background: #101923e6;
-  box-shadow: inset 0 1px #ffffff0d, 0 4px 16px #0002;
+  border: var(--border-width) solid var(--color-border-inverse);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-overlay);
   right: 10px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--size-control);
+  height: var(--size-control);
   min-height: 0;
   padding: 0;
-  color: var(--sky-text);
+  color: var(--color-text-inverse-subtle);
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 160ms;
+  transition: background-color var(--duration-feedback);
 }
 
 .tg-expand {
@@ -135,11 +139,11 @@
   bottom: 10px;
 }
 .tg-control:is(:hover, :focus-visible) {
-  background: var(--blue);
-  color: white;
+  background: var(--color-background-brand);
+  color: var(--color-text-inverse);
 }
 .tg-control:active {
-  background: var(--muted);
+  background: var(--color-background-neutral-strong);
 }
 
 :is(.login-globe, .tf-world, .lb-map, .tf-map-surface) .tg-globe {
