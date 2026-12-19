@@ -112,6 +112,21 @@ function gateFor(flight: Leg, side: 'departure' | 'arrival', report?: Report) {
   if (!flight.divertedTo && report?.status !== 'diverted') return flight.arrivalGate;
 }
 
+function GateBadge({ side, gate }: { side: 'departure' | 'arrival'; gate?: string }) {
+  const Icon = side === 'departure' ? PlaneTakeoff : PlaneLanding;
+  return (
+    <b className={gate ? undefined : 'tf-gate-empty'} title={side === 'departure' ? 'Departure gate' : 'Arrival gate'}>
+      <Icon size={16} aria-hidden />
+      <span className="visually-hidden">Gate {gate ? '' : 'unavailable'}</span>
+      {gate ? <strong>{gate}</strong> : (
+        <svg className="tf-gate-placeholder" aria-hidden viewBox="0 0 16 4">
+          <path d="M0 2h7m2 0h7" stroke="currentColor" strokeWidth="2" />
+        </svg>
+      )}
+    </b>
+  );
+}
+
 function TimeBlock({
   side,
   event,
@@ -159,18 +174,17 @@ function TimeBlock({
         )}
       </div>
       <div className="tf-gate">
-        {gate ? (
-          <b>Gate <strong>{gate}</strong></b>
-        ) : (
-          <b className="tf-gate-empty">
-            Gate <span className="visually-hidden">unavailable</span>
-            <svg aria-hidden viewBox="0 0 16 4">
-              <path d="M0 2h7m2 0h7" stroke="currentColor" strokeWidth="2" />
-            </svg>
-          </b>
-        )}
+        <div className="tf-gate-badges">
+          <GateBadge side={side} gate={gate} />
+          {belt && (
+            <b title="Baggage belt">
+              <BaggageClaim size={16} aria-hidden />
+              <span className="visually-hidden">Belt </span>
+              <strong>{belt}</strong>
+            </b>
+          )}
+        </div>
         {terminal && <span title={`${terminal.source} terminal`}>{terminal.label}</span>}
-        {belt && <span><BaggageClaim size={16} aria-hidden /> Belt {belt}</span>}
       </div>
       {runway && (
         <RunwayTime event={runway} side={side} code={code} offsetFrom={local ? undefined : offsetFrom} />
@@ -457,7 +471,7 @@ function RowTime({ event, side, flight, report }: {
       {difference && <small className="tf-clock">{difference}</small>}
       {(gate || terminal) && (
         <small className="tf-row-boarding">
-          {gate && <b>Gate {gate}</b>}
+          {gate && <GateBadge side={side} gate={gate} />}
           {terminal && <span>{terminal.label}</span>}
         </small>
       )}
@@ -514,7 +528,7 @@ export function FlightRow({
           </span>
           {report && (
             <span className="tf-leg-update">
-              {'id' in flight && report.gate && <b>Gate {report.gate}</b>}
+              {'id' in flight && report.gate && <GateBadge side="departure" gate={report.gate} />}
               Updated {age(report.at, now)}
             </span>
           )}

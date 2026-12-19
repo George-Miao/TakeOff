@@ -403,8 +403,10 @@
   font-weight: var(--font-weight-medium);
   color: var(--color-text-subtle);
   text-align: right;
-  max-width: 30cqi;
-  overflow-wrap: anywhere;
+}
+.tf-gate-badges {
+  display: flex;
+  gap: var(--space-050);
 }
 .tf-gate b,
 .tf-leg-update b,
@@ -421,25 +423,19 @@
   border-radius: var(--radius-item);
   padding: var(--space-050) var(--space-125);
 }
-.tf-gate b {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-}
 .tf-gate .tf-gate-empty {
   color: var(--color-text-subtle);
   background: var(--color-background-neutral);
 }
-.tf-gate b :is(strong, svg) {
-  font-size: 1.24rem;
+.tf-gate b {
+  font-size: var(--font-size-heading);
   font-family: var(--font-display);
 }
 .tf-gate strong {
   letter-spacing: var(--font-tracking-heading);
   font-weight: var(--font-weight-strong);
 }
-.tf-gate-empty svg {
+.tf-gate-placeholder {
   width: 0.75em;
   height: 1lh;
 }
@@ -626,11 +622,8 @@
     gap: var(--space-075);
   }
   .tf-gate b {
-    padding: 4px 7px;
-    font-size: 0.75rem;
-  }
-  .tf-gate b :is(strong, svg) {
-    font-size: 1.08rem;
+    padding: var(--space-050) var(--space-075);
+    font-size: var(--font-size-lead);
   }
 }
 @container tf-board (max-width: 310px) {
@@ -1174,8 +1167,7 @@ div.tf-leg {
   grid-row: 4;
   justify-items: start;
   text-align: left;
-  padding-top: 12px;
-  max-width: none;
+  padding-top: var(--space-150);
 }
 .tf-runway {
   grid-row: 5;
