@@ -58,4 +58,6 @@ The development shell disables automatic track downloads by default. Run `TRACKS
 
 Run `bun run storybook` and open [127.0.0.1:6006](http://127.0.0.1:6006). Browse design tokens, components and views. Choose **Controls > Scenario** to switch examples and replay their interactions without leaving the story. Stories use synthetic flights and a fixed clock. No app server, provider keys or personal logbook are needed.
 
+Open **Design Token > All tokens** to search by name or value, filter by role and preview the app's CSS variables. Switch the viewport to see responsive values. Define shared roles in `client/styles/tokens.css` and use `var(--…)` in components. Keep illustration details and layout geometry local.
+
 `bun run build-storybook` writes a standalone catalog to `storybook-static/`. Serve that directory as a static site.
