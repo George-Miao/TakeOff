@@ -5,6 +5,7 @@ addons.setConfig({
   theme: create({
     base: 'light',
     brandTitle: 'TakeOff',
+    brandImage: './mark.svg',
     brandUrl: './',
     brandTarget: '_self',
     colorPrimary: '#304e8e',

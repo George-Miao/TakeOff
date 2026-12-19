@@ -18,6 +18,9 @@ const config: StorybookConfig = {
   features: { sidebarOnboardingChecklist: false },
   addons: ['@storybook/addon-a11y'],
   core: { disableTelemetry: true },
+  managerHead: (head) => `${head}
+    <link rel="icon" type="image/svg+xml" href="./mark.svg" />
+    <style>.sidebar-container img[src="./mark.svg"] { width: 36px; height: 36px; }</style>`,
   // Serve the same resources as the app, never its index.html or offline worker.
   staticDirs: [
     '../public/mark.svg',
