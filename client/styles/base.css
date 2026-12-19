@@ -345,6 +345,9 @@ svg {
 .map-content {
   display: contents;
 }
+.app-shell {
+  display: contents;
+}
 .app-bar {
   --morph: var(--duration-layout) var(--ease-standard);
   z-index: var(--layer-navigation);
@@ -1299,6 +1302,90 @@ footer.app-about {
 }
 .login-form .error {
   margin: var(--space-150) 0;
+}
+@media (min-width: 840px) {
+  .app-shell:has(> .main > .map-page) {
+    --margin: clamp(14px, 1.7vw, 28px);
+    --window: clamp(440px, 41vw, 640px);
+    position: fixed;
+    inset: max(var(--margin), env(safe-area-inset-top)) auto max(var(--margin), env(safe-area-inset-bottom)) max(var(--margin), env(safe-area-inset-left));
+    width: var(--window);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    border-radius: var(--radius-hero);
+    background: var(--surface-page);
+    box-shadow: var(--shadow-window);
+    animation: fade var(--duration-move) var(--ease-standard);
+  }
+  body:has(.app-shell > .main > .map-page) {
+    background: var(--stars), radial-gradient(ellipse at 72% 50%, var(--surface-sky-glow), var(--surface-sky) 65%);
+  }
+  .app-shell:has(.map-page) .wrap {
+    padding-inline: clamp(var(--space-200), 1.5vw, var(--space-300));
+  }
+  .app-shell:has(.map-page) .main {
+    padding-block: var(--space-section);
+  }
+  .app-shell:has(.map-page) header.app-bar {
+    padding-top: 0;
+  }
+  .app-shell:has(.map-page) .app-bar > .wrap:has(nav) {
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas: 'brand tabs tools';
+    justify-items: center;
+  }
+  .app-shell:has(.map-page) .brand {
+    font-size: var(--font-size-subheading);
+    gap: var(--space-075);
+  }
+  .app-shell:has(.map-page) nav a {
+    flex-direction: column;
+    font-size: var(--font-size-caption);
+    gap: var(--space-025);
+    padding: var(--space-050);
+  }
+  .app-shell:has(.map-page) .flight-actions .btn {
+    padding-inline: 0;
+    gap: 0;
+  }
+  .app-shell:has(.map-page) .flight-actions .btn span {
+    max-width: 0;
+  }
+  .app-shell:has(.map-page) .flight-actions {
+    padding-left: 0;
+    gap: var(--space-050);
+  }
+  .app-shell:has(.map-page) nav + .profile-tag {
+    max-width: min(240px, var(--window) - 300px);
+  }
+  /* Transforms would anchor the fixed globe to the scrolling page. */
+  .app-shell .main > .map-page:not(.skeleton) {
+    animation-name: fade;
+  }
+  .map-page > .tf-overview,
+  .map-page :is(.tf-world, .lb-map) > .tg-globe {
+    position: fixed;
+    inset: var(--margin) max(var(--margin), env(safe-area-inset-right)) var(--margin) calc(var(--window) + 2 * var(--margin));
+    place-self: stretch;
+    width: auto;
+    height: auto;
+    min-height: 0;
+    animation: fade var(--duration-expand) var(--ease-standard);
+  }
+  .map-page .tf-overview > .tg-globe {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    aspect-ratio: auto;
+    background: transparent;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .map-page .tg-globe::before {
+    content: none;
+  }
 }
 @media (max-width: 920px) {
   .wrap {

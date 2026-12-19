@@ -23,7 +23,7 @@ function Stop() {
 
 function FlightsSkeleton() {
   return (
-    <div className="map-page tf-layout tf-columns skeleton" aria-hidden>
+    <div className="map-page tf-layout skeleton" aria-hidden>
       <div className="tf-section tf-overview">
         <div className="tf-section-head"><Bar width={70} height={18} /><Bar width={52} /></div>
         <div className="tg-globe sk-map" />
@@ -144,7 +144,7 @@ export function PageSkeleton({ page }: { page: string }) {
 export function OpeningSkeleton() {
   const { pathname } = useLocation();
   return (
-    <div className="sk-opening">
+    <div className="app-shell sk-opening">
       <header className="app-bar" aria-hidden>
         <div className="wrap row between"><Brand /><Bar width="32%" height={44} /><Bar width={120} height={42} /></div>
       </header>

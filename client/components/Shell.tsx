@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import { BookOpen, Globe2, PlaneTakeoff, Settings2 } from 'lucide-react';
 import { paths } from '@shared/navigation';
@@ -39,8 +39,10 @@ export function Shell({ mobile, page, actions, profile, children }: {
   profile?: { name?: string; avatar?: string; showTabs: boolean };
   children: ReactNode;
 }) {
+  const shell = useRef<HTMLDivElement>(null);
   useEffect(() => {
     window.scrollTo(0, 0);
+    shell.current?.scrollTo(0, 0);
   }, [page]);
   const Bar = mobile ? 'footer' : 'header';
   const tabs = profile ? publicTabs : ownerTabs;
@@ -66,7 +68,7 @@ export function Shell({ mobile, page, actions, profile, children }: {
     </nav>
   );
   return (
-    <>
+    <div ref={shell} className="app-shell">
       {(!mobile || navigation) && (
         <Bar className="app-bar" data-compact={mobile || undefined} ref={!mobile && navigation ? trackHeader : null}>
           <div className="wrap row between">
@@ -83,7 +85,7 @@ export function Shell({ mobile, page, actions, profile, children }: {
       <main className="wrap main" ref={mobile && page !== paths.settings ? trackMapOverlap : null}>
         <GlobeAccessory value={mobile ? identity : null}>{children}</GlobeAccessory>
       </main>
-    </>
+    </div>
   );
 }
 

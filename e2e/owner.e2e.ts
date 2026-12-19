@@ -80,6 +80,7 @@ test('the compact header keeps its controls accessible and expands on returning 
   const tabs = owner.getByRole('navigation', { name: 'Main' });
   const flights = tabs.getByRole('link', { name: 'Flights' });
   await tabs.getByRole('link', { name: 'Settings' }).click();
+  await currentPage(owner, 'Settings');
   await expect(flights.getByText('Flights')).toBeVisible();
   await owner.mouse.wheel(0, 340);
   await expect(flights.getByText('Flights')).toBeHidden();

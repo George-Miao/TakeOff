@@ -19,7 +19,7 @@
   animation-duration: var(--duration-layout);
   animation-timing-function: var(--ease-standard);
 }
-#root:has(.lb) > footer.app-bar {
+.app-shell:has(.lb) > footer.app-bar {
   view-transition-name: lb-tabs;
 }
 ::view-transition-group(lb-tabs) {
@@ -551,6 +551,20 @@
   }
   .lb-open:hover .lb-entry-route {
     color: var(--color-text-brand);
+  }
+}
+@media (min-width: 840px) {
+  :root:has(.lb.map-page) {
+    overflow-y: auto;
+  }
+  .map-page .lb-map {
+    display: block;
+  }
+  .map-page .lb-summary {
+    padding: var(--space-300);
+  }
+  .map-page .lb-map::after {
+    content: none;
   }
 }
 @media (max-width: 760px) {

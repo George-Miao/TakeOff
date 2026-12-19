@@ -52,7 +52,7 @@ export function Flights(props: FlightActions | { trips: PublicLeg[][]; single?: 
   return (
     <>
       <h1 className="visually-hidden">Flights</h1>
-      <div className={`map-page tf-layout${focus ? ' tf-columns' : ''}`}>
+      <div className="map-page tf-layout">
         {focus ? (
           <section className="tf-section tf-overview" aria-labelledby="tf-routes">
             <div className="tf-section-head">
