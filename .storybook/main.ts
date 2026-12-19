@@ -8,12 +8,11 @@ const config: StorybookConfig = {
   },
   stories: ['../stories/**/*.stories.tsx'],
   storySorts: [{
+    method: 'alphabetical',
     order: [
+      'Design Token', ['All tokens', 'Victor Mono', 'Martian Mono'],
+      'Components', ['Shared', 'Flights', 'Editor', 'Maps', 'Logbook', 'Import', 'Sync'],
       'Views', ['Flights', 'Logbook', 'Settings', 'Sign in', 'Public profile', 'Dashboard'],
-      'Flights', ['Board', 'Detail', 'Itinerary', 'Row', 'Timeline', 'Review'],
-      'Tracking', 'Logbook', 'Forms',
-      'Import', ['Upload', 'Preview', 'Review row', 'Correction', 'Confirmation'],
-      'Components',
     ],
   }],
   features: { sidebarOnboardingChecklist: false },

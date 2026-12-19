@@ -3,9 +3,10 @@ import { useLocation } from 'react-router';
 import { paths } from '@shared/navigation';
 import { About, Brand, MissingPage, Shell } from '@/components/Shell';
 import { phone } from './scenes';
+import { scenarios } from './scenarios';
 
 const meta = {
-  title: 'Components/Shell', component: Shell,
+  title: 'Components/Shared/Shell', component: Shell,
   subcomponents: { About, Brand },
   args: { mobile: false, page: paths.flights, children: <About /> },
   render: function Navigation(args) {
@@ -15,18 +16,23 @@ const meta = {
 } satisfies Meta<typeof Shell>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Owner: Story = {};
-export const MobileTabs: Story = { args: { mobile: true }, globals: phone, parameters: { path: paths.settings } };
-export const PublicTabs: Story = {
-  args: { profile: { name: 'Morgan Lee', showTabs: true } }, parameters: { path: paths.profile },
-};
-export const SharedPageOnly: Story = {
-  args: { profile: { name: 'Morgan Lee', showTabs: false } }, parameters: { path: paths.profile },
-};
-export const SharedMobile: Story = {
-  args: { profile: { name: 'Morgan Lee', showTabs: true }, mobile: true }, globals: phone, parameters: { path: paths.profileLogbook },
-};
-export const PageNotFound: Story = { render: () => <MissingPage /> };
-export const Wordmark: Story = { render: () => <Brand />, parameters: { layout: 'centered' } };
-export const AboutHeader: Story = { render: () => <About as="header" />, globals: phone };
-export const AboutFooter: Story = { render: () => <About /> };
+
+const examples = {
+  Owner: {},
+  MobileTabs: { args: { mobile: true }, globals: phone, parameters: { path: paths.settings } },
+  PublicTabs: {
+    args: { profile: { name: 'Morgan Lee', showTabs: true } }, parameters: { path: paths.profile },
+  },
+  SharedPageOnly: {
+    args: { profile: { name: 'Morgan Lee', showTabs: false } }, parameters: { path: paths.profile },
+  },
+  SharedMobile: {
+    args: { profile: { name: 'Morgan Lee', showTabs: true }, mobile: true }, globals: phone, parameters: { path: paths.profileLogbook },
+  },
+  PageNotFound: { render: () => <MissingPage /> },
+  Wordmark: { render: () => <Brand />, parameters: { layout: 'centered' } },
+  AboutHeader: { render: () => <About as="header" />, globals: phone },
+  AboutFooter: { render: () => <About /> },
+} satisfies Record<string, Story>;
+
+export const Playground = { name: 'Shell', ...scenarios(examples) };

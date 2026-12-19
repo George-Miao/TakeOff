@@ -9,6 +9,7 @@ import { pending } from './store';
 import { applyEdits, dialog, diverted, expandTimes, onward, overnight, portal, press, unlisted } from './editor';
 import { airportInput, byNumber, byRoute, fillSearch, historical, search, searchResults } from './editorSearch';
 import { EditorDialog } from './EditorFrame';
+import { scenarios } from './scenarios';
 
 function FlightSession(props: ComponentProps<typeof FlightEditor>) {
   const [record, setRecord] = useState(props.flight);
@@ -32,11 +33,10 @@ function FlightSession(props: ComponentProps<typeof FlightEditor>) {
 }
 
 const meta = {
-  title: 'Forms/Flight editor',
+  title: 'Components/Editor/Flight editor',
   component: FlightEditor,
   parameters: {
     layout: 'padded',
-    controls: { include: ['online', 'searchEnabled'] },
     ...searchResults('FlightAware'),
   },
   args: { ...actions({ flights: [] }), searchEnabled: true, close: fn() },
@@ -61,142 +61,6 @@ async function choose(canvasElement: HTMLElement, query: Search = byNumber, numb
   return form;
 }
 
-export const AddFlight: Story = {};
-export const SearchAllowance: Story = {
-  play: async ({ canvasElement }) => {
-    const form = await dialog(canvasElement);
-    await userEvent.hover(form.getByRole('button', { name: 'Search allowance' }));
-    await portal(canvasElement).findByRole('tooltip');
-  },
-};
-export const NoServerKey: Story = { args: { searchEnabled: false } };
-export const OfflineManualEntry: Story = { args: { online: false } };
-export const OfflineSearch: Story = {
-  args: { online: false },
-  play: async ({ canvasElement }) => press(await dialog(canvasElement), 'Back to search'),
-};
-export const ManualEntry: Story = {
-  play: async ({ canvasElement }) => { await manual(canvasElement); },
-};
-export const ManualFromNumber: Story = {
-  play: async ({ canvasElement }) => { await manual(canvasElement, byNumber); },
-};
-export const PastManualFlight: Story = {
-  play: async ({ canvasElement }) => {
-    const form = await manual(canvasElement, { ...byRoute, date: historical.date });
-    await form.findByRole('button', { name: 'Add as arrived' });
-  },
-};
-export const ReviewByNumber: Story = {
-  play: async ({ canvasElement }) => { await choose(canvasElement); },
-};
-export const ReviewByRoute: Story = {
-  parameters: searchResults('AeroDataBox'),
-  play: async ({ canvasElement }) => { await choose(canvasElement, byRoute, /BA112/); },
-};
-export const PastResultNeedsReview: Story = {
-  play: async ({ canvasElement }) => {
-    const form = await choose(canvasElement, historical);
-    const record = await form.findByRole('combobox', { name: 'Your flight record' });
-    await expect(record).toHaveTextContent('Review');
-  },
-};
-export const ReturnToResults: Story = {
-  play: async ({ canvasElement }) => {
-    const form = await choose(canvasElement, byRoute);
-    await press(form, 'Back to search');
-    await form.findByRole('button', { name: /BA178/ });
-  },
-};
-export const PossibleDuplicate: Story = {
-  args: { flights: connection },
-  play: async ({ canvasElement }) => {
-    const form = await choose(canvasElement);
-    const warning = await form.findByText(/A flight with this number/);
-    warning.scrollIntoView({ block: 'center' });
-  },
-};
-export const TripSettings: Story = {
-  args: { flights: [onward] },
-  play: async ({ canvasElement }) => {
-    await press(await choose(canvasElement), 'Trip settings');
-    const trip = await dialog(canvasElement, 'Trip settings');
-    await trip.findByRole('button', { name: 'Join trip' });
-  },
-};
-export const AppliedTripSettings: Story = {
-  args: { flights: [onward] },
-  play: async ({ canvasElement }) => {
-    const form = await choose(canvasElement);
-    await press(form, 'Trip settings');
-    const trip = await dialog(canvasElement, 'Trip settings');
-    await press(trip, 'Join trip');
-    const hide = trip.getByRole('checkbox', { name: /Hide trip/ });
-    await userEvent.click(hide);
-    await press(trip, 'Apply');
-    await waitFor(() => expect(hide).not.toBeInTheDocument());
-    await press(form, 'Trip settings');
-    const applied = await dialog(canvasElement, 'Trip settings');
-    await expect(applied.getByRole('checkbox', { name: /Hide trip/ })).toBeChecked();
-  },
-};
-export const ConfirmedFlight: Story = {
-  play: async ({ canvasElement, canvas }) => {
-    await press(await choose(canvasElement), 'Confirm flight');
-    await canvas.findByRole('button', { name: 'Edit flight' });
-    await canvas.findByText('BA178');
-  },
-};
-
-export const EditFlight: Story = { args: { flight: connection[0] } };
-export const Overnight: Story = { args: { flight: overnight } };
-export const HistoricalAirports: Story = { args: { flight: unlisted } };
-export const ImportedRunwayEvents: Story = {
-  args: { flight: diverted },
-  play: async ({ canvasElement }) => expandTimes(await dialog(canvasElement)),
-};
-export const AllFlightDetails: Story = {
-  args: { flight: diverted },
-  play: async ({ canvasElement }) => {
-    const form = await dialog(canvasElement);
-    form.getByRole('textbox', { name: 'Notes' }).scrollIntoView({ block: 'center' });
-  },
-};
-export const OutcomeOptions: Story = {
-  args: { flight: review[0] },
-  play: async ({ canvasElement }) => {
-    const form = await dialog(canvasElement);
-    await userEvent.click(form.getByRole('combobox', { name: /Your flight record/ }));
-    await portal(canvasElement).findByRole('listbox', { name: 'Your flight record' });
-  },
-};
-export const MarkedAsArrived: Story = {
-  args: { flight: review[0] },
-  play: async ({ canvasElement, canvas }) => {
-    const form = await dialog(canvasElement);
-    await userEvent.click(form.getByRole('combobox', { name: /Your flight record/ }));
-    const option = await portal(canvasElement).findByRole('option', { name: 'Arrived' });
-    await userEvent.click(option);
-    await waitFor(() => expect(option).not.toBeVisible());
-    await press(form, 'Save changes');
-    await canvas.findByRole('button', { name: 'Edit flight' });
-    await canvas.findByText('Arrived');
-  },
-};
-export const Canceled: Story = { args: { flight: review[1] } };
-export const SkippedWithoutTimes: Story = { args: { flight: review[2] } };
-
-export const InvalidAirport: Story = {
-  play: async ({ canvasElement }) => {
-    const form = await manual(canvasElement);
-    const origin = form.getByRole('combobox', { name: 'From' });
-    await airportInput(form, 'From', 'XX');
-    await airportInput(form, 'To', 'LHR');
-    await press(form, 'Add flight');
-    await expect(origin).toBeInvalid();
-  },
-};
-
 function invalidTime(label: string, value: string, advanced = false): Story['play'] {
   return async ({ canvasElement }) => {
     const form = await dialog(canvasElement);
@@ -208,53 +72,7 @@ function invalidTime(label: string, value: string, advanced = false): Story['pla
   };
 }
 
-export const MissingArrivalDate: Story = {
-  args: { flight: overnight },
-  play: invalidTime('Arrival time date', ''),
-};
-export const ArrivalBeforeDeparture: Story = {
-  args: { flight: flight() },
-  play: invalidTime('Arrival time', '12:00'),
-};
-export const ActualArrivalBeforeDeparture: Story = {
-  args: { flight: diverted },
-  play: invalidTime('Actual arrival', '00:01', true),
-};
-export const ScheduledLandingBeforeTakeoff: Story = {
-  args: { flight: diverted },
-  play: invalidTime('Scheduled landing', '00:01', true),
-};
-export const LandingBeforeTakeoff: Story = {
-  args: { flight: diverted },
-  play: invalidTime('Landing', '00:01', true),
-};
-export const SpringForwardGap: Story = {
-  args: { flight: flight({ date: '2026-03-08', outcome: 'flown', departure: undefined, arrival: undefined }) },
-  play: invalidTime('Departure time', '02:30'),
-};
-export const RepeatedLocalHour: Story = {
-  args: { flight: flight({ date: '2025-11-02', outcome: 'flown', departure: undefined, arrival: undefined }) },
-  play: invalidTime('Departure time', '01:30'),
-};
-
 const failedSave = fn<FlightActions['save']>(async () => { throw new Error('Flight storage is not ready.'); });
-export const Saving: Story = {
-  args: { flight: connection[0], save: fn(pending) },
-  play: async ({ canvasElement }) => {
-    const form = await dialog(canvasElement);
-    await press(form, 'Save changes');
-    await form.findByRole('button', { name: /Saving/ });
-  },
-};
-export const SaveFailed: Story = {
-  args: { save: failedSave },
-  play: async ({ canvasElement }) => {
-    const form = await choose(canvasElement);
-    await press(form, 'Confirm flight');
-    const error = await form.findByRole('alert');
-    error.scrollIntoView({ block: 'center' });
-  },
-};
 
 async function deleting(canvasElement: HTMLElement) {
   const form = await dialog(canvasElement);
@@ -264,51 +82,231 @@ async function deleting(canvasElement: HTMLElement) {
   return form;
 }
 
-export const ConfirmDeletion: Story = {
-  args: { flight: connection[0] },
-  play: async ({ canvasElement }) => { await deleting(canvasElement); },
-};
-export const Deleting: Story = {
-  args: { flight: connection[0], save: fn(pending) },
-  play: async ({ canvasElement }) => {
-    const form = await deleting(canvasElement);
-    await press(form, 'Confirm deletion');
-    await form.findByRole('button', { name: /Deleting/ });
+const examples = {
+  AddFlight: {},
+  SearchAllowance: {
+    play: async ({ canvasElement }) => {
+      const form = await dialog(canvasElement);
+      await userEvent.hover(form.getByRole('button', { name: 'Search allowance' }));
+      await portal(canvasElement).findByRole('tooltip');
+    },
   },
-};
-export const DeletionFailed: Story = {
-  args: { flight: unlisted, save: failedSave },
-  play: async ({ canvasElement }) => {
-    const form = await deleting(canvasElement);
-    await press(form, 'Confirm deletion');
-    const error = await form.findByText('Flight storage is not ready.');
-    error.scrollIntoView({ block: 'center' });
+  NoServerKey: { args: { searchEnabled: false } },
+  OfflineManualEntry: { args: { online: false } },
+  OfflineSearch: {
+    args: { online: false },
+    play: async ({ canvasElement }) => press(await dialog(canvasElement), 'Back to search'),
   },
-};
+  ManualEntry: {
+    play: async ({ canvasElement }) => { await manual(canvasElement); },
+  },
+  ManualFromNumber: {
+    play: async ({ canvasElement }) => { await manual(canvasElement, byNumber); },
+  },
+  PastManualFlight: {
+    play: async ({ canvasElement }) => {
+      const form = await manual(canvasElement, { ...byRoute, date: historical.date });
+      await form.findByRole('button', { name: 'Add as arrived' });
+    },
+  },
+  ReviewByNumber: {
+    play: async ({ canvasElement }) => { await choose(canvasElement); },
+  },
+  ReviewByRoute: {
+    parameters: searchResults('AeroDataBox'),
+    play: async ({ canvasElement }) => { await choose(canvasElement, byRoute, /BA112/); },
+  },
+  PastResultNeedsReview: {
+    play: async ({ canvasElement }) => {
+      const form = await choose(canvasElement, historical);
+      const record = await form.findByRole('combobox', { name: 'Your flight record' });
+      await expect(record).toHaveTextContent('Review');
+    },
+  },
+  ReturnToResults: {
+    play: async ({ canvasElement }) => {
+      const form = await choose(canvasElement, byRoute);
+      await press(form, 'Back to search');
+      await form.findByRole('button', { name: /BA178/ });
+    },
+  },
+  PossibleDuplicate: {
+    args: { flights: connection },
+    play: async ({ canvasElement }) => {
+      const form = await choose(canvasElement);
+      const warning = await form.findByText(/A flight with this number/);
+      warning.scrollIntoView({ block: 'center' });
+    },
+  },
+  TripSettings: {
+    args: { flights: [onward] },
+    play: async ({ canvasElement }) => {
+      await press(await choose(canvasElement), 'Trip settings');
+      const trip = await dialog(canvasElement, 'Trip settings');
+      await trip.findByRole('button', { name: 'Join trip' });
+    },
+  },
+  AppliedTripSettings: {
+    args: { flights: [onward] },
+    play: async ({ canvasElement }) => {
+      const form = await choose(canvasElement);
+      await press(form, 'Trip settings');
+      const trip = await dialog(canvasElement, 'Trip settings');
+      await press(trip, 'Join trip');
+      const hide = trip.getByRole('checkbox', { name: /Hide trip/ });
+      await userEvent.click(hide);
+      await press(trip, 'Apply');
+      await waitFor(() => expect(hide).not.toBeInTheDocument());
+      await press(form, 'Trip settings');
+      const applied = await dialog(canvasElement, 'Trip settings');
+      await expect(applied.getByRole('checkbox', { name: /Hide trip/ })).toBeChecked();
+    },
+  },
+  ConfirmedFlight: {
+    play: async ({ canvasElement, canvas }) => {
+      await press(await choose(canvasElement), 'Confirm flight');
+      await canvas.findByRole('button', { name: 'Edit flight' });
+      await canvas.findByText('BA178');
+    },
+  },
+  EditFlight: { args: { flight: connection[0] } },
+  Overnight: { args: { flight: overnight } },
+  HistoricalAirports: { args: { flight: unlisted } },
+  ImportedRunwayEvents: {
+    args: { flight: diverted },
+    play: async ({ canvasElement }) => expandTimes(await dialog(canvasElement)),
+  },
+  AllFlightDetails: {
+    args: { flight: diverted },
+    play: async ({ canvasElement }) => {
+      const form = await dialog(canvasElement);
+      form.getByRole('textbox', { name: 'Notes' }).scrollIntoView({ block: 'center' });
+    },
+  },
+  OutcomeOptions: {
+    args: { flight: review[0] },
+    play: async ({ canvasElement }) => {
+      const form = await dialog(canvasElement);
+      await userEvent.click(form.getByRole('combobox', { name: /Your flight record/ }));
+      await portal(canvasElement).findByRole('listbox', { name: 'Your flight record' });
+    },
+  },
+  MarkedAsArrived: {
+    args: { flight: review[0] },
+    play: async ({ canvasElement, canvas }) => {
+      const form = await dialog(canvasElement);
+      await userEvent.click(form.getByRole('combobox', { name: /Your flight record/ }));
+      const option = await portal(canvasElement).findByRole('option', { name: 'Arrived' });
+      await userEvent.click(option);
+      await waitFor(() => expect(option).not.toBeVisible());
+      await press(form, 'Save changes');
+      await canvas.findByRole('button', { name: 'Edit flight' });
+      await canvas.findByText('Arrived');
+    },
+  },
+  Canceled: { args: { flight: review[1] } },
+  SkippedWithoutTimes: { args: { flight: review[2] } },
+  InvalidAirport: {
+    play: async ({ canvasElement }) => {
+      const form = await manual(canvasElement);
+      const origin = form.getByRole('combobox', { name: 'From' });
+      await airportInput(form, 'From', 'XX');
+      await airportInput(form, 'To', 'LHR');
+      await press(form, 'Add flight');
+      await expect(origin).toBeInvalid();
+    },
+  },
+  MissingArrivalDate: {
+    args: { flight: overnight },
+    play: invalidTime('Arrival time date', ''),
+  },
+  ArrivalBeforeDeparture: {
+    args: { flight: flight() },
+    play: invalidTime('Arrival time', '12:00'),
+  },
+  ActualArrivalBeforeDeparture: {
+    args: { flight: diverted },
+    play: invalidTime('Actual arrival', '00:01', true),
+  },
+  ScheduledLandingBeforeTakeoff: {
+    args: { flight: diverted },
+    play: invalidTime('Scheduled landing', '00:01', true),
+  },
+  LandingBeforeTakeoff: {
+    args: { flight: diverted },
+    play: invalidTime('Landing', '00:01', true),
+  },
+  SpringForwardGap: {
+    args: { flight: flight({ date: '2026-03-08', outcome: 'flown', departure: undefined, arrival: undefined }) },
+    play: invalidTime('Departure time', '02:30'),
+  },
+  RepeatedLocalHour: {
+    args: { flight: flight({ date: '2025-11-02', outcome: 'flown', departure: undefined, arrival: undefined }) },
+    play: invalidTime('Departure time', '01:30'),
+  },
+  Saving: {
+    args: { flight: connection[0], save: fn(pending) },
+    play: async ({ canvasElement }) => {
+      const form = await dialog(canvasElement);
+      await press(form, 'Save changes');
+      await form.findByRole('button', { name: /Saving/ });
+    },
+  },
+  SaveFailed: {
+    args: { save: failedSave },
+    play: async ({ canvasElement }) => {
+      const form = await choose(canvasElement);
+      await press(form, 'Confirm flight');
+      const error = await form.findByRole('alert');
+      error.scrollIntoView({ block: 'center' });
+    },
+  },
+  ConfirmDeletion: {
+    args: { flight: connection[0] },
+    play: async ({ canvasElement }) => { await deleting(canvasElement); },
+  },
+  Deleting: {
+    args: { flight: connection[0], save: fn(pending) },
+    play: async ({ canvasElement }) => {
+      const form = await deleting(canvasElement);
+      await press(form, 'Confirm deletion');
+      await form.findByRole('button', { name: /Deleting/ });
+    },
+  },
+  DeletionFailed: {
+    args: { flight: unlisted, save: failedSave },
+    play: async ({ canvasElement }) => {
+      const form = await deleting(canvasElement);
+      await press(form, 'Confirm deletion');
+      const error = await form.findByText('Flight storage is not ready.');
+      error.scrollIntoView({ block: 'center' });
+    },
+  },
+  DeletedOneLeg: {
+    args: { flight: connection[0], flights: connection },
+    play: async ({ canvasElement, canvas }) => {
+      await press(await deleting(canvasElement), 'Confirm deletion');
+      await canvas.findByRole('button', { name: 'Add flight' });
+      await canvas.findByText(connection[1].number);
+    },
+  },
+  PhoneRouteResults: {
+    globals: { viewport: { value: 'phone', isRotated: false } },
+    play: async ({ canvasElement }) => {
+      const form = await dialog(canvasElement);
+      await search(form, byRoute);
+      await form.findByRole('heading', { name: 'Choose your flight' });
+    },
+  },
+  PhoneManualEntry: {
+    globals: { viewport: { value: 'phone', isRotated: false } },
+    play: async ({ canvasElement }) => { await manual(canvasElement, byRoute); },
+  },
+  NarrowDeleteConfirmation: {
+    globals: { viewport: { value: 'narrow', isRotated: false } },
+    args: { flight: unlisted },
+    play: async ({ canvasElement }) => { await deleting(canvasElement); },
+  },
+} satisfies Record<string, Story>;
 
-export const DeletedOneLeg: Story = {
-  args: { flight: connection[0], flights: connection },
-  play: async ({ canvasElement, canvas }) => {
-    await press(await deleting(canvasElement), 'Confirm deletion');
-    await canvas.findByRole('button', { name: 'Add flight' });
-    await canvas.findByText(connection[1].number);
-  },
-};
-
-export const PhoneRouteResults: Story = {
-  globals: { viewport: { value: 'phone', isRotated: false } },
-  play: async ({ canvasElement }) => {
-    const form = await dialog(canvasElement);
-    await search(form, byRoute);
-    await form.findByRole('heading', { name: 'Choose your flight' });
-  },
-};
-export const PhoneManualEntry: Story = {
-  globals: { viewport: { value: 'phone', isRotated: false } },
-  play: async ({ canvasElement }) => { await manual(canvasElement, byRoute); },
-};
-export const NarrowDeleteConfirmation: Story = {
-  globals: { viewport: { value: 'narrow', isRotated: false } },
-  args: { flight: unlisted },
-  play: async ({ canvasElement }) => { await deleting(canvasElement); },
-};
+export const Playground = { name: 'Flight editor', ...scenarios(examples) };

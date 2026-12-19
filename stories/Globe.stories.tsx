@@ -6,47 +6,20 @@ import { ownerRoutes } from '@/history/routes';
 import { Period } from '@/history/Period';
 import { history, now, tracks } from './fixtures';
 import { phone, select, visible } from './scenes';
+import { scenarios } from './scenarios';
 
 const direct = { from: 'JFK', to: 'LHR' };
+
 const world = ownerRoutes(history, {});
+
 const meta = {
-  title: 'Components/Globe',
+  title: 'Components/Maps/Globe',
   component: Globe,
   args: { routes: world },
   decorators: [(Story) => <div style={{ height: 'min(68dvh, 580px)' }}><Story /></div>],
 } satisfies Meta<typeof Globe>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-
-export const Network: Story = {};
-export const EmptyOrbit: Story = { args: { routes: [] } };
-export const DirectRoute: Story = { args: { routes: [direct] } };
-export const RecordedTrack: Story = { args: { routes: [{ ...direct, paths: tracks.ready.track!.paths }] } };
-export const LivePosition: Story = {
-  args: { routes: [{ ...direct, paths: tracks.recording.track!.paths, position: [52.8, -37, now] }] },
-};
-export const MissingCoordinates: Story = { args: { routes: [{ from: 'ZZZZ', to: 'LHR' }, { from: 'ZZZX', to: 'ZZZY' }] } };
-export const DateLine: Story = { args: { routes: [{ from: 'NRT', to: 'SFO' }, { from: 'AKL', to: 'HNL' }] } };
-export const SmallIslands: Story = { args: { routes: [{ from: 'OKA', to: 'ISG' }, { from: 'ISG', to: 'MMY' }] }, globals: phone };
-export const NearbyAirports: Story = { args: { routes: [{ from: 'JFK', to: 'EWR' }, { from: 'LGA', to: 'JFK' }] } };
-export const BusyHub: Story = {
-  args: { routes: ['LHR', 'AMS', 'EWR', 'HEL', 'ZRH', 'BCN', 'ARN', 'KEF', 'BUD', 'DUB', 'IST', 'LIS', 'OSL', 'MAD', 'FCO', 'VIE', 'ATH'].map((to) => ({ from: 'CDG', to })) },
-};
-export const Fullscreen: Story = {
-  async play({ canvasElement }) {
-    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Expand globe' }));
-    await visible(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Expanded globe' }));
-  },
-};
-export const KeyboardZoom: Story = {
-  args: { routes: [direct] },
-  async play({ canvasElement }) {
-    const map = within(canvasElement).getByRole('img', { name: /World globe/ });
-    map.focus();
-    await userEvent.keyboard('++{ArrowRight}');
-    await expect(map).toHaveFocus();
-  },
-};
 
 function YearSwitcher() {
   const [year, setYear] = useState('all');
@@ -60,7 +33,41 @@ function YearSwitcher() {
     </div>
   );
 }
-export const TransitionBetweenYears: Story = {
-  render: () => <YearSwitcher />,
-  play: ({ canvasElement }) => select(canvasElement, 'Statistics period', '2026'),
-};
+
+const examples = {
+  Network: {},
+  EmptyOrbit: { args: { routes: [] } },
+  DirectRoute: { args: { routes: [direct] } },
+  RecordedTrack: { args: { routes: [{ ...direct, paths: tracks.ready.track!.paths }] } },
+  LivePosition: {
+    args: { routes: [{ ...direct, paths: tracks.recording.track!.paths, position: [52.8, -37, now] }] },
+  },
+  MissingCoordinates: { args: { routes: [{ from: 'ZZZZ', to: 'LHR' }, { from: 'ZZZX', to: 'ZZZY' }] } },
+  DateLine: { args: { routes: [{ from: 'NRT', to: 'SFO' }, { from: 'AKL', to: 'HNL' }] } },
+  SmallIslands: { args: { routes: [{ from: 'OKA', to: 'ISG' }, { from: 'ISG', to: 'MMY' }] }, globals: phone },
+  NearbyAirports: { args: { routes: [{ from: 'JFK', to: 'EWR' }, { from: 'LGA', to: 'JFK' }] } },
+  BusyHub: {
+    args: { routes: ['LHR', 'AMS', 'EWR', 'HEL', 'ZRH', 'BCN', 'ARN', 'KEF', 'BUD', 'DUB', 'IST', 'LIS', 'OSL', 'MAD', 'FCO', 'VIE', 'ATH'].map((to) => ({ from: 'CDG', to })) },
+  },
+  Fullscreen: {
+    async play({ canvasElement }) {
+      await userEvent.click(within(canvasElement).getByRole('button', { name: 'Expand globe' }));
+      await visible(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Expanded globe' }));
+    },
+  },
+  KeyboardZoom: {
+    args: { routes: [direct] },
+    async play({ canvasElement }) {
+      const map = within(canvasElement).getByRole('img', { name: /World globe/ });
+      map.focus();
+      await userEvent.keyboard('++{ArrowRight}');
+      await expect(map).toHaveFocus();
+    },
+  },
+  TransitionBetweenYears: {
+    render: () => <YearSwitcher />,
+    play: ({ canvasElement }) => select(canvasElement, 'Statistics period', '2026'),
+  },
+} satisfies Record<string, Story>;
+
+export const Playground = { name: 'Globe', ...scenarios(examples) };

@@ -3,9 +3,9 @@ import { monoLab } from './MonoLab';
 import './martian-mono.css';
 
 const meta = {
-  title: 'Typography/Martian Mono',
+  title: 'Design Token/Martian Mono',
   ...monoLab('Martian Mono'),
 };
 
 export default meta;
-export const Playground: StoryObj<typeof meta> = {};
+export const Playground: StoryObj<typeof meta> = { name: 'Martian Mono' };

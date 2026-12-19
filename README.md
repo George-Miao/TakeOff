@@ -56,6 +56,6 @@ The development shell disables automatic track downloads by default. Run `TRACKS
 
 ### Storybook
 
-Run `bun run storybook` and open [127.0.0.1:6006](http://127.0.0.1:6006). Browse full views or individual components, try the phone and tablet viewports, and replay interactions. Stories use synthetic flights and a fixed clock. No app server, provider keys or personal logbook are needed.
+Run `bun run storybook` and open [127.0.0.1:6006](http://127.0.0.1:6006). Browse design tokens, components and views. Choose **Controls > Scenario** to switch examples and replay their interactions without leaving the story. Stories use synthetic flights and a fixed clock. No app server, provider keys or personal logbook are needed.
 
 `bun run build-storybook` writes a standalone catalog to `storybook-static/`. Serve that directory as a static site.

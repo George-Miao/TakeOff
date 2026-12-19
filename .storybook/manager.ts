@@ -10,6 +10,5 @@ addons.setConfig({
     colorPrimary: '#304e8e',
     colorSecondary: '#115ebc',
   }),
-  sidebar: { collapsedRoots: ['flights', 'tracking', 'logbook', 'forms', 'import', 'components'] },
-  selectedPanel: 'storybook/a11y/panel',
+  selectedPanel: 'addon-controls',
 });

@@ -12,9 +12,10 @@ import {
 } from '@/travel/Itinerary';
 import { flight } from './fixtures';
 import { booked, codeshare, routeOnly, shared } from './flightCases';
+import { scenarios } from './scenarios';
 
 const meta = {
-  title: 'Flights/Itinerary',
+  title: 'Components/Flights/Itinerary',
   component: FlightNumber,
   args: { flight: codeshare, compact: false },
   parameters: { layout: 'padded' },
@@ -29,8 +30,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Codeshare: Story = {};
-
 const carriers = [
   booked,
   flight({ number: 'BA178', airline: 'BA' }),
@@ -44,67 +43,69 @@ const carriers = [
   flight({ number: '', airline: undefined }),
 ];
 
-export const CarrierAndTicket: Story = {
-  render: ({ compact }) => (
-    <>
-      {carriers.map((leg) => (
-        <div className="tf-detail-row" key={`${leg.number}-${leg.airline}`}>
-          <h3 className="tf-carrier"><Carrier flight={leg} /></h3>
-          <FlightNumber flight={leg} compact={compact} />
+const examples = {
+  Codeshare: {},
+  CarrierAndTicket: {
+    render: ({ compact }) => (
+      <>
+        {carriers.map((leg) => (
+          <div className="tf-detail-row" key={`${leg.number}-${leg.airline}`}>
+            <h3 className="tf-carrier"><Carrier flight={leg} /></h3>
+            <FlightNumber flight={leg} compact={compact} />
+          </div>
+        ))}
+      </>
+    ),
+  },
+  PublicIdentities: {
+    render: () => (
+      <>
+        {[shared, { ...shared, airline: 'ZZZ' }, routeOnly].map((leg) => (
+          <div className="row between" key={leg.airline ?? leg.to}>
+            <RouteName from={leg.from} to={leg.to} />
+            <FlightNumber flight={leg} />
+          </div>
+        ))}
+      </>
+    ),
+  },
+  StatusAndOutcome: {
+    render: () => (
+      <>
+        <h3>Reported status</h3>
+        <div className="tf-badges">
+          {(Object.keys(statusLabels) as Status[]).map((status) => <StatusBadge status={status} key={status} />)}
         </div>
-      ))}
-    </>
-  ),
-};
-
-export const PublicIdentities: Story = {
-  render: () => (
-    <>
-      {[shared, { ...shared, airline: 'ZZZ' }, routeOnly].map((leg) => (
-        <div className="row between" key={leg.airline ?? leg.to}>
-          <RouteName from={leg.from} to={leg.to} />
-          <FlightNumber flight={leg} />
+        <h3>Saved outcome</h3>
+        <div className="tf-badges">
+          {(Object.keys(outcomes) as Flight['outcome'][]).map((status) => <StatusBadge status={status} key={status} />)}
         </div>
-      ))}
-    </>
-  ),
-};
-
-export const StatusAndOutcome: Story = {
-  render: () => (
-    <>
-      <h3>Reported status</h3>
-      <div className="tf-badges">
-        {(Object.keys(statusLabels) as Status[]).map((status) => <StatusBadge status={status} key={status} />)}
-      </div>
-      <h3>Saved outcome</h3>
-      <div className="tf-badges">
-        {(Object.keys(outcomes) as Flight['outcome'][]).map((status) => <StatusBadge status={status} key={status} />)}
-      </div>
-    </>
-  ),
-};
-
-export const AirportsAndDates: Story = {
-  render: () => (
-    <>
-      {[
-        ['2026-06-15', 'KJFK', 'LHR'],
-        ['2026-12-31', 'LHR', 'LGW'],
-        ['2027-01-01', 'QXQ', 'CDG'],
-        ['2028-02-29', 'ZZZ', 'QXQ'],
-      ].map(([day, from, to]) => (
-        <div className="row" key={day}>
-          <FlightDate day={day} />
-          <div className="stack">
-            <RouteName from={from} to={to} />
-            <div className="row">
-              <span data-side="departure"><Direction side="departure" /> <abbr>{from}</abbr></span>
-              <span data-side="arrival"><Direction side="arrival" /> <abbr>{to}</abbr></span>
+      </>
+    ),
+  },
+  AirportsAndDates: {
+    render: () => (
+      <>
+        {[
+          ['2026-06-15', 'KJFK', 'LHR'],
+          ['2026-12-31', 'LHR', 'LGW'],
+          ['2027-01-01', 'QXQ', 'CDG'],
+          ['2028-02-29', 'ZZZ', 'QXQ'],
+        ].map(([day, from, to]) => (
+          <div className="row" key={day}>
+            <FlightDate day={day} />
+            <div className="stack">
+              <RouteName from={from} to={to} />
+              <div className="row">
+                <span data-side="departure"><Direction side="departure" /> <abbr>{from}</abbr></span>
+                <span data-side="arrival"><Direction side="arrival" /> <abbr>{to}</abbr></span>
+              </div>
             </div>
           </div>
-        </div>
-      ))}
-    </>
-  ),
-};
+        ))}
+      </>
+    ),
+  },
+} satisfies Record<string, Story>;
+
+export const Playground = { name: 'Itinerary', ...scenarios(examples) };

@@ -6,6 +6,7 @@ import { NotesField } from '@/components/NotesField';
 import { Entries } from '@/history/Entries';
 import { actions, history } from './fixtures';
 import { phone, visible } from './scenes';
+import { scenarios } from './scenarios';
 
 function Example({ open, nested, long, action }: { open: boolean; nested?: boolean; long?: boolean; action?: boolean }) {
   const [visible, setVisible] = useState(open);
@@ -39,24 +40,29 @@ function Example({ open, nested, long, action }: { open: boolean; nested?: boole
 }
 
 const meta = {
-  title: 'Components/Dialog', component: Example,
+  title: 'Components/Shared/Dialog', component: Example,
   subcomponents: { Dialog, DialogPresence },
   parameters: { layout: 'padded' }, args: { open: true },
 } satisfies Meta<typeof Example>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Open: Story = {};
-export const Closed: Story = { args: { open: false } };
-export const TitleAction: Story = { args: { action: true } };
-export const ScrollingContent: Story = { args: { long: true } };
-export const PhoneDrawer: Story = { globals: phone, args: { long: true } };
-export const Nested: Story = { args: { nested: true } };
-export const CloseInnerOnly: Story = {
-  async play({ canvasElement }) {
-    const body = within(canvasElement.ownerDocument.body);
-    await userEvent.click(await body.findByRole('button', { name: 'Edit notes' }));
-    const editor = await body.findByRole('dialog', { name: 'Edit notes' });
-    await userEvent.click(within(editor).getByRole('button', { name: 'Close' }));
-    await visible(await body.findByRole('dialog', { name: 'London to Paris' }));
+
+const examples = {
+  Open: {},
+  Closed: { args: { open: false } },
+  TitleAction: { args: { action: true } },
+  ScrollingContent: { args: { long: true } },
+  PhoneDrawer: { globals: phone, args: { long: true } },
+  Nested: { args: { nested: true } },
+  CloseInnerOnly: {
+    async play({ canvasElement }) {
+      const body = within(canvasElement.ownerDocument.body);
+      await userEvent.click(await body.findByRole('button', { name: 'Edit notes' }));
+      const editor = await body.findByRole('dialog', { name: 'Edit notes' });
+      await userEvent.click(within(editor).getByRole('button', { name: 'Close' }));
+      await visible(await body.findByRole('dialog', { name: 'London to Paris' }));
+    },
   },
-};
+} satisfies Record<string, Story>;
+
+export const Playground = { name: 'Dialog', ...scenarios(examples) };

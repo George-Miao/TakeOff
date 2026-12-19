@@ -3,9 +3,9 @@ import { monoLab } from './MonoLab';
 import './victor-mono.css';
 
 const meta = {
-  title: 'Typography/Victor Mono',
+  title: 'Design Token/Victor Mono',
   ...monoLab('Victor Mono'),
 };
 
 export default meta;
-export const Playground: StoryObj<typeof meta> = {};
+export const Playground: StoryObj<typeof meta> = { name: 'Victor Mono' };

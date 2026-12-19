@@ -1,6 +1,6 @@
 import { useImperativeHandle, useState, type ComponentProps, type Ref } from 'react';
 import { FileSpreadsheet } from 'lucide-react';
-import type { Meta, StoryContext } from '@storybook/react-vite';
+import type { StoryContext } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import type { Flight } from '@shared/model';
 import { Dialog, DialogPresence } from '@/components/Dialog';
@@ -53,14 +53,6 @@ export function ImportSession({ flights, save, close, sync }: SessionProps) {
     </>
   );
 }
-
-export const wizard = {
-  component: ImportFlights,
-  parameters: { layout: 'padded' },
-  argTypes: { flights: { control: false } },
-  args: { flights: [], save: fn<SessionProps['save']>(async () => { }), close: fn() },
-  render: (props: ComponentProps<typeof ImportFlights>) => <ImportSession {...props} />,
-} satisfies Meta<typeof ImportFlights>;
 
 export function file(text: string, name = 'Flighty.csv') {
   return new File([text], name, { type: 'text/csv' });

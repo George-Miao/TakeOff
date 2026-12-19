@@ -4,6 +4,7 @@ import { expect, fn, userEvent, waitFor } from 'storybook/test';
 import { AirportField } from '@/travel/AirportField';
 import { portal } from './editor';
 import { EditorFrame } from './EditorFrame';
+import { scenarios } from './scenarios';
 
 function EditableAirport(props: ComponentProps<typeof AirportField>) {
   const [value, setValue] = useState(props.value);
@@ -16,9 +17,9 @@ function EditableAirport(props: ComponentProps<typeof AirportField>) {
 }
 
 const meta = {
-  title: 'Forms/Airport field',
+  title: 'Components/Editor/Airport field',
   component: AirportField,
-  parameters: { layout: 'padded', controls: { include: ['label', 'value', 'manual', 'optional'] } },
+  parameters: { layout: 'padded' },
   args: { label: 'From', value: '', onChange: fn(), manual: false, optional: false },
   render: (args) => (
     <EditorFrame>
@@ -31,49 +32,49 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Empty: Story = {};
-export const KnownAirport: Story = { args: { value: 'JFK' } };
-export const FourLetterCode: Story = { args: { value: 'RJTT' } };
-export const OptionalDiversion: Story = { args: { label: 'Diverted to', optional: true, manual: true } };
-export const ImportTimeZone: Story = {
-  args: { value: 'KTM', describe: (item) => `${item.name} · ${item.tz}` },
-};
-export const UnknownManualCode: Story = { args: { value: 'Z9Z9', manual: true } };
-export const UnknownSearchCode: Story = { args: { value: 'Z9Z9' } };
-export const NoSuggestions: Story = { args: { value: 'No such airport' } };
-
-export const CitySuggestions: Story = {
-  args: { value: 'London' },
-  play: async ({ canvas, canvasElement }) => {
-    await userEvent.click(canvas.getByRole('combobox'));
-    await portal(canvasElement).findByRole('listbox');
+const examples = {
+  Empty: {},
+  KnownAirport: { args: { value: 'JFK' } },
+  FourLetterCode: { args: { value: 'RJTT' } },
+  OptionalDiversion: { args: { label: 'Diverted to', optional: true, manual: true } },
+  ImportTimeZone: {
+    args: { value: 'KTM', describe: (item) => `${item.name} · ${item.tz}` },
   },
-};
-
-export const MetroCodeByKeyboard: Story = {
-  play: async ({ canvas, canvasElement }) => {
-    await userEvent.type(canvas.getByRole('combobox'), 'tyo');
-    await portal(canvasElement).findByRole('option', { name: /HND/ });
-    await userEvent.keyboard('{ArrowDown}');
+  UnknownManualCode: { args: { value: 'Z9Z9', manual: true } },
+  UnknownSearchCode: { args: { value: 'Z9Z9' } },
+  NoSuggestions: { args: { value: 'No such airport' } },
+  CitySuggestions: {
+    args: { value: 'London' },
+    play: async ({ canvas, canvasElement }) => {
+      await userEvent.click(canvas.getByRole('combobox'));
+      await portal(canvasElement).findByRole('listbox');
+    },
   },
-};
-
-export const SelectedFromSuggestions: Story = {
-  play: async ({ canvas, canvasElement }) => {
-    const input = canvas.getByRole('combobox');
-    await userEvent.type(input, 'montreal');
-    const result = await portal(canvasElement).findByRole('option', { name: /YUL/ });
-    await userEvent.click(result);
-    await waitFor(() => expect(input).toHaveValue('YUL'));
+  MetroCodeByKeyboard: {
+    play: async ({ canvas, canvasElement }) => {
+      await userEvent.type(canvas.getByRole('combobox'), 'tyo');
+      await portal(canvasElement).findByRole('option', { name: /HND/ });
+      await userEvent.keyboard('{ArrowDown}');
+    },
   },
-};
-
-export const DismissedSuggestions: Story = {
-  play: async ({ canvas, canvasElement }) => {
-    await userEvent.type(canvas.getByRole('combobox'), 'ny');
-    const menu = await portal(canvasElement).findByRole('listbox');
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(menu).not.toBeVisible());
-    await canvas.findByText('Choose an airport or enter its code.');
+  SelectedFromSuggestions: {
+    play: async ({ canvas, canvasElement }) => {
+      const input = canvas.getByRole('combobox');
+      await userEvent.type(input, 'montreal');
+      const result = await portal(canvasElement).findByRole('option', { name: /YUL/ });
+      await userEvent.click(result);
+      await waitFor(() => expect(input).toHaveValue('YUL'));
+    },
   },
-};
+  DismissedSuggestions: {
+    play: async ({ canvas, canvasElement }) => {
+      await userEvent.type(canvas.getByRole('combobox'), 'ny');
+      const menu = await portal(canvasElement).findByRole('listbox');
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(menu).not.toBeVisible());
+      await canvas.findByText('Choose an airport or enter its code.');
+    },
+  },
+} satisfies Record<string, Story>;
+
+export const Playground = { name: 'Airport field', ...scenarios(examples) };
