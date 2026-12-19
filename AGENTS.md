@@ -2,6 +2,8 @@
 
 Use the default Nix devshell through direnv or `nix develop`. Run `bun install --frozen-lockfile` on first setup and after dependency changes.
 
+Use Conventional Commits with a single imperative subject and optional scope, for example `fix(flights): prevent gate labels from wrapping`. Omit bodies and trailers.
+
 Keep each external flight or tracking provider in its own module under `server/provider/`. Keep owner records separate from provider observations.
 
 Keep UI copy brief. Prefer clear labels and add explanatory text only when users need it to act.
