@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { airport } from '../../../shared/airports';
 import type { Flight, Match, Report, Search } from '../../../shared/model';
 import { distinct, flights, reportFor, webhook } from './flights';
-import { flightNumber } from '../number';
+import { flightNumber } from '../../../shared/flight-number';
 import { createRapid, environment } from './rapid';
 
 const hour = 3_600_000;

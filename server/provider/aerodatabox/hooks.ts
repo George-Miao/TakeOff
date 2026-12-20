@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { Aero } from '.';
-import { flightNumber } from '../number';
+import { flightNumber } from '../../../shared/flight-number';
 
 const minute = 60_000;
 const envelope = z.object({

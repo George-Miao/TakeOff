@@ -2,7 +2,7 @@ import { Temporal } from '@js-temporal/polyfill';
 import { airport } from '../../../shared/airports';
 import type { Flight, Match, Report, Search, Status } from '../../../shared/model';
 import { field, record } from '../feeds';
-import { flightNumber } from '../number';
+import { flightNumber } from '../../../shared/flight-number';
 
 type Row = Record<string, unknown>;
 

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { airport } from '../../../shared/airports';
 import type { Flight, Match, Report, Search } from '../../../shared/model';
 import { budgetUnavailable, requestFailure } from '../errors';
-import { flightNumber } from '../number';
+import { flightNumber } from '../../../shared/flight-number';
 import { matches, reportFor } from './flights';
 
 interface Connection {

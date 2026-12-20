@@ -2,7 +2,7 @@ import { Temporal } from '@js-temporal/polyfill';
 import { z } from 'zod';
 import { airport } from '../../../shared/airports';
 import type { Flight, Match, Point, Report, Status } from '../../../shared/model';
-import { flightNumber } from '../number';
+import { flightNumber } from '../../../shared/flight-number';
 
 const statuses: Record<string, Status> = {
   Unknown: 'unknown',

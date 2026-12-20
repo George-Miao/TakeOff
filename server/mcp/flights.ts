@@ -11,7 +11,7 @@ import { outOfOrder } from '../../shared/times';
 import { tripUpdates, type TripChoice } from '../../shared/trips';
 import { searchSchema } from '../actions';
 import type { createMonitor } from '../monitor';
-import { flightNumber } from '../provider/number';
+import { flightNumber } from '../../shared/flight-number';
 import type { Store } from '../store';
 import { result } from './result';
 

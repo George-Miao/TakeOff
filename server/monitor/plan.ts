@@ -1,6 +1,6 @@
 import { start } from '../../shared/journeys';
 import type { Flight, Report } from '../../shared/model';
-import { flightNumber } from '../provider/number';
+import { flightNumber } from '../../shared/flight-number';
 
 const minute = 60_000;
 const hour = 60 * minute;
