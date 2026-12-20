@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, userEvent, within } from 'storybook/test';
 import { Globe } from '@/components/Globe';
+import { Button } from '@/components/Button';
 import { ownerRoutes } from '@/history/routes';
 import { Period } from '@/history/Period';
 import { history, now, tracks } from './fixtures';
@@ -21,12 +22,12 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-function YearSwitcher() {
+function YearSwitcher({ routes }: { routes: typeof world }) {
   const [year, setYear] = useState('all');
-  const selected = year === 'all' ? history : history.filter((leg) => leg.date.startsWith(year));
+  const selected = year === 'all' ? routes : ownerRoutes(history.filter((leg) => leg.date.startsWith(year)), {});
   return (
     <div style={{ height: '100%', position: 'relative' }}>
-      <Globe routes={ownerRoutes(selected, {})} viewKey={year} />
+      <Globe routes={selected} viewKey={year} />
       <div className="lb-tools" style={{ position: 'absolute', top: 14, left: 20, color: 'white' }}>
         <Period years={['2026', '2025', '2024', '2023']} value={year} onChange={setYear} />
       </div>
@@ -64,10 +65,24 @@ const examples = {
       await expect(map).toHaveFocus();
     },
   },
+  SharedRoute: {
+    args: { routes: [direct, { from: 'LHR', to: 'CDG' }] },
+    render: function SharedRoute({ routes }) {
+      const [expanded, setExpanded] = useState(true);
+      return (
+        <div style={{ height: '100%', position: 'relative' }}>
+          <Globe routes={expanded ? routes : routes.slice(0, 1)} viewKey={String(expanded)} />
+          <Button style={{ position: 'absolute', top: 14, left: 20 }} onClick={() => setExpanded(!expanded)}>
+            {expanded ? 'Show JFK to LHR' : 'Show both routes'}
+          </Button>
+        </div>
+      );
+    },
+  },
   TransitionBetweenYears: {
-    render: () => <YearSwitcher />,
+    render: ({ routes }) => <YearSwitcher routes={routes} />,
     play: ({ canvasElement }) => select(canvasElement, 'Statistics period', '2026'),
   },
 } satisfies Record<string, Story>;
 
-export const Playground = { name: 'Globe', ...scenarios(examples) };
+export const Playground = { name: 'Globe', ...scenarios(examples, meta.args) };

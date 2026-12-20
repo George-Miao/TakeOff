@@ -3,6 +3,7 @@ import { FileSpreadsheet } from 'lucide-react';
 import type { StoryContext } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import type { Flight } from '@shared/model';
+import { Button } from '@/components/Button';
 import { Dialog, DialogPresence } from '@/components/Dialog';
 import { Entries } from '@/history/Entries';
 import { ImportFlights } from '@/import/ImportFlights';
@@ -37,9 +38,9 @@ export function ImportSession({ flights, save, close, sync }: SessionProps) {
     <>
       {!open && (
         <div className="stack lb">
-          <button type="button" className="btn" onClick={() => setOpen(true)}>
+          <Button onClick={() => setOpen(true)}>
             <FileSpreadsheet size={17} aria-hidden /> Import CSV
-          </button>
+          </Button>
           {book.length > 0 && <Entries flights={book} inspect={fn()} edit={fn()} />}
         </div>
       )}

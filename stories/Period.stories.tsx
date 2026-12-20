@@ -7,6 +7,7 @@ import { scenarios } from './scenarios';
 
 const meta = {
   title: 'Components/Logbook/Period', component: Period,
+  parameters: { panel: 'full' },
   args: { years: ['2027', '2026', '2025', '2024', '2023'], value: 'all', onChange: fn() },
   render: function Example({ years, value, onChange }) {
     const [year, changeYear] = useState(value);
@@ -34,4 +35,4 @@ const examples = {
   },
 } satisfies Record<string, Story>;
 
-export const Playground = { name: 'Period', ...scenarios(examples) };
+export const Playground = { name: 'Period', ...scenarios(examples, meta.args) };

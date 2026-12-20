@@ -14,7 +14,8 @@ const flights = [
 const meta = {
   title: 'Components/Logbook/Entries', component: Entries,
   args: { flights, inspect: fn(), edit: fn() },
-  decorators: [(Story) => <main className="wrap main"><div className="lb"><Story /></div></main>],
+  parameters: { panel: 'inset' },
+  decorators: [(Story) => <div className="lb"><Story /></div>],
 } satisfies Meta<typeof Entries>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -60,4 +61,4 @@ const examples = {
   },
 } satisfies Record<string, Story>;
 
-export const Playground = { name: 'Entries', ...scenarios(examples) };
+export const Playground = { name: 'Entries', ...scenarios(examples, meta.args) };

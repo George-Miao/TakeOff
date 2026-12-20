@@ -1,6 +1,7 @@
 import type { Preview, StoryObj } from '@storybook/react-vite';
-import { combineParameters, useGlobals } from 'storybook/preview-api';
-import { useEffect } from 'react';
+import { addons, combineParameters, useArgs, useGlobals } from 'storybook/preview-api';
+import { FORCE_REMOUNT } from 'storybook/internal/core-events';
+import { useEffect, useRef } from 'react';
 import { MemoryRouter } from 'react-router';
 import MockDate from 'mockdate';
 import { paths } from '@shared/navigation';
@@ -11,6 +12,8 @@ import '@/travel/flights.css';
 import '@/travel/editor.css';
 import '@/history/logbook.css';
 import '@/import/import.css';
+import { useSplitView } from '@/hooks/useSplitView';
+import './panel.css';
 import { now } from '../stories/fixtures';
 import { mockNetwork } from '../stories/network';
 import { resetSession } from '../stories/store';
@@ -19,6 +22,11 @@ import { simulateDevice } from '../stories/browser';
 // Storybook runs beforeEach again on toolbar changes, but only tears down
 // the device and fetch interceptor when the current render is aborted.
 let activeRender: AbortSignal | undefined;
+
+function PanelRoot({ panel, children }: { panel: 'full' | 'inset'; children: React.ReactNode }) {
+  const split = useSplitView();
+  return <div id="root" data-panel={panel} data-split={split}>{children}</div>;
+}
 
 function useScenarioViewport(viewport: unknown) {
   const [globals, updateGlobals] = useGlobals();
@@ -60,16 +68,39 @@ const preview: Preview = {
     };
   },
   decorators: [
-    (Story, { id, parameters, args, originalStoryFn }) => {
+    (Story, { id, parameters, args, unmappedArgs, originalStoryFn }) => {
       const { scenario, ...props } = args;
+      const [, updateArgs] = useArgs();
+      const controls = parameters.componentControls;
+      const key = unmappedArgs.scenario;
+      useEffect(() => {
+        if (controls && props.presetKey !== key) updateArgs(controls.preset(key));
+      }, [controls, key, props.presetKey]);
+      const resolved = controls?.resolve(key, props);
+      const data = resolved?.props ?? { ...props, ...scenario?.args };
+      const revision = resolved?.revision;
+      const previous = useRef({ revision, scenario });
+      useEffect(() => {
+        const last = previous.current;
+        if (last.revision === revision) return;
+        previous.current = { revision, scenario };
+        // Replay scripted interactions and reset scenario-specific network
+        // handlers after the user finishes typing, not on every keystroke.
+        if (!scenario.play && !scenario.parameters && !last.scenario?.parameters && !parameters.msw && !parameters.session) return;
+        const timer = setTimeout(() => {
+          addons.getChannel().emit(FORCE_REMOUNT, { storyId: id });
+        }, 250);
+        return () => clearTimeout(timer);
+      }, [id, revision]);
       useScenarioViewport(scenario?.globals?.viewport);
 
-      const path = scenario?.parameters?.path ?? parameters.path ?? paths.flights;
+      const path = scenario?.parameters?.path ?? parameters.path ?? data.page ?? paths.flights;
+      const story = Story({ args: data, originalStoryFn: scenario?.render ?? originalStoryFn });
       return (
-        <MemoryRouter key={id} initialEntries={[path]}>
-          <div id="root">
-            {Story({ args: { ...props, ...scenario?.args }, originalStoryFn: scenario?.render ?? originalStoryFn })}
-          </div>
+        <MemoryRouter key={revision ?? id} initialEntries={[path]}>
+          {parameters.panel
+            ? <PanelRoot panel={parameters.panel}>{story}</PanelRoot>
+            : <div id="root">{story}</div>}
         </MemoryRouter>
       );
     },

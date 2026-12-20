@@ -66,4 +66,4 @@ const examples = {
   },
 } satisfies Record<string, Story>;
 
-export const Playground = { name: 'Dropdown', ...scenarios(examples) };
+export const Playground = { name: 'Dropdown', ...scenarios(examples, meta.args) };

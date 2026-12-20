@@ -14,7 +14,7 @@ const meta = {
   title: 'Components/Maps/Flight path',
   component: TrackPanel,
   render: (props) => <TrackCard {...props} />,
-  parameters: { layout: 'padded' },
+  parameters: { panel: 'inset' },
   args: { flight: completed, online: true, sync: fn<FlightActions['sync']>(async () => { }) },
 } satisfies Meta<typeof TrackPanel>;
 export default meta;
@@ -186,4 +186,4 @@ const examples = {
   },
 } satisfies Record<string, Story>;
 
-export const Playground = { name: 'Flight path', ...scenarios(examples) };
+export const Playground = { name: 'Flight path', ...scenarios(examples, meta.args) };

@@ -32,7 +32,7 @@ function TripSession(props: TripProps) {
     <EditorDialog
       label={initial ? 'Trip settings' : 'Edit trip'}
       close={props.close}
-      summary={!initial && <div className="panel"><Timeline legs={plan.mine} now={now} /></div>}
+      summary={!initial && <Timeline trips={[plan.mine]} now={now} />}
     >
       {(close) => <TripEditor plan={plan} initial={initial} save={apply} close={close} />}
     </EditorDialog>
@@ -192,4 +192,4 @@ const examples = {
   },
 } satisfies Record<string, Story>;
 
-export const Playground = { name: 'Trip editor', ...scenarios(examples) };
+export const Playground = { name: 'Trip editor', ...scenarios(examples, meta.args) };

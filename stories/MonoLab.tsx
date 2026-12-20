@@ -2,6 +2,7 @@ import type { Meta } from '@storybook/react-vite';
 import { useArgs } from 'storybook/preview-api';
 import { RotateCcw } from 'lucide-react';
 import { AirportExamples, airportSession } from './AirportExamples';
+import { Button } from '@/components/Button';
 import './mono-lab.css';
 
 type Typography = { weight: number; width: number; letterSpacing: number };
@@ -52,9 +53,9 @@ export function monoLab(font: 'Martian Mono' | 'Victor Mono') {
                 </div>
               );
             })}
-            <button className="btn" type="button" onClick={() => reset()}>
+            <Button onClick={() => reset()}>
               <RotateCcw size={15} aria-hidden /> Reset
-            </button>
+            </Button>
           </div>
         </header>
         <AirportExamples />

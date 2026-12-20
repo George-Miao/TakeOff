@@ -8,7 +8,7 @@ import { scenarios } from './scenarios';
 const meta = {
   title: 'Components/Maps/Route map',
   component: RouteMap,
-  parameters: { layout: 'padded' },
+  parameters: { panel: 'full' },
   args: { flight: inFlight },
   render: (props) => (
     <div className="tf-detail" style={detailFrame}>
@@ -59,4 +59,4 @@ const examples = {
   },
 } satisfies Record<string, Story>;
 
-export const Playground = { name: 'Route map', ...scenarios(examples) };
+export const Playground = { name: 'Route map', ...scenarios(examples, meta.args) };

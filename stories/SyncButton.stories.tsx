@@ -21,8 +21,9 @@ const examples = {
   FailedWithPendingEdits: { args: { failed: true, pending: 2 } },
   OfflineWithPendingEdits: { args: { online: false, pending: 2 } },
   Transitions: {
-    render: function Transitions({ onSync }) {
-      const [busy, setBusy] = useState(false);
+    args: { pending: 3 },
+    render: function Transitions({ onSync, busy: initial, pending, ...rest }) {
+      const [busy, setBusy] = useState(initial);
       useEffect(() => {
         if (!busy) return;
         const timer = window.setTimeout(() => setBusy(false), 800);
@@ -32,11 +33,11 @@ const examples = {
         onSync();
         setBusy(true);
       }
-      const props = { busy, online: true, failed: false, pending: 0, onSync: replay };
+      const props = { ...rest, busy, pending: 0, onSync: replay };
       return (
         <div className="panel row">
           <SyncButton {...props} />
-          <SyncButton {...props} pending={3} />
+          <SyncButton {...props} pending={pending} />
           <SyncButton {...props} failed />
           <SyncButton {...props} online={false} />
         </div>
@@ -55,4 +56,4 @@ const examples = {
   },
 } satisfies Record<string, Story>;
 
-export const Playground = { name: 'Sync button', ...scenarios(examples) };
+export const Playground = { name: 'Sync button', ...scenarios(examples, meta.args) };

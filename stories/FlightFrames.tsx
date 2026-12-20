@@ -6,17 +6,16 @@ import { session } from './store';
 
 export function BoardCard(props: ComponentProps<typeof FlightBoard>) {
   return (
-    <div className="tf-layout" style={{ maxWidth: 640, marginInline: 'auto' }}>
+    <div className="tf-layout">
       <FlightBoard {...props} />
     </div>
   );
 }
 
 const detailFrame = {
-  maxWidth: 680,
-  marginInline: 'auto',
+  width: '100%',
   '--detail-head': '68px',
-  '--detail-pad': 'clamp(16px, 4.4vw, 28px)',
+  '--detail-pad': 'var(--panel-inset, clamp(16px, 4.4vw, 28px))',
 };
 
 export function useTrackUpdates(id: string, sync: FlightActions['sync']) {

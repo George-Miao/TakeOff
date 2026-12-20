@@ -12,8 +12,8 @@ const meta = {
   title: 'Components/Flights/Flight detail',
   component: FlightDetail,
   render: (props) => <FlightDialog {...props} />,
-  parameters: { layout: 'padded' },
-  args: { ...actions({ flights: [booked] }), flight: booked },
+  parameters: { panel: 'full' },
+  args: { ...actions({ flights: [booked] }), flight: booked, updatesLimited: false },
 } satisfies Meta<typeof FlightDetail>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -148,4 +148,7 @@ const examples = {
   }),
 } satisfies Record<string, Story>;
 
-export const Playground = { name: 'Flight detail', ...scenarios(examples) };
+export const Playground = { name: 'Flight detail', ...scenarios({
+  ...examples,
+  LimitedUpdates: { args: { updatesLimited: true } },
+}, meta.args) };

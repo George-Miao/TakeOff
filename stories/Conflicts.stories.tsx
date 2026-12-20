@@ -70,4 +70,4 @@ const examples = {
   },
 } satisfies Record<string, Story>;
 
-export const Playground = { name: 'Conflicts', ...scenarios(examples) };
+export const Playground = { name: 'Conflicts', ...scenarios(examples, meta.args) };

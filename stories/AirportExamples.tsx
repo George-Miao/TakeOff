@@ -79,7 +79,7 @@ export const AirportExamples = memo(function AirportExamples() {
         </div>
         <div className="mono-column mono-routes">
           <Globe routes={routes} />
-          <div className="panel"><Timeline legs={connection} now={now} /></div>
+          <Timeline trips={[connection]} now={now} />
         </div>
       </section>
       <section className="lb" aria-label="Logbook">

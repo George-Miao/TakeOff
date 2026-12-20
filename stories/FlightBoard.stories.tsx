@@ -10,8 +10,8 @@ const meta = {
   title: 'Components/Flights/Flight board',
   component: FlightBoard,
   render: BoardCard,
-  parameters: { layout: 'padded' },
-  args: { flight: booked, now, open: fn() },
+  parameters: { panel: 'full' },
+  args: { flight: booked, now, open: fn(), updatesLimited: false },
 } satisfies Meta<typeof FlightBoard>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -24,6 +24,8 @@ const gateChange = report({ at: instant(-93), arrivalGate: 'C12', arrivalTermina
 
 const examples = {
   Booking: { args: { flight: booked } },
+  Scheduled: { args: { flight: booked, reports: [report({ status: 'scheduled' })] } },
+  LimitedUpdates: { args: { updatesLimited: true, reports: [report({ status: 'scheduled' })] } },
   DaysAhead: {
     args: { flight: flight({ date: '2026-06-18', departure: instant(4_440), arrival: instant(4_860) }) },
   },
@@ -41,6 +43,7 @@ const examples = {
     },
   },
   AtTheGate: {
+    name: 'At the gate with baggage belt',
     args: {
       flight: { ...arriving, outcome: 'flown' },
       reports: [report({
@@ -118,4 +121,4 @@ const examples = {
   },
 } satisfies Record<string, Story>;
 
-export const Playground = { name: 'Flight board', ...scenarios(examples) };
+export const Playground = { name: 'Flight board', ...scenarios(examples, meta.args) };

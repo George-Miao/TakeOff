@@ -23,4 +23,4 @@ const examples = {
   AtLimit: { args: { maxLength: 10000, defaultValue: 'Flight 12 '.repeat(1000) } },
 } satisfies Record<string, Story>;
 
-export const Playground = { name: 'Notes field', ...scenarios(examples) };
+export const Playground = { name: 'Notes field', ...scenarios(examples, meta.args) };

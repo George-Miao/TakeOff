@@ -20,7 +20,8 @@ function totals(flights: Flight[]) {
 const meta = {
   title: 'Components/Logbook/Summary', component: Summary,
   args: { year: 'all', ...totals(history) },
-  decorators: [(Story) => <main className="wrap main"><section className="lb map-page"><Story /></section></main>],
+  parameters: { panel: 'full' },
+  decorators: [(Story) => <section className="lb map-page"><Story /></section>],
 } satisfies Meta<typeof Summary>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -45,4 +46,4 @@ const examples = {
   NarrowCoverage: { args: PartialCoverage.args, globals: narrow },
 } satisfies Record<string, Story>;
 
-export const Playground = { name: 'Summary', ...scenarios(examples) };
+export const Playground = { name: 'Summary', ...scenarios(examples, meta.args) };

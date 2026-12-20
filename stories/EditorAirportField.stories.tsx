@@ -77,4 +77,4 @@ const examples = {
   },
 } satisfies Record<string, Story>;
 
-export const Playground = { name: 'Airport field', ...scenarios(examples) };
+export const Playground = { name: 'Airport field', ...scenarios(examples, meta.args) };

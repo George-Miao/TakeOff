@@ -1,0 +1,16 @@
+#root[data-panel] {
+  --panel-inset: var(--space-200);
+  margin-inline: auto;
+  padding-block: var(--space-200);
+}
+#root[data-panel="inset"] {
+  padding-inline: var(--panel-inset);
+}
+#root[data-split="true"] {
+  --panel-inset: var(--window-inset);
+  width: var(--window);
+}
+body:has(#root[data-split="true"]) .dialog:has(.tf-detail) {
+  width: var(--window);
+  --detail-pad: var(--window-inset);
+}

@@ -25,7 +25,7 @@ function FlightSession(props: ComponentProps<typeof FlightEditor>) {
     <EditorDialog
       label={record ? 'Edit flight' : 'Add flight'}
       close={props.close}
-      summary={visible.length > 0 && <div className="panel"><Timeline legs={visible} now={now} /></div>}
+      summary={visible.length > 0 && <Timeline trips={[visible]} now={now} />}
     >
       {(close) => <FlightEditor {...props} flight={record} flights={flights} save={save} close={close} />}
     </EditorDialog>
@@ -309,4 +309,4 @@ const examples = {
   },
 } satisfies Record<string, Story>;
 
-export const Playground = { name: 'Flight editor', ...scenarios(examples) };
+export const Playground = { name: 'Flight editor', ...scenarios(examples, meta.args) };

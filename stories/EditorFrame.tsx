@@ -1,4 +1,5 @@
 import { type ReactElement, type ReactNode, useState } from 'react';
+import { Button } from '@/components/Button';
 import { DialogPresence } from '@/components/Dialog';
 
 export function EditorFrame({ children }: { children: ReactNode }) {
@@ -25,9 +26,9 @@ export function EditorDialog({ label, close, summary, children }: {
     <>
       {!open && (
         <EditorFrame>
-          <button type="button" className="btn primary" onClick={() => setOpen(true)}>
+          <Button variant="primary" onClick={() => setOpen(true)}>
             {label}
-          </button>
+          </Button>
           {summary}
         </EditorFrame>
       )}
