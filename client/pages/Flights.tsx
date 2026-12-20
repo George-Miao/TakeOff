@@ -6,6 +6,7 @@ import type { Flight, FlightActions } from '@shared/model';
 import { Button } from '@/components/Button';
 import { Globe } from '@/components/Globe';
 import { Brand } from '@/components/Shell';
+import { TripAlerts } from '@/components/TripAlerts';
 import { FlightBoard, FlightUpdates, Timeline } from '@/travel/Board';
 import { flightOverview, publicOverview } from '@/travel/review';
 import { useNow } from '@/travel/timing';
@@ -26,9 +27,12 @@ function Welcome({ label, children }: { label: string; children?: ReactNode }) {
   );
 }
 
-export function Flights(props: (FlightActions & { updatesLimited?: boolean }) | { trips: PublicLeg[][]; single?: boolean }) {
+type PublicFlights = { trips: PublicLeg[][]; link?: { token: string; publicKey?: string } };
+
+export function Flights(props: (FlightActions & { updatesLimited?: boolean }) | PublicFlights) {
   const now = useNow();
-  const single = 'trips' in props && props.single;
+  const link = 'trips' in props ? props.link : undefined;
+  const single = !!link;
   const trips = 'trips' in props ? props.trips : undefined;
   const owner = 'flights' in props ? props : undefined;
   const { flights, reports, inspect } = owner ?? {};
@@ -108,6 +112,7 @@ export function Flights(props: (FlightActions & { updatesLimited?: boolean }) | 
                     </span>
                   )}
                 </div>
+                {link?.publicKey && <TripAlerts token={link.token} publicKey={link.publicKey} />}
               </div>
               <FlightBoard
                 key={'id' in focus ? focus.id : undefined}

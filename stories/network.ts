@@ -36,6 +36,15 @@ function tripLinkHandler() {
   });
 }
 
+function tripPushHandler() {
+  const subscriptions = new Map<string, boolean>();
+  return http.post('/api/trip/push', async ({ request }) => {
+    const { token, action } = await request.json() as { token: string; action: string };
+    if (action !== 'status') subscriptions.set(token, action === 'subscribe');
+    return HttpResponse.json({ subscribed: subscriptions.get(token) ?? session.scenario.push === 'subscribed' });
+  });
+}
+
 function mcpHandlers() {
   const url = 'https://takeoff.example.test/mcp';
   let issuedAt: string | null = null;
@@ -100,7 +109,7 @@ const defaults = [
 
 // Keep interception in the preview frame. A suspended service worker loses its active clients.
 export function mockNetwork(overrides?: RequestHandler[] | Record<string, RequestHandler>) {
-  const handlers = [...Object.values(overrides ?? {}), tripLinkHandler(), ...mcpHandlers(), ...defaults];
+  const handlers = [...Object.values(overrides ?? {}), tripLinkHandler(), tripPushHandler(), ...mcpHandlers(), ...defaults];
   const interceptor = new FetchInterceptor();
   interceptor.on('request', async ({ request, controller }) => {
     const response = await getResponse(handlers, request);

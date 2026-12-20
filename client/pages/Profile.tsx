@@ -118,7 +118,7 @@ function PublicPage({ pathname, token }: { pathname: string; token?: string }) {
       ) : result.years && (logbook || !result.trips) ? (
         <Logbook years={result.years} />
       ) : result.trips && (
-        <Flights trips={result.trips} single={trip} />
+        <Flights trips={result.trips} link={trip ? { token, publicKey: result.publicKey } : undefined} />
       )}
     </Shell>
   );

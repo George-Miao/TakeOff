@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { defaults, type Settings } from '@shared/model';
 import { paths, tripRoute } from '@shared/navigation';
 import { Profile } from '@/pages/Profile';
@@ -47,6 +47,7 @@ const SharedTrip: Story = {
     msw: {
       handlers: [http.post('/api/trip', () => HttpResponse.json({
         ...publicIdentity('', both),
+        publicKey: 'storybook',
         trips: [publicTrip(connection, {
           [connection[0].id]: [report({
             status: 'delayed', departure: instant(155), arrival: instant(565),
@@ -71,6 +72,15 @@ const examples = {
   AvatarOnly: shared({ ...stats, avatar: traveler.avatar }),
   SharedTrip,
   SharedTripOnPhone: { ...SharedTrip, globals: phone },
+  TripAlerts: {
+    ...SharedTrip,
+    async play({ canvasElement }) {
+      const button = await within(canvasElement).findByRole('button', { name: 'Trip alerts' });
+      await waitFor(() => expect(button).toBeEnabled());
+      await userEvent.click(button);
+      await waitFor(() => expect(button).toHaveAttribute('aria-pressed', 'true'));
+    },
+  },
   RevokedTrip: {
     parameters: {
       path: sharedPath,

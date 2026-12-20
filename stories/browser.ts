@@ -1,4 +1,5 @@
 import { fn } from 'storybook/test';
+import { paths } from '@shared/navigation';
 import type { Scenario } from './store';
 
 // Keep TakeOff's worker, permission prompts and clipboard local to the story.
@@ -25,15 +26,25 @@ export function simulateDevice(scenario: Scenario) {
     }
   } else {
     if (!('PushManager' in window)) replace(window, 'PushManager', class { });
-    replace(window, 'Notification', { requestPermission: async () => scenario.push === 'denied' ? 'denied' : 'granted' });
+    const notification = {
+      permission: scenario.push === 'subscribed' ? 'granted' : 'default',
+      async requestPermission() {
+        this.permission = scenario.push === 'denied' ? 'denied' : 'granted';
+        return this.permission;
+      },
+    };
+    replace(window, 'Notification', notification);
   }
 
   let subscribed = scenario.push === 'subscribed';
   const subscription = {
     endpoint: 'https://push.example.test/demo',
+    options: { applicationServerKey: null },
     async unsubscribe() { subscribed = false; return true; },
   };
   const registration = {
+    scope: new URL(`${paths.trip}/`, location.origin).href,
+    active: true,
     pushManager: {
       async subscribe() { subscribed = true; return subscription; },
       async getSubscription() {

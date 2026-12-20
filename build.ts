@@ -34,9 +34,11 @@ await Bun.write('dist/airport-license.txt', Bun.file('shared/data/LICENSE'));
 await Bun.write('dist/airline-license.txt', Bun.file('node_modules/soaring-symbols/LICENSE'));
 await Bun.write('dist/map-license.txt', Bun.file('node_modules/world-atlas/LICENSE'));
 const assets = (await readdir('dist')).sort();
-const serviceWorker = await Bun.build({ entrypoints: ['public/sw.js'], target: 'browser', format: 'iife' });
+const serviceWorker = await Bun.build({
+  entrypoints: ['public/sw.js', 'public/trip-sw.js'], target: 'browser', format: 'iife', outdir: 'dist',
+});
 if (!serviceWorker.success) throw new AggregateError(serviceWorker.logs, 'Service worker build failed');
-const worker = await serviceWorker.outputs[0].text();
+const worker = await Bun.file('dist/sw.js').text();
 const hash = new Bun.CryptoHasher('sha256').update(worker);
 for (const asset of assets) hash.update(await Bun.file(`dist/${asset}`).bytes());
 await Bun.write(

@@ -47,6 +47,49 @@
 .tf-section-head h2 {
   font-size: var(--font-size-section);
 }
+.tf-section-head:has(> .trip-alerts) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  row-gap: 0;
+}
+.tf-section-head > .banner {
+  display: block;
+  grid-column: 1 / -1;
+}
+.tf-section-head > .banner .notice {
+  margin-top: var(--space-150);
+}
+.icon-btn.trip-alerts {
+  display: inline-grid;
+  transition: var(--transition-control), opacity var(--duration-feedback);
+}
+:where(.app-shell[data-layout="split"]) .icon-btn.trip-alerts {
+  background-color: var(--color-background-inverse);
+  border-color: var(--color-border-inverse-strong);
+  outline-color: var(--color-border-focused-inverse);
+}
+:where(.app-shell[data-layout="split"]) .icon-btn.trip-alerts:enabled:hover {
+  background-color: var(--color-background-inverse-hovered);
+  color: var(--color-text-inverse);
+}
+.icon-btn.trip-alerts[aria-pressed="true"] {
+  color: var(--color-text-positive);
+  background-color: var(--color-background-positive);
+  border-color: transparent;
+}
+.icon-btn.trip-alerts[aria-pressed="true"]:enabled:hover {
+  color: var(--color-text-positive);
+  background-color: var(--color-background-positive);
+  border-color: currentColor;
+}
+.trip-alerts svg {
+  grid-area: 1 / 1;
+  transition: opacity var(--duration-feedback) var(--ease-fade), scale var(--duration-move) var(--ease-standard);
+}
+.trip-alerts svg[data-visible="false"] {
+  opacity: 0;
+  scale: 0.65;
+}
 .tf-layout {
   align-items: start;
 }
