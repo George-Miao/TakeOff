@@ -6,6 +6,8 @@ Use Conventional Commits with a single imperative subject and optional scope, fo
 
 Keep each external flight or tracking provider in its own module under `server/provider/`. Keep owner records separate from provider observations.
 
+Use only design system components for UI changes. If a component needs to be added or updated, change the design system and its Storybook stories before using it in the app. In the final response, list each component added or updated and describe what changed in the design system and Storybook.
+
 Keep UI copy brief. Prefer clear labels and add explanatory text only when users need it to act.
 
 Use smooth transitions or animations for every visual UI change, including elements entering or leaving, state changes, and layout shifts. Verify both directions for sudden jumps. Respect `prefers-reduced-motion`.
