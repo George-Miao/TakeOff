@@ -9,6 +9,7 @@ A self-hosted flight tracker and personal logbook. Install it as a web app, take
 ![TakeOff showing a flight logbook on desktop and an upcoming trip on mobile](docs/takeoff.webp)
 
 - **Flights** - See local times, layovers and live updates. Save gates and terminals for both airports. Live updates take priority. If no terminal is reported or saved, TakeOff can show the operating airline's usual terminal, even offline.
+- **Trip details** - Open a flight from Flights or Logbook. On wide screens, details replace the list and the globe fits the entire trip. Choose **Close** to return to the list.
 - **Logbook** - Import a byAir or Flighty CSV in Settings. Explore your routes on the globe and compare years by distance, flight time and delays.
 - **Public profile** - Share upcoming trips, logbook statistics or both at `/profile`. Sharing is off by default. An optional display name and avatar in **Settings > Public profile** also appear on individual trip links, even with the profile off. Hidden trips, live FlightAware reports, booking details and individual logbook entries stay private.
 - **Trip links** - Open a flight and choose **Trip > Share > Create link**. Links like `/trip/20260615-JFK-CDG` are public and guessable, even with your profile off. They show that itinerary, live status, delays, gates and terminals. Revoke the link there, or hide, split or merge the trip to disable it. New links for the same date and route get `-2`, `-3`, and so on. Old private links aren't converted automatically.
@@ -50,9 +51,7 @@ dev
 
 Open [127.0.0.1:3000](http://127.0.0.1:3000) or `http://<LAN-IP>:3000` on a trusted network. `dev` listens on all IPv4 interfaces. Use `HOST=127.0.0.1 dev` for local access only. LAN HTTP is unencrypted and does not support offline mode or push notifications.
 
-With neither sign-in method configured, `dev` prints the path to a generated local password file. For local OIDC, register `http://127.0.0.1:3000/api/oidc/callback`.
-
-The development shell disables automatic track downloads by default. Run `TRACKS_ENABLED=true dev` to enable them.
+`dev` and `bun run dev` open a mock dashboard without sign-in. Sample flights and settings live in memory and reset when the server restarts. The preview does not open the owner database, load Infisical secrets, or contact flight and tracking providers.
 
 ### Storybook
 

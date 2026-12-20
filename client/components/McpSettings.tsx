@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { KeyRound, Plug } from 'lucide-react';
+import { Button } from '@/components/Button';
 import { CopyField } from '@/components/CopyField';
 import { api, RequestError } from '@/utils/api';
 
@@ -55,9 +56,9 @@ export function McpSettings({ online }: { online: boolean }) {
       </p>
       {error && <small className="error" role="alert">{error}</small>}
       {access === null && (
-        <button type="button" className="btn" disabled={!online} onClick={() => { setError(''); setAccess(undefined); }}>
+        <Button disabled={!online} onClick={() => { setError(''); setAccess(undefined); }}>
           Retry
-        </button>
+        </Button>
       )}
       {access && (
         <>
@@ -66,18 +67,16 @@ export function McpSettings({ online }: { online: boolean }) {
             <>
               <p className="notice" role="status">Copy your token now. You won’t see it again.</p>
               <CopyField label="Bearer token" value={access.token} />
-              <button
-                type="button"
-                className="btn"
+              <Button
                 onClick={() => setAccess({ url: access.url, issuedAt: access.issuedAt })}
               >
                 Dismiss token
-              </button>
+              </Button>
             </>
           ) : !access.issuedAt ? (
-            <button type="button" className="btn" disabled={locked} onClick={() => change('issue', null)}>
+            <Button disabled={locked} onClick={() => change('issue', null)}>
               <KeyRound size={17} aria-hidden /> {working ? 'Generating' : 'Generate token'}
-            </button>
+            </Button>
           ) : confirm ? (
             <div className="notice stack">
               <p role="alert">
@@ -86,22 +85,22 @@ export function McpSettings({ online }: { online: boolean }) {
                   : 'Revoking this token immediately disconnects all agents.'}
               </p>
               <div className="row">
-                <button type="button" className="btn" disabled={working} onClick={() => setConfirm(undefined)}>
+                <Button disabled={working} onClick={() => setConfirm(undefined)}>
                   Cancel
-                </button>
-                <button type="button" className="btn danger" disabled={locked} onClick={() => change(confirm, access.issuedAt)}>
+                </Button>
+                <Button variant="danger" disabled={locked} onClick={() => change(confirm, access.issuedAt)}>
                   {confirm === 'issue' ? 'Confirm rotation' : 'Confirm revocation'}
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
             <div className="row pref-actions">
-              <button type="button" className="btn" disabled={locked} onClick={() => setConfirm('issue')}>
+              <Button disabled={locked} onClick={() => setConfirm('issue')}>
                 Rotate token
-              </button>
-              <button type="button" className="btn danger" disabled={locked} onClick={() => setConfirm('revoke')}>
+              </Button>
+              <Button variant="danger" disabled={locked} onClick={() => setConfirm('revoke')}>
                 Revoke token
-              </button>
+              </Button>
             </div>
           )}
         </>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CloudAlert, CloudCheck, CloudOff, CloudUpload, RefreshCw } from 'lucide-react';
+import { Button } from '@/components/Button';
 import '@/components/sync-button.css';
 
 const indicators = {
@@ -36,9 +37,8 @@ export function SyncButton({ online, busy, failed, pending, onSync }: Props) {
   const { icon: Icon, label, color } = indicators[shown];
   const hint = `${label}${pending ? ` (${pending})` : ''}. Refresh now`;
   return (
-    <button
-      type="button"
-      className="icon-btn sync-button"
+    <Button
+      variant="icon" className="sync-button"
       disabled={spinning}
       aria-busy={spinning}
       aria-label={spinning ? 'Syncing' : hint}
@@ -47,6 +47,6 @@ export function SyncButton({ online, busy, failed, pending, onSync }: Props) {
     >
       <span aria-hidden><Icon size={18} color={color} /></span>
       <RefreshCw className="spin" size={18} aria-hidden />
-    </button>
+    </Button>
   );
 }

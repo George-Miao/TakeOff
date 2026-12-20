@@ -1,11 +1,14 @@
-import { useState } from 'react';
-import { Link, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router';
-import { CircleAlert, Plus, X } from 'lucide-react';
+import { Activity, useCallback, useEffect, useState } from 'react';
+import { Route, Routes, useLocation, useMatch, useNavigate } from 'react-router';
+import { Plus, X } from 'lucide-react';
 import type { Overview } from '@shared/http';
 import type { Flight, FlightActions } from '@shared/model';
 import { flightPath, flightRoute, paths } from '@shared/navigation';
+import { Banner } from '@/components/Banner';
+import { Button } from '@/components/Button';
 import { Conflicts } from '@/components/Conflicts';
 import { Dialog, DialogPresence } from '@/components/Dialog';
+import { Globe } from '@/components/Globe';
 import { Shell, StatusPage } from '@/components/Shell';
 import { PageSkeleton } from '@/components/Skeleton';
 import { SyncButton } from '@/components/SyncButton';
@@ -17,14 +20,15 @@ import { Preferences } from '@/pages/Settings';
 import { FlightEditor } from '@/travel/Editor';
 import { FlightDetail, FlightTitle, MissingFlight } from '@/travel/FlightDetail';
 import { api } from '@/utils/api';
-import { useMediaQuery } from '@base-ui/react/unstable-use-media-query';
+import { useSplitView } from '@/hooks/useSplitView';
 
 type Overlay = { type: 'edit'; flight?: Flight } | { type: 'import' } | { type: 'conflicts' };
 
 export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: () => void; worker: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const mobile = useMediaQuery('(max-width: 760px)', { noSsr: true });
+  const wide = useSplitView();
+  const mobile = !wide;
   const flightId = useMatch(flightRoute)?.params.flightId;
   // A copied link has no background page. In-app links keep the original list and filters mounted.
   const from: string | undefined = flightId && location.state?.from;
@@ -46,15 +50,27 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
   function closeOverlay() {
     setOverlay(null);
   }
-  function closeFlight() {
+  const closeFlight = useCallback(() => {
     if (from) void navigate(-1);
     else void navigate(paths.flights, { replace: true });
-  }
+  }, [from, navigate]);
+  const inPanel = wide && !!flightId && store.ready;
+  const updatesLimited = !!data.health.message && page === paths.flights && store.flights.some((f) => f.outcome === 'planned');
+  useEffect(() => {
+    if (!inPanel) return;
+    function dismiss(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return;
+      closeFlight();
+    }
+    window.addEventListener('keydown', dismiss);
+    return () => window.removeEventListener('keydown', dismiss);
+  }, [inPanel, closeFlight]);
   if (!store.ready && store.error) {
     return (
       <StatusPage
         title="Can’t open your logbook"
-        action={<button className="btn primary" type="button" onClick={() => window.location.reload()}>Reload</button>}
+        action={<Button variant="primary" onClick={() => window.location.reload()}>Reload</Button>}
       >
         {store.error}
       </StatusPage>
@@ -109,69 +125,73 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
   const actions = (
     <div className="row flight-actions" role="group" aria-label="Flight actions">
       <SyncButton online={online} busy={busy || (online && !store.ready)} failed={failed} pending={store.pending} onSync={sync} />
-      <button className="btn primary" aria-label="Add flight" title="Add flight" onClick={() => props.edit()} disabled={!store.ready}>
+      <Button variant="primary" aria-label="Add flight" title="Add flight" onClick={() => props.edit()} disabled={!store.ready}>
         <Plus size={18} aria-hidden />
-        <span>Add flight</span>
-      </button>
+      </Button>
     </div>
   );
   return (
     <>
-      <Shell mobile={mobile} page={page} actions={actions}>
-        {store.conflicts.length > 0 && (
-          <div className="notice row between">
-            <span>{store.conflicts.length} conflicting changes</span>
-            <button className="btn" onClick={() => setOverlay({ type: 'conflicts' })}>
-              Review changes
-            </button>
-          </div>
-        )}
-        {(error || store.error) && (
-          <div className="notice row error" role="alert">
-            <CircleAlert size={18} />
-            {error || store.error}
-            {error && (
-              <button className="icon-btn" aria-label="Dismiss" onClick={() => setError('')}>
-                <X size={16} />
-              </button>
-            )}
-          </div>
-        )}
-        {data.health.message && page === paths.flights && store.flights.some((f) => f.outcome === 'planned') && (
-          <div className="notice row">
-            <CircleAlert size={18} />
-            <span>Flight updates may be limited. <Link to={paths.settings}>View details</Link></span>
-          </div>
-        )}
+      <Shell mobile={mobile} page={page} actions={actions} detailId={inPanel ? flightId : undefined}>
+        <Banner message={store.conflicts.length ? `${store.conflicts.length} conflicting changes` : undefined}>
+          <Button onClick={() => setOverlay({ type: 'conflicts' })}>
+            Review changes
+          </Button>
+        </Banner>
+        <Banner message={error || store.error} error>
+          {error && (
+            <Button variant="icon" aria-label="Dismiss" onClick={() => setError('')}>
+              <X size={16} />
+            </Button>
+          )}
+        </Banner>
         {!store.ready ? (
           <PageSkeleton page={page} />
         ) : (
-          <Routes location={page}>
-            <Route path={paths.flights} element={<Flights {...props} />} />
-            <Route path={paths.logbook} element={<Logbook {...props} />} />
-            <Route
-              path={paths.settings}
-              element={
-                <Preferences
-                  mobile={mobile}
-                  data={data}
-                  flights={store.flights}
-                  onRefresh={refreshFlight}
-                  online={online}
-                  pending={store.pending > 0}
-                  offlineReady={worker && cached}
-                  onChange={onChange}
-                  onImport={() => setOverlay({ type: 'import' })}
-                  onLogout={logout}
-                />
-              }
-            />
-          </Routes>
+          <Activity mode={inPanel ? 'hidden' : 'visible'}>
+            <Routes location={page}>
+              <Route path={paths.flights} element={<Flights {...props} updatesLimited={updatesLimited} />} />
+              <Route path={paths.logbook} element={<Logbook {...props} />} />
+              <Route
+                path={paths.settings}
+                element={
+                  <Preferences
+                    mobile={mobile}
+                    data={data}
+                    flights={store.flights}
+                    onRefresh={refreshFlight}
+                    online={online}
+                    pending={store.pending > 0}
+                    offlineReady={worker && cached}
+                    onChange={onChange}
+                    onImport={() => setOverlay({ type: 'import' })}
+                    onLogout={logout}
+                  />
+                }
+              />
+            </Routes>
+          </Activity>
+        )}
+        {inPanel && (
+          <section key={flightId} className="map-page tf-panel" aria-label="Flight details">
+            <header className="tf-panel-head row between">
+              <h1><FlightTitle flight={detail} /></h1>
+              <Button variant="icon" aria-label="Close" onClick={closeFlight} autoFocus>
+                <X aria-hidden />
+              </Button>
+            </header>
+            {detail ? <FlightDetail {...props} flight={detail} updatesLimited={updatesLimited} inline /> : (
+              <>
+                <Globe routes={[]} viewKey="missing" />
+                <MissingFlight />
+              </>
+            )}
+          </section>
         )}
       </Shell>
       {store.ready && (
-        <DialogPresence>
-          {flightId ? (
+        <DialogPresence key={inPanel ? 'panel' : 'overlay'}>
+          {flightId && !wide ? (
             <Dialog key={flightId} close={closeFlight} title={<FlightTitle flight={detail} />}>
               {detail ? <FlightDetail {...props} flight={detail} /> : <MissingFlight />}
               <DialogPresence>{panel}</DialogPresence>

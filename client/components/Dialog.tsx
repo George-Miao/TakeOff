@@ -1,6 +1,7 @@
 import { createContext, type ReactElement, type ReactNode, useContext, useRef, useState } from 'react';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
+import { Button } from '@/components/Button';
 
 const FinishExit = createContext<(() => void) | null>(null);
 
@@ -29,13 +30,13 @@ export function Dialog({ title, titleAction, close, children }: {
       onOpenChange={(open) => { if (!open && !finishExit) close(); }}
       onOpenChangeComplete={(open) => { if (!open) finishExit?.(); }}
     >
-      <BaseDialog.Portal>
+      <BaseDialog.Portal className="dialog-layer">
         <BaseDialog.Backdrop className="dialog-backdrop" forceRender />
         <BaseDialog.Popup className="dialog" initialFocus={titleAction ? closeButton : undefined}>
           <div className="dialog-head row between">
             <BaseDialog.Title>{title}</BaseDialog.Title>
             {titleAction}
-            <BaseDialog.Close ref={closeButton} className="icon-btn" aria-label="Close">
+            <BaseDialog.Close ref={closeButton} render={<Button variant="icon" aria-label="Close" />}>
               <X />
             </BaseDialog.Close>
           </div>

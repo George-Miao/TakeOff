@@ -127,10 +127,7 @@
   grid-area: 1 / 1;
 }
 .lb-map .tg-control {
-  place-self: start end;
-}
-.lb-map .tg-reset {
-  align-self: end;
+  place-self: end;
 }
 .lb-summary {
   view-transition-name: lb-summary;
@@ -471,8 +468,6 @@
   list-style: none;
 }
 .lb-entries li {
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto 82px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -553,8 +548,8 @@
     color: var(--color-text-brand);
   }
 }
-@media (min-width: 840px) {
-  :root:has(.lb.map-page) {
+:where(:root:has(.app-shell[data-layout="split"])) {
+  &:has(.lb.map-page) {
     overflow-y: auto;
   }
   .map-page .lb-map {
@@ -567,7 +562,7 @@
     content: none;
   }
 }
-@media (max-width: 760px) {
+:where(.app-shell[data-layout="mobile"]) {
   .lb-entries li {
     grid-template-columns: minmax(0, 1fr);
   }

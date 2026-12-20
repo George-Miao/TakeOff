@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/Button';
 import { Check, Copy } from 'lucide-react';
 
 export function CopyField({ label, value }: { label: string; value: string }) {
@@ -34,9 +35,9 @@ export function CopyField({ label, value }: { label: string; value: string }) {
           spellCheck={false}
           onClick={(event) => event.currentTarget.select()}
         />
-        <button type="button" className="icon-btn" aria-label={`Copy ${label}`} title={`Copy ${label}`} onClick={copy}>
+        <Button variant="icon" aria-label={`Copy ${label}`} title={`Copy ${label}`} onClick={copy}>
           {copied ? <Check size={17} aria-hidden /> : <Copy size={17} aria-hidden />}
-        </button>
+        </Button>
       </div>
       {copied && <span className="visually-hidden" role="status">{label} copied.</span>}
       {copied === false && <small role="alert" className="error">Clipboard blocked. Copy the selected {label} manually.</small>}

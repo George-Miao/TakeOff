@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { alertEvents, type AlertEvent, type Flight, type Settings } from '@shared/model';
 import type { Overview } from '@shared/http';
+import { Button } from '@/components/Button';
 import { Dropdown } from '@/components/Dropdown';
 import { McpSettings } from '@/components/McpSettings';
 import { ProfileEditor } from '@/components/ProfileEditor';
@@ -127,10 +128,10 @@ export function StatusRefresh({ flights, data, disabled, onRefresh }: Pick<Props
             }}
           />
         ) : selected && <span>{selected.label}</span>}
-        <button type="button" className="btn" disabled={disabled || checking || !selected || exhausted} onClick={refresh}>
+        <Button disabled={disabled || checking || !selected || exhausted} onClick={refresh}>
           <RefreshCw size={16} className={checking ? 'spin' : undefined} aria-hidden />
           {checking ? 'Checking' : selected ? 'Refresh' : 'Refresh flight status'}
-        </button>
+        </Button>
       </div>
       {board && (
         <p>
@@ -177,9 +178,9 @@ export function Preferences({
       <h2>
         <History /> Flight history
       </h2>
-      <button type="button" className="btn" onClick={onImport}>
+      <Button onClick={onImport}>
         <FileSpreadsheet size={17} aria-hidden /> Import CSV
-      </button>
+      </Button>
     </section>
   );
 
@@ -273,8 +274,7 @@ export function Preferences({
                   <ExternalLink size={17} /> Preview
                 </a>
                 {navigator.clipboard && (
-                  <button
-                    className="btn"
+                  <Button
                     onClick={() =>
                       request(async () => {
                         await navigator.clipboard.writeText(profileUrl);
@@ -284,7 +284,7 @@ export function Preferences({
                   >
                     {copied ? <Check size={17} /> : <Copy size={17} />}
                     {copied ? 'Copied' : 'Copy link'}
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
@@ -296,13 +296,12 @@ export function Preferences({
             </h2>
             <p className="muted">Updates start up to {statusHours[usage.provider]} hours before departure.</p>
             {pushCapable ? (
-              <button
-                className="btn"
+              <Button
                 disabled={locked || (!push && !health.publicKey)}
                 onClick={() => request(togglePush)}
               >
                 {push ? 'Turn off on this device' : 'Enable on this device'}
-              </button>
+              </Button>
             ) : (
               <p className="notice">
                 Web Push isn’t available here. On iPhone, add TakeOff to the Home Screen and open it there.
@@ -365,22 +364,21 @@ export function Preferences({
               Install from your browser, then open once online to sync. On iPhone, use Share → Add to Home Screen.
             </p>
             <div className="pref-sign-out">
-              <button
-                className="btn"
+              <Button
                 disabled={!confirmLogout && (locked || pending)}
                 onClick={() => setConfirmLogout(!confirmLogout)}
               >
                 {confirmLogout ? 'Cancel' : <><LogOut size={16} /> Sign out</>}
-              </button>
+              </Button>
               {confirmLogout && (
-                <button
-                  className="btn danger"
+                <Button
+                  variant="danger"
                   title="Clears offline data on this device. The server copy stays."
                   disabled={locked || pending}
                   onClick={() => request(onLogout)}
                 >
                   Sign out
-                </button>
+                </Button>
               )}
             </div>
           </section>
@@ -466,8 +464,7 @@ export function Preferences({
               <p className="notice">Finish syncing changes before backing up, restoring or signing out.</p>
             )}
             <div className="row pref-actions">
-              <button
-                className="btn"
+              <Button
                 disabled={locked || pending}
                 onClick={() =>
                   request(async () => {
@@ -482,7 +479,7 @@ export function Preferences({
                 }
               >
                 <CloudDownload size={17} /> Export backup
-              </button>
+              </Button>
               <label className="btn file-btn">
                 <CloudUpload size={17} /> Choose backup
                 <input
@@ -503,11 +500,11 @@ export function Preferences({
                   a backup first.
                 </p>
                 <div className="row">
-                  <button className="btn" onClick={() => setBackup(undefined)}>
+                  <Button onClick={() => setBackup(undefined)}>
                     Cancel
-                  </button>
-                  <button
-                    className="btn danger"
+                  </Button>
+                  <Button
+                    variant="danger"
                     disabled={locked || pending}
                     onClick={() =>
                       request(async () => {
@@ -518,7 +515,7 @@ export function Preferences({
                     }
                   >
                     Replace logbook
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}

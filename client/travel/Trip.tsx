@@ -3,6 +3,7 @@ import { BellOff, EyeOff, Link2 } from 'lucide-react';
 import { journeys, start } from '@shared/journeys';
 import type { Flight } from '@shared/model';
 import { selectedTrip, type TripChoice, type TripPlan } from '@shared/trips';
+import { Button } from '@/components/Button';
 import { Dialog } from '@/components/Dialog';
 import { Dropdown, type DropdownGroup } from '@/components/Dropdown';
 import { compactDuration, dateLabel, minutes } from '@/travel/timing';
@@ -137,9 +138,9 @@ export function TripEditor({
           <TripFields plan={snapshot.plan} choice={choice} change={setChoice} />
           {error && <div className="error" role="alert">{error}</div>}
           <div className="tf-actions tf-submit">
-            <button type="button" className="btn primary tf-action-main" onClick={submit}>
+            <Button variant="primary" className="tf-action-main" onClick={submit}>
               {busy ? 'Saving…' : initial ? 'Apply' : 'Save trip'}
-            </button>
+            </Button>
           </div>
         </fieldset>
       </div>
@@ -174,9 +175,9 @@ export function TripFields({
                 <strong>Connection · {connection.duration} at <abbr>{connection.airport}</abbr></strong>
                 <small>{summary(target)}</small>
               </div>
-              <button className="btn" type="button" onClick={() => group(id)}>
+              <Button onClick={() => group(id)}>
                 Join trip
-              </button>
+              </Button>
             </div>
           );
         })}

@@ -7,8 +7,10 @@ async function expectMobileProfile(page: Page) {
   const badge = (await link.boundingBox())!;
   const expand = (await page.getByRole('button', { name: 'Expand globe' }).boundingBox())!;
   expect(badge.x).toBeGreaterThan(0);
-  expect(badge.x + badge.width).toBeLessThan(expand.x);
-  expect(Math.abs(badge.y + badge.height / 2 - expand.y - expand.height / 2)).toBeLessThan(1);
+  expect(badge.x + badge.width).toBeCloseTo(expand.x + expand.width, 0);
+  expect(badge.y + badge.height).toBeLessThan(expand.y);
+  await expect(link).toBeInViewport({ ratio: 1 });
+  await link.click({ trial: true });
   return link;
 }
 
@@ -48,7 +50,7 @@ test('share a completed trip independently and revoke it from the same detail', 
   await expect(page.getByRole('main')).not.toContainText('BA304');
   await expect(page.getByRole('navigation')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Edit|Share trip|Add flight/ })).toHaveCount(0);
-  const traveler = page.getByRole('banner').getByRole('link', { name: /Morgan Lee/ });
+  const traveler = page.getByRole('region', { name: 'Route map' }).getByRole('link', { name: /Morgan Lee/ });
   await expect(traveler).toHaveAttribute('href', '/profile');
   await expect(traveler.locator('img')).toBeVisible();
   await page.setViewportSize({ width: 320, height: 690 });

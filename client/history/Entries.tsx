@@ -3,6 +3,7 @@ import { ArrowRight, LockKeyhole, Pencil, Search } from 'lucide-react';
 import { matches, searchText, words } from '@shared/entries';
 import { start } from '@shared/journeys';
 import type { FlightActions } from '@shared/model';
+import { Button } from '@/components/Button';
 import { Dropdown } from '@/components/Dropdown';
 import { FlightDate, FlightNumber, outcomes, RouteName, StatusBadge } from '@/travel/Itinerary';
 import { dateLabel, timing } from '@/travel/timing';
@@ -58,16 +59,14 @@ export function Entries({ flights, inspect, edit }: Pick<FlightActions, 'flights
         <div className="empty-state">
           <h3>No matching entries</h3>
           <p>Try a different flight, city or airline.</p>
-          <button
-            type="button"
-            className="btn"
+          <Button
             onClick={() => {
               setSearch('');
               setFilter('all');
             }}
           >
             Clear filters
-          </button>
+          </Button>
         </div>
       ) : (
         <ul>
@@ -95,15 +94,14 @@ export function Entries({ flights, inspect, edit }: Pick<FlightActions, 'flights
                     )}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  className="icon-btn"
+                <Button
+                  variant="icon"
                   title="Edit flight"
                   onClick={() => edit(f)}
                   aria-label={`Edit ${f.number} ${f.from} to ${to} on ${dateLabel(f.date)}`}
                 >
                   <Pencil size={16} aria-hidden />
-                </button>
+                </Button>
               </li>
             );
           })}

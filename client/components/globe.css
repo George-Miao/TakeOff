@@ -116,6 +116,7 @@
   background: var(--surface-overlay);
   box-shadow: var(--shadow-overlay);
   right: 10px;
+  bottom: 10px;
   border-radius: var(--radius-round);
   display: grid;
   place-items: center;
@@ -130,13 +131,7 @@
 }
 
 .tg-expand {
-  top: max(10px, env(safe-area-inset-top));
-}
-.tg-expanded .tg-expand {
-  top: 10px;
-}
-.tg-reset {
-  bottom: 10px;
+  margin-bottom: calc(var(--size-control) + var(--space-100));
 }
 .tg-control:is(:hover, :focus-visible) {
   background: var(--color-background-brand);
@@ -154,4 +149,32 @@
 }
 .login-globe .tg-control {
   display: none;
+}
+
+/* Keep the controls and camera in the clear area, but paint to every screen edge. */
+.tg-backdrop {
+  position: fixed;
+  inset: 0 env(safe-area-inset-right) 0 var(--map-left);
+  width: auto;
+  height: auto;
+  aspect-ratio: auto;
+  overflow: visible;
+  background: transparent;
+  animation: fade var(--duration-expand) var(--ease-standard);
+}
+.tg-backdrop::before {
+  content: none;
+}
+.tg-backdrop > canvas,
+.tg-backdrop > .tg-labels {
+  position: fixed;
+  inset: 0;
+}
+.tg-backdrop .tg-control,
+.tg-backdrop > .profile-link {
+  margin-top: var(--margin);
+  margin-inline: var(--margin);
+}
+.tg-backdrop .tg-control {
+  bottom: calc(10px + max(var(--margin), env(safe-area-inset-bottom)));
 }

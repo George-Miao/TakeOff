@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Camera, UserRound, X } from 'lucide-react';
+import { Button } from '@/components/Button';
 import { avatarSize, displayNameLimit, type Settings } from '@shared/model';
 
 type Details = Pick<Settings, 'displayName' | 'avatar'>;
@@ -116,8 +117,8 @@ export function ProfileEditor({ displayName = '', avatar = '', disabled, save }:
       {error && <small className="error" role="alert">{error}</small>}
       {dirty && (
         <div className="row profile-actions">
-          <button type="button" className="btn quiet" disabled={locked} onClick={reset}>Cancel</button>
-          <button className="btn primary" disabled={locked}>Save</button>
+          <Button variant="quiet" disabled={locked} onClick={reset}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={locked}>Save</Button>
         </div>
       )}
     </form>

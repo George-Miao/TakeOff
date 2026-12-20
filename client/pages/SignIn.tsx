@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { LoginMethods } from '@shared/http';
+import { Button } from '@/components/Button';
 import { Globe } from '@/components/Globe';
 import { Brand } from '@/components/Shell';
 import { SignInSkeleton } from '@/components/Skeleton';
@@ -50,7 +51,7 @@ export function SignIn({ onLogin, reason }: { onLogin: () => Promise<void>; reas
           {!window.isSecureContext && <p className="error" role="alert">Unencrypted connection</p>}
           {(error || reason) && <p className={error ? 'error' : 'muted'} role="alert">{error || reason}</p>}
           {!methods && (error
-            ? <button type="button" className="btn" onClick={loadMethods}>Retry</button>
+            ? <Button onClick={loadMethods}>Retry</Button>
             : <SignInSkeleton />)}
           {methods?.password && (
             <form onSubmit={(e) => {
@@ -68,20 +69,19 @@ export function SignIn({ onLogin, reason }: { onLogin: () => Promise<void>; reas
                   disabled={!!busy}
                 />
               </label>
-              <button className="btn primary" disabled={!!busy}>
+              <Button type="submit" variant="primary" disabled={!!busy}>
                 {busy === 'password' ? 'Connecting...' : 'Sign in'} <ArrowRight size={18} aria-hidden />
-              </button>
+              </Button>
             </form>
           )}
           {methods?.oidc && (
-            <button
-              type="button"
-              className={`btn login-oidc${methods.password ? '' : ' primary'}`}
+            <Button
+              variant={methods.password ? 'default' : 'primary'} className="login-oidc"
               disabled={!!busy}
               onClick={() => signIn('oidc')}
             >
               {busy === 'oidc' ? 'Connecting...' : 'Continue with OIDC'} <ArrowRight size={18} aria-hidden />
-            </button>
+            </Button>
           )}
         </div>
       </div>

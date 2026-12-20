@@ -5,7 +5,7 @@ import { OpeningSkeleton } from '@/components/Skeleton';
 import { Dashboard } from '@/components/Dashboard';
 import { SignIn } from '@/pages/SignIn';
 import { api } from '@/utils/api';
-import { readDevice, saveDevice } from '@/utils/device';
+import { mockPreview, readDevice, saveDevice } from '@/utils/device';
 
 export function Owner() {
   const [params, setParams] = useSearchParams();
@@ -57,7 +57,9 @@ export function Owner() {
         return;
       }
       try {
-        setInitial((await readDevice()) ?? null);
+        const saved = await readDevice();
+        if (!saved && mockPreview) await load();
+        else setInitial(saved ?? null);
       } catch {
         setReason('Enable browser storage to open TakeOff.');
         setInitial(null);

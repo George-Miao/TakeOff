@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { ArrowRight, ExternalLink, Link2, Share2 } from 'lucide-react';
 import type { Flight } from '@shared/model';
+import { Button } from '@/components/Button';
 import { CopyField } from '@/components/CopyField';
 import { Dialog } from '@/components/Dialog';
 import { api, RequestError } from '@/utils/api';
@@ -57,19 +58,19 @@ function TripLink({ legs }: { legs: Flight[] }) {
               <ExternalLink size={16} aria-hidden /> Preview
             </a>
             {'share' in navigator && (
-              <button className="btn" type="button" disabled={busy} onClick={() => share(url)}>
+              <Button disabled={busy} onClick={() => share(url)}>
                 <Share2 size={16} aria-hidden /> Share
-              </button>
+              </Button>
             )}
-            <button className="btn danger tf-action-main" type="button" disabled={busy} onClick={() => change('revoke')}>
+            <Button variant="danger" className="tf-action-main" disabled={busy} onClick={() => change('revoke')}>
               Revoke link
-            </button>
+            </Button>
           </div>
         </>
       ) : (
-        <button className="btn primary" type="button" disabled={busy} onClick={() => change('create')}>
+        <Button variant="primary" disabled={busy} onClick={() => change('create')}>
           <Link2 size={17} aria-hidden /> Create link
-        </button>
+        </Button>
       )}
       {error && <p role="alert" className="error">{error}</p>}
     </>
@@ -101,7 +102,7 @@ export function ShareTrip({ legs, online, edit, close }: {
           <div className="empty-state">
             <h3>This trip is hidden</h3>
             <p>Turn off “Hide trip” before creating a link.</p>
-            <button className="btn" type="button" onClick={edit}>Edit trip</button>
+            <Button onClick={edit}>Edit trip</Button>
           </div>
         ) : !online ? (
           <div className="empty-state" role="status">

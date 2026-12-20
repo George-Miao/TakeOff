@@ -337,9 +337,24 @@ svg {
 }
 .main {
   padding-top: clamp(var(--space-300), 3vw, var(--space-450));
-  padding-bottom: max(var(--space-400), env(safe-area-inset-bottom));
+  padding-bottom: var(--bar-clearance, max(var(--space-400), env(safe-area-inset-bottom)));
 }
-.main > .notice {
+.banner > div {
+  overflow: hidden;
+  height: var(--collapsible-panel-height);
+  transition: height var(--duration-move) var(--ease-standard), opacity var(--duration-feedback) var(--ease-fade);
+}
+.banner > :is([data-starting-style], [data-ending-style]) {
+  height: 0;
+  opacity: 0;
+}
+.banner .notice {
+  animation: none;
+}
+.banner .notice > span {
+  flex: 1;
+}
+.main > .banner .notice {
   margin-bottom: var(--space-200);
 }
 .map-content {
@@ -348,63 +363,38 @@ svg {
 .app-shell {
   display: contents;
 }
+:root:has(.app-bar) {
+  --bar-padding: var(--space-025);
+  --tab-inset: var(--space-050);
+  --bar-bottom: calc(var(--space-150) + env(safe-area-inset-bottom));
+  --bar-height: calc(var(--size-control) + 2 * (var(--tab-inset) + var(--bar-padding)));
+  --bar-clearance: calc(var(--bar-bottom) + var(--bar-height) + var(--space-300));
+  scroll-padding-bottom: var(--bar-clearance);
+}
+.app-shell:has(> .app-bar) {
+  scroll-padding-bottom: var(--bar-clearance);
+}
 .app-bar {
-  --morph: var(--duration-layout) var(--ease-standard);
-  z-index: var(--layer-navigation);
-}
-header.app-bar {
-  position: sticky;
-  top: 0;
-  padding-top: env(safe-area-inset-top);
-}
-footer.app-bar {
   position: fixed;
-  inset: auto 0 calc(12px + env(safe-area-inset-bottom));
-}
-header.app-bar::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -2;
+  z-index: var(--layer-navigation);
+  bottom: var(--bar-bottom);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  padding: var(--bar-padding);
+  border-radius: var(--radius-pill);
   background: var(--surface-bar);
-  border-bottom: var(--border-width) solid var(--color-border);
-  box-shadow: var(--shadow-bar);
   backdrop-filter: blur(16px);
-  transition: opacity var(--duration-feedback);
-}
-header.app-bar > .wrap {
-  min-height: 75px;
-}
-.app-bar > .wrap:has(nav) {
-  display: grid;
-  grid-template-areas: 'brand tabs tools .';
-  grid-template-columns: 1fr auto 1fr 0fr;
-  gap: 0;
-  transition: grid-template-columns var(--morph);
-}
-.app-bar .brand {
-  grid-area: brand;
-  justify-self: start;
-}
-.app-bar .brand,
-.app-bar .profile-tag {
-  transition: opacity var(--duration-feedback) var(--duration-quick), transform var(--morph), visibility 0s;
-}
-.app-bar nav {
-  grid-area: tabs;
-  transition: background-color var(--duration-move), border-radius var(--morph);
-}
-.flight-actions,
-.app-bar .profile-tag {
-  grid-area: tools;
-  justify-self: end;
+  box-shadow: var(--shadow-floating);
+  animation: reveal var(--duration-move) var(--ease-standard);
+  transition: left var(--duration-layout) var(--ease-standard), bottom var(--duration-layout) var(--ease-standard);
 }
 .profile-link {
   display: inline-flex;
   align-items: center;
   gap: var(--space-125);
   min-width: 0;
-  max-width: min(24vw, 260px);
   height: var(--size-control);
   padding: var(--space-050);
   border: var(--border-width) solid transparent;
@@ -427,16 +417,12 @@ header.app-bar > .wrap {
 .profile-link span:only-child {
   margin-left: var(--space-100);
 }
-.app-bar .profile-link:hover {
-  background: var(--color-background-neutral-hovered);
-  color: var(--color-text-brand);
-}
 .tg-globe > .profile-link {
   position: absolute;
   z-index: 1;
   top: max(10px, env(safe-area-inset-top));
-  right: 62px;
-  max-width: min(220px, 100% - 156px);
+  right: var(--space-125);
+  max-width: min(220px, 100% - 104px);
   background: var(--surface-overlay);
   border-color: var(--color-border-inverse);
   box-shadow: var(--shadow-overlay);
@@ -448,111 +434,20 @@ header.app-bar > .wrap {
   outline-color: var(--color-border-focused-inverse);
 }
 .flight-actions {
-  position: relative;
-  padding-left: var(--space-150);
-  white-space: nowrap;
-  transition: gap var(--morph), padding-right var(--morph);
-}
-.flight-actions::before {
-  content: '';
-  position: absolute;
-  left: 4px;
-  height: 22px;
-  border-left: var(--border-width) solid var(--color-border-strong);
-  opacity: 0;
-  transition: opacity var(--duration-quick);
-}
-.app-bar :is(nav a, .btn) {
-  min-width: var(--size-control);
-  transition:
-    var(--transition-control),
-    border-radius var(--morph), gap var(--morph), padding-inline var(--morph), min-height var(--morph);
-}
-.app-bar nav a {
-  min-height: var(--size-control-compact);
-}
-.app-bar :is(nav a, .btn) > span {
-  overflow: clip;
-  white-space: nowrap;
-  max-width: 9em;
-  transition: max-width var(--morph), opacity var(--duration-feedback) var(--duration-quick);
-}
-/* The same grid tracks carry the controls and their floating surface. */
-.app-bar > .wrap:has(nav)::before {
-  content: '';
-  grid-area: 1 / 2 / 2 / 4;
-  z-index: -1;
-  height: 56px;
-  margin-inline: -2px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-bar);
-  backdrop-filter: blur(16px);
-  box-shadow: var(--shadow-floating);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--duration-quick);
-}
-.app-bar[data-compact] {
-  pointer-events: none;
-}
-.app-bar[data-compact]::before {
-  opacity: 0;
-  transition-delay: var(--duration-feedback);
-}
-.app-bar[data-compact] :is(.brand, .profile-tag) {
-  visibility: hidden;
-  opacity: 0;
-  transform: translateY(-6px);
-  transition: opacity var(--duration-quick), transform var(--morph), visibility 0s var(--duration-quick);
-}
-.app-bar[data-compact] .profile-tag {
-  min-width: 0;
-  padding-inline: 0;
-  white-space: nowrap;
-}
-.app-bar[data-compact] > .wrap:has(nav) {
-  grid-template-columns: 1fr auto 0fr 1fr;
-}
-.app-bar[data-compact] > .wrap::before,
-.app-bar[data-compact] .flight-actions::before {
-  opacity: 1;
-  transition-delay: var(--duration-feedback);
-}
-.app-bar[data-compact] nav,
-.app-bar[data-compact] .flight-actions {
-  pointer-events: auto;
-}
-.app-bar[data-compact] nav {
-  background-color: transparent;
-  border-radius: calc(var(--size-control) / 2);
-}
-.app-bar[data-compact] nav::before {
-  background-color: var(--color-background-selected);
-  box-shadow: none;
-  border-radius: var(--radius-round);
-}
-.app-bar[data-compact] .flight-actions {
   gap: var(--space-050);
   padding-right: var(--space-050);
 }
-.app-bar[data-compact] :is(nav a, .btn) {
-  padding-inline: 0;
-  min-height: var(--size-control);
-  border-radius: calc(var(--size-control) / 2);
-  gap: 0;
+.flight-actions::before {
+  content: '';
+  height: 22px;
+  border-left: var(--border-width) solid var(--color-border-strong);
+  margin-inline: var(--space-050);
 }
-.app-bar[data-compact] :is(nav a, .btn) > span {
-  max-width: 0;
-  opacity: 0;
-  transition: max-width var(--morph), opacity var(--duration-quick);
-}
-.app-bar[data-compact] nav a[aria-current] svg {
-  transform: none;
-}
-@media (hover: hover) {
-  .app-bar[data-compact] nav a:not([aria-current]):hover {
-    background-color: var(--color-background-neutral-hovered);
-  }
+.app-bar .btn {
+  width: var(--size-control);
+  height: var(--size-control);
+  padding: 0;
+  border-radius: var(--radius-round);
 }
 .brand {
   display: inline-flex;
@@ -567,13 +462,10 @@ header.app-bar > .wrap {
 }
 nav {
   --tabs: 3;
-  --inset: var(--space-050);
   position: relative;
   display: grid;
   grid-template-columns: repeat(var(--tabs), 1fr);
-  padding: var(--inset);
-  border-radius: calc(var(--radius-control) + var(--inset));
-  background: var(--color-background-neutral);
+  padding: var(--tab-inset);
 }
 nav:has(> :nth-child(2):last-child) {
   --tabs: 2;
@@ -581,44 +473,49 @@ nav:has(> :nth-child(2):last-child) {
 nav::before {
   content: '';
   position: absolute;
-  inset: var(--inset) auto var(--inset) var(--inset);
-  width: calc((100% - 2 * var(--inset)) / var(--tabs));
-  background: var(--surface-panel);
-  border-radius: var(--radius-control);
-  box-shadow: var(--shadow-control);
-  transition:
-    transform var(--duration-reveal) var(--ease-standard), border-radius var(--duration-reveal),
-    background-color var(--duration-move), box-shadow var(--duration-move);
+  z-index: 1;
+  pointer-events: none;
+  inset: var(--tab-inset) auto var(--tab-inset) var(--tab-inset);
+  width: var(--size-control);
+  background: var(--color-background-selected);
+  border-radius: var(--radius-round);
+  transition: transform var(--duration-reveal) var(--ease-standard);
 }
-nav:has(:nth-child(2)[aria-current])::before {
+nav:has(:where(:nth-child(2)[aria-current]))::before,
+nav:has(:nth-child(2)[data-pending])::before,
+nav:has(a:nth-child(2):active)::before {
   transform: translateX(100%);
 }
-nav:has(:nth-child(3)[aria-current])::before {
+nav:has(:where(:nth-child(3)[aria-current]))::before,
+nav:has(:nth-child(3)[data-pending])::before,
+nav:has(a:nth-child(3):active)::before {
   transform: translateX(200%);
+}
+nav:has(:first-child[data-pending])::before,
+nav:has(a:first-child:active)::before {
+  transform: translateX(0);
 }
 nav a {
   position: relative;
-  text-decoration: none;
-  padding: var(--space-125) var(--space-200);
-  border-radius: var(--radius-control);
+  display: grid;
+  place-items: center;
+  width: var(--size-control);
+  height: var(--size-control);
+  border-radius: var(--radius-round);
   color: var(--color-text-subtle);
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-semibold);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-100);
-  transition: color var(--duration-feedback);
+  transition: var(--transition-control);
+}
+nav a > svg {
+  z-index: 2;
 }
 nav a[aria-current],
 nav a:hover {
   color: var(--color-text-brand);
 }
-nav a svg {
-  transition: transform var(--duration-move) var(--ease-standard);
-}
-nav a[aria-current] svg {
-  transform: translateY(-1px);
+@media (hover: hover) {
+  nav a:not([aria-current]):hover {
+    background-color: var(--color-background-neutral-hovered);
+  }
 }
 .spin {
   animation: spin var(--duration-spin) infinite linear;
@@ -654,6 +551,10 @@ nav a[aria-current] svg {
   to {
     transform: rotate(1turn);
   }
+}
+.dialog-layer {
+  position: relative;
+  z-index: var(--layer-dialog);
 }
 .dialog {
   position: fixed;
@@ -1303,96 +1204,85 @@ footer.app-about {
 .login-form .error {
   margin: var(--space-150) 0;
 }
-@media (min-width: 840px) {
+/* 360px minimum panel, 320px globe and 40px for gutters. */
+.safe-viewport {
+  position: fixed;
+  inset: 0 env(safe-area-inset-right) auto env(safe-area-inset-left);
+  height: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+:root {
+  --usable: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+  --window: clamp(360px, min(var(--usable) / 2, max(440px, var(--usable) * 0.41)), 480px);
+  --window-inset: clamp(var(--space-200), 1.5vw, var(--space-300));
+}
+:where(:root:has(.app-shell[data-layout="split"])) {
+  body:has(.app-shell > .main > .map-page) {
+    --margin: clamp(12px, var(--usable) * 0.017, 28px);
+    --map-left: calc(max(var(--margin), env(safe-area-inset-left)) + var(--window) + var(--margin));
+    background: var(--stars), radial-gradient(ellipse at 72% 50%, var(--surface-sky-glow), var(--surface-sky) 65%);
+  }
+  #root:has(.app-shell > .main > .map-page) {
+    isolation: auto;
+  }
   .app-shell:has(> .main > .map-page) {
-    --margin: clamp(14px, 1.7vw, 28px);
-    --window: clamp(440px, 41vw, 640px);
     position: fixed;
+    z-index: 1;
     inset: max(var(--margin), env(safe-area-inset-top)) auto max(var(--margin), env(safe-area-inset-bottom)) max(var(--margin), env(safe-area-inset-left));
     width: var(--window);
     display: flex;
     flex-direction: column;
     overflow-y: auto;
-    scrollbar-width: thin;
+    overscroll-behavior-y: none;
+    scrollbar-width: none;
     border-radius: var(--radius-hero);
     background: var(--surface-page);
     box-shadow: var(--shadow-window);
     animation: fade var(--duration-move) var(--ease-standard);
   }
-  body:has(.app-shell > .main > .map-page) {
-    background: var(--stars), radial-gradient(ellipse at 72% 50%, var(--surface-sky-glow), var(--surface-sky) 65%);
-  }
   .app-shell:has(.map-page) .wrap {
-    padding-inline: clamp(var(--space-200), 1.5vw, var(--space-300));
+    --panel-inset: var(--window-inset);
+    padding-inline: var(--panel-inset);
   }
   .app-shell:has(.map-page) .main {
-    padding-block: var(--space-section);
+    flex-shrink: 0;
+    padding-top: var(--space-section);
+    padding-bottom: var(--bar-clearance, var(--space-section));
   }
-  .app-shell:has(.map-page) header.app-bar {
+  .app-shell:has(.tf-panel) {
+    scroll-padding-top: calc(var(--size-control) + 2 * var(--space-150));
+  }
+  .app-shell .main:has(> .tf-panel, > .map-page :is(.lb-hero, .tf-next, .tf-welcome)) {
     padding-top: 0;
   }
-  .app-shell:has(.map-page) .app-bar > .wrap:has(nav) {
-    grid-template-columns: auto 1fr auto;
-    grid-template-areas: 'brand tabs tools';
-    justify-items: center;
+  .main:has(> .map-page) > .banner .notice {
+    margin-bottom: 0;
+    padding: var(--space-125) var(--panel-inset);
+    border: 0;
+    border-radius: 0;
   }
-  .app-shell:has(.map-page) .brand {
-    font-size: var(--font-size-subheading);
-    gap: var(--space-075);
+  .main:has(> .map-page) > .banner,
+  .main > .map-page :is(.lb-hero, .tf-welcome, .tf-next > .tf-section-head, .tf-next > .tf-board) {
+    margin-inline: calc(-1 * var(--panel-inset));
+    border-radius: 0;
   }
-  .app-shell:has(.map-page) nav a {
-    flex-direction: column;
-    font-size: var(--font-size-caption);
-    gap: var(--space-025);
-    padding: var(--space-050);
+  .app-shell:has(.map-page) > .app-bar {
+    left: calc(max(var(--margin), env(safe-area-inset-left)) + var(--window) / 2);
+    bottom: calc(max(var(--margin), env(safe-area-inset-bottom)) + var(--space-150));
   }
-  .app-shell:has(.map-page) .flight-actions .btn {
-    padding-inline: 0;
-    gap: 0;
-  }
-  .app-shell:has(.map-page) .flight-actions .btn span {
-    max-width: 0;
-  }
-  .app-shell:has(.map-page) .flight-actions {
-    padding-left: 0;
-    gap: var(--space-050);
-  }
-  .app-shell:has(.map-page) nav + .profile-tag {
-    max-width: min(240px, var(--window) - 300px);
-  }
-  /* Transforms would anchor the fixed globe to the scrolling page. */
   .app-shell .main > .map-page:not(.skeleton) {
     animation-name: fade;
   }
-  .map-page > .tf-overview,
-  .map-page :is(.tf-world, .lb-map) > .tg-globe {
+  .app-shell .map-page > .tf-overview {
     position: fixed;
-    inset: var(--margin) max(var(--margin), env(safe-area-inset-right)) var(--margin) calc(var(--window) + 2 * var(--margin));
-    place-self: stretch;
-    width: auto;
-    height: auto;
-    min-height: 0;
-    animation: fade var(--duration-expand) var(--ease-standard);
-  }
-  .map-page .tf-overview > .tg-globe {
-    position: absolute;
-    inset: 0;
-    height: 100%;
-    aspect-ratio: auto;
-    background: transparent;
-    border-radius: 0;
-    box-shadow: none;
-  }
-  .map-page .tg-globe::before {
-    content: none;
+    inset: var(--margin) max(var(--margin), env(safe-area-inset-right)) auto var(--map-left);
+    pointer-events: none;
   }
 }
 @media (max-width: 920px) {
   .wrap {
     padding-inline: var(--space-250);
-  }
-  nav a {
-    padding-inline: var(--space-150);
   }
   .settings-grid {
     gap: var(--space-175);
@@ -1404,7 +1294,7 @@ footer.app-about {
     padding: var(--space-250);
   }
 }
-@media (max-width: 760px) {
+:where(:root:has(.app-shell[data-layout="mobile"])) {
   .wrap {
     --gutter-left: max(var(--space-200), env(safe-area-inset-left));
     --gutter-right: max(var(--space-200), env(safe-area-inset-right));
@@ -1412,12 +1302,6 @@ footer.app-about {
   }
   .main {
     padding-top: calc(var(--space-300) + env(safe-area-inset-top));
-  }
-  :root:has(footer.app-bar) {
-    scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom));
-  }
-  .app-bar + .main {
-    padding-bottom: calc(92px + env(safe-area-inset-bottom));
   }
   .main:has(> .map-page) {
     --bleed: calc(-1 * var(--gutter-left)) calc(-1 * var(--gutter-right));
@@ -1435,7 +1319,7 @@ footer.app-about {
     opacity: 0;
     transition: opacity var(--duration-feedback) var(--ease-fade);
   }
-  .main[data-scrolled]:has(> .notice, > .map-page > .map-content:not(:empty))::before {
+  .main[data-scrolled]:has(> .banner[data-open], > .map-page > .map-content:not(:empty))::before {
     opacity: 1;
   }
   .main:has(> .lb.map-page) {
@@ -1445,9 +1329,11 @@ footer.app-about {
     display: contents;
     container: none;
   }
-  .main:has(> .map-page) > .notice {
+  .main:has(> .map-page) > .banner {
     position: relative;
     margin-inline: var(--bleed);
+  }
+  .main:has(> .map-page) > .banner .notice {
     margin-bottom: 0;
     border-inline: 0;
     border-radius: 0;
@@ -1462,7 +1348,7 @@ footer.app-about {
     border-radius: 0;
     box-shadow: none;
     /* Allow tall summaries to scroll clear of the fixed bottom tabs. */
-    max-height: calc(100svh - 70px - env(safe-area-inset-bottom));
+    max-height: calc(100svh - var(--bar-clearance, env(safe-area-inset-bottom)));
     overflow-y: auto;
   }
   .map-page > .map-content:not(:empty) {
@@ -1497,6 +1383,8 @@ footer.app-about {
   .settings-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+@media (width < 720px) {
   #root:has(> .login) {
     padding: 0;
     background: var(--surface-sky);

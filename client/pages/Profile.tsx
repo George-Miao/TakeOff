@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router';
-import { useMediaQuery } from '@base-ui/react/unstable-use-media-query';
+import { useSplitView } from '@/hooks/useSplitView';
 import type { PublicProfile } from '@shared/http';
 import { paths } from '@shared/navigation';
+import { Button } from '@/components/Button';
 import { Shell, StatusPage } from '@/components/Shell';
 import { PageSkeleton } from '@/components/Skeleton';
 import { Flights } from '@/pages/Flights';
@@ -17,7 +18,7 @@ export function Profile() {
 }
 
 function PublicPage({ pathname, token }: { pathname: string; token?: string }) {
-  const mobile = useMediaQuery('(max-width: 760px)', { noSsr: true });
+  const mobile = !useSplitView();
   const [result, setResult] = useState<PublicProfile | 'offline' | 'unshared' | 'unreachable' | 'retrying'>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -94,9 +95,9 @@ function PublicPage({ pathname, token }: { pathname: string; token?: string }) {
       <StatusPage
         title={trip ? 'Can’t load this trip' : 'Can’t load this profile'}
         action={
-          <button className="btn primary" type="button" onClick={retry} disabled={retrying}>
+          <Button variant="primary" onClick={retry} disabled={retrying}>
             {retrying ? 'Trying again…' : 'Try again'}
-          </button>
+          </Button>
         }
       >
         TakeOff will keep checking while this page is open.

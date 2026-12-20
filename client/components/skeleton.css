@@ -79,10 +79,7 @@
 .sk-about {
   display: none;
 }
-@media (max-width: 760px) {
-  .sk-opening .app-bar {
-    display: none;
-  }
+:where(.app-shell[data-layout="mobile"]) {
   .skeleton .tf-overview {
     --sk-fill: var(--color-background-skeleton-inverse);
   }

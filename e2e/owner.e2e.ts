@@ -1,4 +1,4 @@
-import { expect, type CDPSession, type Page, type Route } from '@playwright/test';
+import { expect, type CDPSession, type Locator, type Page, type Route } from '@playwright/test';
 import { addArrival, addButton, arrival, privateNote, signIn, test } from './fixtures';
 
 async function currentPage(page: Page, name: string) {
@@ -75,15 +75,49 @@ test('a failed refresh with no pending edits shows a warning until a successful 
   }
 });
 
-test('the compact header keeps its controls accessible and expands on returning to the top', async ({ owner }) => {
+async function expectClearOfBar(page: Page, content: Locator) {
+  await content.waitFor({ state: 'attached' });
+  await page.locator('.app-shell').evaluate((shell) => {
+    shell.scrollTop = shell.scrollHeight;
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const { promise, resolve } = Promise.withResolvers<number>();
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+    return promise;
+  });
+  const bar = page.getByRole('contentinfo').filter({ has: page.getByRole('navigation', { name: 'Main' }) });
+  await expect.poll(async () => {
+    const last = (await content.boundingBox())!;
+    return (await bar.boundingBox())!.y - (last.y + last.height);
+  }).toBeGreaterThan(0);
+}
+
+test('the last content clears the floating navbar on wide and mobile screens', async ({ owner }) => {
+  await addArrival(owner);
+  const tabs = owner.getByRole('navigation', { name: 'Main' });
+  for (const width of [980, 390]) {
+    await owner.setViewportSize({ width, height: 540 });
+    await tabs.getByRole('link', { name: 'Flights' }).click();
+    await expectClearOfBar(owner, owner.getByRole('link', { name: 'TakeOff on GitHub' }));
+    await tabs.getByRole('link', { name: 'Logbook' }).click();
+    await expectClearOfBar(owner, arrival(owner));
+    await tabs.getByRole('link', { name: 'Settings' }).click();
+    await currentPage(owner, 'Settings');
+    await expectClearOfBar(owner, owner.locator('.preferences'));
+  }
+});
+
+test('the compact bottom bar stays accessible across scrolling and page changes', async ({ owner }) => {
   await owner.setViewportSize({ width: 980, height: 540 });
   const tabs = owner.getByRole('navigation', { name: 'Main' });
   const flights = tabs.getByRole('link', { name: 'Flights' });
   await tabs.getByRole('link', { name: 'Settings' }).click();
   await currentPage(owner, 'Settings');
-  await expect(flights.getByText('Flights')).toBeVisible();
+  await expect(owner.getByRole('banner')).toHaveCount(0);
+  await expect(flights).toHaveText('');
+  const bar = owner.getByRole('contentinfo').filter({ has: tabs });
+  await expect.poll(async () => (await bar.boundingBox())!.y).toBeGreaterThan(450);
   await owner.mouse.wheel(0, 340);
-  await expect(flights.getByText('Flights')).toBeHidden();
+  await expect.poll(() => owner.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   await expect(tabs.getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
   await expect(owner.getByRole('button', { name: /^Synced/ })).toBeInViewport();
   const add = addButton(owner);
@@ -91,14 +125,25 @@ test('the compact header keeps its controls accessible and expands on returning 
   await expect(owner.getByRole('dialog', { name: 'Add flight' })).toBeVisible();
   await owner.keyboard.press('Escape');
   await expect(add).toBeFocused();
-  await expect(flights.getByText('Flights')).toBeHidden();
   await owner.keyboard.press('Control+Home');
-  await expect(flights.getByText('Flights')).toBeVisible();
-  await owner.mouse.wheel(0, 340);
-  await expect(flights.getByText('Flights')).toBeHidden();
+  await expect.poll(() => owner.evaluate(() => window.scrollY)).toBe(0);
+  await expect(bar).toBeInViewport();
   await flights.click();
   await currentPage(owner, 'Flights');
-  await expect(flights.getByText('Flights')).toBeVisible();
+  await expect(flights).toHaveAttribute('aria-current', 'page');
+  await expect(bar).toBeInViewport();
+});
+
+test('Add flight is interactive over the wide flights panel', async ({ owner }) => {
+  await owner.setViewportSize({ width: 1000, height: 760 });
+  await addButton(owner).click();
+  const editor = owner.getByRole('dialog', { name: 'Add flight' });
+  const number = editor.getByLabel('Flight number');
+  await number.click({ position: { x: 20, y: 20 } });
+  await expect(number).toBeFocused();
+  await owner.mouse.click(80, 140);
+  await expect(editor).toBeHidden();
+  await expect(addButton(owner)).toBeFocused();
 });
 
 test('the editor keeps its header while scrolling and dismisses only on an outside click', async ({ owner }) => {
@@ -134,11 +179,11 @@ test('the editor keeps its header while scrolling and dismisses only on an outsi
   await expect(trigger).toBeFocused();
 });
 
-test('a saved flight opens over Logbook and its direct link works on a new device', async ({ owner, page, password }) => {
+test('a saved flight opens in the Logbook panel and its direct link works on a new device', async ({ owner, page, password }) => {
   await addArrival(owner);
   await owner.getByRole('link', { name: 'Logbook' }).click();
   await arrival(owner).click();
-  const details = owner.getByRole('dialog', { name: 'Flight details' });
+  const details = owner.getByRole('region', { name: 'Flight details' });
   await expect(details).toContainText(privateNote);
   await expect(owner).toHaveURL(/\/flights\/[^/?#]+$/);
   const link = owner.url();
@@ -164,7 +209,7 @@ test('a saved flight opens over Logbook and its direct link works on a new devic
   await expect(page.getByRole('status')).toContainText('Loading flights');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await request.continue();
-  await expect(page.getByRole('dialog', { name: 'Flight details' })).toContainText(privateNote);
+  await expect(page.getByRole('region', { name: 'Flight details' })).toContainText(privateNote);
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await currentPage(page, 'Flights');
 
@@ -175,7 +220,7 @@ test('a saved flight opens over Logbook and its direct link works on a new devic
   await currentPage(page, 'Flights');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goto(link);
-  await expect(page.getByRole('dialog')).toContainText('Flight not found');
+  await expect(page.getByRole('region', { name: 'Flight details' })).toContainText('Flight not found');
   await page.getByRole('link', { name: 'Open logbook' }).click();
   await currentPage(page, 'Logbook');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -215,7 +260,7 @@ test('Sources only checks the selected flight and disables refresh offline', asy
   const refresh = owner.getByRole('button', { name: 'Refresh', exact: true });
   await expect(refresh).toHaveCount(0);
   await owner.getByRole('button', { name: /KE717/ }).click();
-  await expect(owner.getByRole('dialog', { name: 'Flight details' })).toBeVisible();
+  await expect(owner.getByRole('region', { name: 'Flight details' })).toBeVisible();
   const id = new URL(owner.url()).pathname.split('/').at(-1);
   await expect(refresh).toHaveCount(0);
   await owner.keyboard.press('Escape');
@@ -234,7 +279,7 @@ test('Sources only checks the selected flight and disables refresh offline', asy
 test('public tabs show all shared trips and an aggregate logbook without owner controls', async ({ owner, page }) => {
   await importItinerary(owner);
   await owner.getByRole('article').getByText('10:30', { exact: true }).click();
-  const detail = owner.getByRole('dialog', { name: 'Flight details' });
+  const detail = owner.getByRole('region', { name: 'Flight details' });
   await detail.getByRole('button', { name: 'Edit trip' }).click();
   const editor = owner.getByRole('dialog', { name: 'Edit trip' });
   await editor.getByRole('button', { name: 'Join trip' }).click();
@@ -254,7 +299,7 @@ test('public tabs show all shared trips and an aggregate logbook without owner c
   expect(await (await response).text()).not.toMatch(/KE84|KE717|NH109|BA304|tripId/);
   const routes = page.getByRole('region', { name: 'Routes', exact: true });
   await expect(routes).toContainText('3 flights');
-  await expect(routes.getByRole('img', { name: /World globe/ })).toBeVisible();
+  await expect(page.getByRole('img', { name: /World globe/ })).toBeVisible();
   await expect(page.getByRole('article')).toContainText('Korean Air');
   await expect(page.getByRole('article')).not.toContainText('Terminal');
   const itinerary = page.locator('.map-content');
@@ -292,19 +337,20 @@ test('the next trip opens from its times or keyboard without making the detail c
   await importItinerary(owner);
   const card = owner.getByRole('article').filter({ hasText: 'KE84' });
   const route = card.getByRole('button', { name: /New York to Seoul/ });
+  const panel = owner.getByRole('region', { name: 'Flight details' });
   const dialog = owner.getByRole('dialog', { name: 'Flight details' });
   await card.getByText('10:30', { exact: true }).click();
   await expect(owner).toHaveURL(/\/flights\/[^/?#]+$/);
-  await expect(dialog).toContainText('KE84');
-  await expect(dialog.getByRole('img', { name: /World globe: JFK to ICN/ })).toBeInViewport();
-  await expect(dialog.getByText('15h 45m', { exact: true })).toBeVisible();
-  await expect(dialog).toContainText('Possible connection 1h 45m at ICN');
-  await dialog.getByRole('article').getByText('10:30', { exact: true }).click();
-  await expect(dialog).toBeVisible();
+  await expect(panel).toContainText('KE84');
+  await expect(owner.getByRole('img', { name: /World globe: JFK to ICN/ })).toBeInViewport();
+  await expect(panel.getByText('15h 45m', { exact: true })).toBeVisible();
+  await expect(panel).toContainText('Possible connection 1h 45m at ICN');
+  await panel.getByRole('article').getByText('10:30', { exact: true }).click();
+  await expect(panel).toBeVisible();
   await owner.keyboard.press('Escape');
   await expect(route).toBeFocused();
   await owner.keyboard.press('Enter');
-  const edit = dialog.getByRole('button', { name: 'Edit flight' });
+  const edit = panel.getByRole('button', { name: 'Edit flight' });
   await expect(edit).toBeVisible();
   const link = owner.url();
   await edit.click();
@@ -315,7 +361,7 @@ test('the next trip opens from its times or keyboard without making the detail c
   await expect(owner).toHaveURL(link);
   await expect(edit).toBeFocused();
 
-  await dialog.getByRole('button', { name: 'Edit trip' }).click();
+  await panel.getByRole('button', { name: 'Edit trip' }).click();
   const editor = owner.getByRole('dialog', { name: 'Edit trip' });
   await expect(editor.getByLabel('Flight number')).toHaveCount(0);
   const trip = editor.getByRole('combobox', { name: 'Group flights' });
@@ -330,9 +376,13 @@ test('the next trip opens from its times or keyboard without making the detail c
   await editor.getByRole('button', { name: 'Join trip' }).click();
   await editor.getByRole('checkbox', { name: /Mute trip/ }).check();
   await editor.getByRole('button', { name: 'Save trip' }).click();
-  await expect(dialog).toContainText('Trip · 2 flights');
-  await expect(dialog).toContainText('Muted');
+  await expect(panel).toContainText('Trip · 2 flights');
+  await expect(panel).toContainText('Muted');
+  await expect(owner.getByRole('img', { name: /World globe: 3 airports/ })).toBeInViewport();
+  await expect(dialog).toHaveCount(0);
   await owner.setViewportSize({ width: 390, height: 800 });
+  await expect(dialog.getByRole('img', { name: /World globe: JFK to ICN/ })).toBeVisible();
+  const mobileEdit = dialog.getByRole('button', { name: 'Edit flight' });
   const connection = dialog.getByRole('button', { name: /KE717/ });
   await connection.scrollIntoViewIfNeeded();
   await expect(connection).toBeInViewport();
@@ -342,8 +392,8 @@ test('the next trip opens from its times or keyboard without making the detail c
     expect(box.x).toBeCloseTo(sheet.x, 0);
     expect(box.x + box.width).toBeCloseTo(sheet.x + sheet.width, 0);
   }
-  await expect(edit).toBeInViewport({ ratio: 1 });
-  await edit.click();
+  await expect(mobileEdit).toBeInViewport({ ratio: 1 });
+  await mobileEdit.click();
   await flight.getByLabel('Seat', { exact: true }).fill('14A');
   await flight.getByRole('button', { name: 'Save changes' }).click();
   await expect(dialog.getByText('14A')).toBeVisible();
@@ -486,6 +536,63 @@ test('vertical touch drags rotate the flight globe but only scroll the sheet out
   await expect.poll(async () => (await globe.boundingBox())!.y).toBeLessThan(map.y);
 });
 
+test('tablet panels leave room for the globe and switch directly to mobile', async ({ owner }) => {
+  await addArrival(owner);
+  const panel = owner.locator('.app-shell');
+  const map = owner.locator('.tg-backdrop');
+  const device = await owner.context().newCDPSession(owner);
+  for (const [width, left, right] of [
+    [768, 0, 0], [720, 0, 0], [720, 44, 0], [764, 44, 0],
+    [764, 44, 44], [764, 0, 44], [719, 0, 0], [1024, 0, 0], [1920, 0, 0],
+  ]) {
+    await owner.setViewportSize({ width, height: 1024 });
+    await device.send('Emulation.setSafeAreaInsetsOverride', { insets: { left, right } });
+    await expect(panel).toHaveAttribute('data-layout', width - left - right < 720 ? 'mobile' : 'split');
+    if (width - left - right < 720) {
+      await expect(map).toHaveCount(0);
+      await expect(panel).toHaveCSS('position', 'static');
+    } else {
+      await expect(map).toBeVisible();
+      const box = (await panel.boundingBox())!;
+      const globe = (await map.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(360);
+      expect(box.width).toBeLessThanOrEqual(480);
+      expect(box.x + box.width).toBeLessThan(globe.x);
+      expect(box.x).toBeGreaterThanOrEqual(left);
+      expect(globe.x + globe.width).toBeLessThanOrEqual(width - right);
+      expect(globe.width).toBeGreaterThanOrEqual(320);
+    }
+    expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  }
+});
+
+test('wide details scroll independently from the trip globe and return to the same entry', async ({ owner }) => {
+  await owner.setViewportSize({ width: 920, height: 560 });
+  await addArrival(owner);
+  await owner.getByRole('link', { name: 'Logbook' }).click();
+  const entry = arrival(owner);
+  await entry.focus();
+  const before = await entry.boundingBox();
+  await entry.press('Enter');
+  const details = owner.getByRole('region', { name: 'Flight details' });
+  const globe = owner.getByRole('img', { name: /World globe: LHR to CDG/ });
+  await expect(globe).toBeInViewport({ ratio: 1 });
+  await expect(owner.getByRole('dialog')).toHaveCount(0);
+  const map = (await globe.boundingBox())!;
+  const panel = (await details.boundingBox())!;
+  expect(map).toEqual({ x: 0, y: 0, width: 920, height: 560 });
+  await expect(owner.getByRole('button', { name: 'Fit routes' })).toBeInViewport();
+  const close = details.getByRole('button', { name: 'Close', exact: true });
+  const heading = await close.boundingBox();
+  await expectClearOfBar(owner, details);
+  expect((await details.boundingBox())!.y).toBeLessThan(panel.y);
+  expect(await close.boundingBox()).toEqual(heading);
+  expect(await globe.boundingBox()).toEqual(map);
+  await close.click();
+  await expect(entry).toBeFocused();
+  expect(await entry.boundingBox()).toEqual(before);
+});
+
 test('flight details scroll under the pinned title while the globe zooms independently', async ({ owner }) => {
   await owner.emulateMedia({ reducedMotion: 'reduce' });
   await addArrival(owner);
@@ -498,7 +605,7 @@ test('flight details scroll under the pinned title while the globe zooms indepen
   const title = dialog.getByRole('heading', { name: /BA304/ });
   const route = dialog.getByRole('heading', { name: 'London to Paris' });
   const attach = dialog.getByRole('button', { name: 'Upload', exact: true });
-  for (const [width, height] of [[320, 655], [365, 740], [920, 560], [700, 360]]) {
+  for (const [width, height] of [[320, 655], [365, 740], [719, 560], [700, 360]]) {
     await owner.setViewportSize({ width, height });
     await arrival(owner).click();
     await expect(globe).toBeInViewport({ ratio: 1 });
@@ -506,9 +613,10 @@ test('flight details scroll under the pinned title while the globe zooms indepen
     const sheet = (await dialog.boundingBox())!;
     expect(map).toMatchObject({ x: sheet.x, y: sheet.y, width: sheet.width });
     const expandBox = (await expand.boundingBox())!;
-    const closeBox = (await close.boundingBox())!;
-    expect(expandBox.x + expandBox.width).toBeLessThanOrEqual(closeBox.x);
-    expect(expandBox.y).toBeCloseTo(closeBox.y, 0);
+    const closeBox = await close.boundingBox();
+    const fitBox = (await fit.boundingBox())!;
+    expect(expandBox.x).toBe(fitBox.x);
+    expect(expandBox.y + expandBox.height).toBeLessThan(fitBox.y);
     await expand.click({ trial: true });
     await close.click({ trial: true });
     await fit.click();
@@ -545,13 +653,17 @@ test('upcoming flights keep numbers intact and overnight times aligned', async (
   await importItinerary(owner);
   const globe = owner.getByRole('img', { name: /World globe: 4 airports/ });
   await expect(globe).toBeVisible();
-  const upcoming = owner.getByRole('region', { name: 'Routes', exact: true });
-  const home = upcoming.getByRole('button', { name: 'Fit routes' });
+  const backdrop = owner.getByRole('region', { name: 'Route map', exact: true });
+  const home = backdrop.getByRole('button', { name: 'Fit routes' });
   await globe.press('ArrowRight');
   await globe.press('Tab');
   await expect(home).toBeFocused();
   await home.press('Enter');
-  const expand = upcoming.getByRole('button', { name: 'Expand globe' });
+  const expand = backdrop.getByRole('button', { name: 'Expand globe' });
+  const expandBox = (await expand.boundingBox())!;
+  const homeBox = (await home.boundingBox())!;
+  expect(expandBox.x).toBe(homeBox.x);
+  expect(expandBox.y + expandBox.height).toBeLessThan(homeBox.y);
   await expand.press('Enter');
   const expanded = owner.getByRole('dialog', { name: 'Expanded globe' });
   await expect(expanded.getByRole('img', { name: /World globe: 4 airports/ })).toBeFocused();
@@ -720,7 +832,7 @@ test('a saved terminal overrides one estimate offline without turning the other 
   await expect(card.getByText('Terminal 2')).toBeVisible();
   await expect(card.getByText('Gate unavailable')).toHaveCount(2);
   await card.getByRole('button', { name: /New York to Seoul/ }).click();
-  const details = owner.getByRole('dialog', { name: 'Flight details' });
+  const details = owner.getByRole('region', { name: 'Flight details' });
   await expect(details.getByTitle('Usual terminal')).toHaveText(['Terminal 1', 'Terminal 2']);
   await expect(details.getByText('Gate unavailable')).toHaveCount(2);
   await details.getByRole('button', { name: 'Edit flight' }).click();
@@ -759,7 +871,7 @@ test('the saved logbook and flight details survive offline reloads', async ({ ow
   await expect(offline).toHaveText('');
   await expect(arrival(owner).getByRole('img', { name: 'British Airways' })).toBeVisible();
   await arrival(owner).click();
-  const details = owner.getByRole('dialog', { name: 'Flight details' });
+  const details = owner.getByRole('region', { name: 'Flight details' });
   await expect(details).toBeVisible();
   await owner.reload();
   await expect(details).toContainText(privateNote);

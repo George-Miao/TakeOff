@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, Download, FileSpreadsheet, Upload } from 'lucide-react';
 import type { FlightActions } from '@shared/model';
+import { Button } from '@/components/Button';
 import { Dropdown } from '@/components/Dropdown';
 import { appNames, parseCsv, type CsvRow } from '@shared/import/csv';
 import { readFlight, type Candidate } from '@shared/import/flight';
@@ -181,9 +182,8 @@ function BatchReview({ batch, restart, flights, save, close }: Props & { batch: 
           </p>
         )}
         <div className="ti-actions">
-          <button
-            type="button"
-            className="btn quiet"
+          <Button
+            variant="quiet"
             disabled={saving}
             onClick={() => {
               setError('');
@@ -191,10 +191,10 @@ function BatchReview({ batch, restart, flights, save, close }: Props & { batch: 
             }}
           >
             Back
-          </button>
-          <button type="submit" className="btn primary" disabled={saving}>
+          </Button>
+          <Button type="submit" variant="primary" disabled={saving}>
             {saving ? 'Saving…' : `Save ${included} ${included === 1 ? 'flight' : 'flights'}`}
-          </button>
+          </Button>
         </div>
       </form>
     );
@@ -287,29 +287,27 @@ function BatchReview({ batch, restart, flights, save, close }: Props & { batch: 
         {!filtered.length && (
           <div className="empty-state">
             <h3>{filter === 'review' && !plan.attention ? 'No unresolved rows' : 'No matching rows'}</h3>
-            <button
-              type="button"
-              className="btn"
+            <Button
               onClick={() => {
                 setFilter('all');
                 setSearch('');
               }}
             >
               Show all
-            </button>
+            </Button>
           </div>
         )}
       </div>
       <div className="ti-actions ti-review-bar">
         {report}
         {included ? (
-          <button type="button" className="btn primary" onClick={() => setReviewed(plan)}>
+          <Button variant="primary" onClick={() => setReviewed(plan)}>
             Review {included} {included === 1 ? 'flight' : 'flights'} <ArrowRight size={16} aria-hidden />
-          </button>
+          </Button>
         ) : (
-          <button type="button" className="btn quiet" onClick={close}>
+          <Button variant="quiet" onClick={close}>
             Close
-          </button>
+          </Button>
         )}
       </div>
     </div>

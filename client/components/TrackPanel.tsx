@@ -3,6 +3,7 @@ import { Check, ChevronDown, FileUp, MapPin, RefreshCw, X } from 'lucide-react';
 import type { Flight, Point, Track, TrackInfo } from '@shared/model';
 import type { Choice } from '../../server/tracks/paths';
 import { api } from '@/utils/api';
+import { Button } from '@/components/Button';
 import { Globe } from '@/components/Globe';
 import '@/components/track-panel.css';
 
@@ -65,12 +66,12 @@ function ChoiceRow({
       </p>
       <p>{candidate.partial ? 'Partial coverage' : 'Full route coverage'}</p>
       <div className="tp-controls">
-        <button type="button" className="btn primary" disabled={locked} onClick={choose}>
+        <Button variant="primary" disabled={locked} onClick={choose}>
           <Check size={15} aria-hidden /> Use this track
-        </button>
-        <button type="button" className="btn quiet" aria-expanded={preview} onClick={() => setPreview(!preview)}>
+        </Button>
+        <Button variant="quiet" aria-expanded={preview} onClick={() => setPreview(!preview)}>
           {preview ? 'Hide preview' : 'Preview path'} <ChevronDown size={15} aria-hidden />
-        </button>
+        </Button>
       </div>
       {preview && (
         <div className="tp-preview">
@@ -135,28 +136,26 @@ export function TrackPanel({ flight, info, online, sync }: Props) {
   const actions = flown && (
     <>
       {canRetry && (
-        <button
-          className="icon-btn"
-          type="button"
+        <Button
+          variant="icon"
           aria-label={retryLabel}
           title={retryLabel}
           onClick={() => (track || choices?.length ? setConfirm('retry') : change({ action: 'retry' }))}
           disabled={locked}
         >
           <RefreshCw size={17} aria-hidden />
-        </button>
+        </Button>
       )}
       {canRemove && (
-        <button
-          className="icon-btn"
-          type="button"
+        <Button
+          variant="icon"
           aria-label={removeLabel}
           title={removeLabel}
           disabled={locked}
           onClick={() => (track ? setConfirm('skip') : change({ action: 'skip' }))}
         >
           <X size={18} aria-hidden />
-        </button>
+        </Button>
       )}
     </>
   );
@@ -170,16 +169,15 @@ export function TrackPanel({ flight, info, online, sync }: Props) {
           </span>
         </div>
         {flown && (
-          <button
-            type="button"
-            className="icon-btn"
+          <Button
+            variant="icon"
             aria-label={uploadLabel}
             title={uploadLabel}
             onClick={() => file.current?.click()}
             disabled={locked}
           >
             <FileUp size={18} aria-hidden />
-          </button>
+          </Button>
         )}
         {!hasSummary && actions}
       </header>
@@ -222,17 +220,16 @@ export function TrackPanel({ flight, info, online, sync }: Props) {
                   : 'Remove the saved track and use a direct line instead?'}
               </p>
               <div className="tp-controls">
-                <button
-                  type="button"
-                  className="btn danger"
+                <Button
+                  variant="danger"
                   disabled={locked}
                   onClick={() => change({ action: confirm })}
                 >
                   {confirm === 'retry' ? 'Discard and search' : 'Remove'}
-                </button>
-                <button type="button" className="btn quiet" onClick={() => setConfirm(undefined)}>
+                </Button>
+                <Button variant="quiet" onClick={() => setConfirm(undefined)}>
                   Cancel
-                </button>
+                </Button>
               </div>
             </div>
           )}

@@ -3,9 +3,10 @@ import { BellOff, ChevronDown, EyeOff, PlaneTakeoff, Plus } from 'lucide-react';
 import type { PublicLeg } from '@shared/http';
 import { isUpcoming, journeys } from '@shared/journeys';
 import type { Flight, FlightActions } from '@shared/model';
+import { Button } from '@/components/Button';
 import { Globe } from '@/components/Globe';
 import { About } from '@/components/Shell';
-import { FlightBoard, FlightRow, Timeline } from '@/travel/Board';
+import { FlightBoard, FlightUpdates, Timeline } from '@/travel/Board';
 import { flightOverview, publicOverview } from '@/travel/review';
 import { useNow } from '@/travel/timing';
 import '@/travel/flights.css';
@@ -25,7 +26,7 @@ function Welcome({ label, children }: { label: string; children?: ReactNode }) {
   );
 }
 
-export function Flights(props: FlightActions | { trips: PublicLeg[][]; single?: boolean }) {
+export function Flights(props: (FlightActions & { updatesLimited?: boolean }) | { trips: PublicLeg[][]; single?: boolean }) {
   const now = useNow();
   const single = 'trips' in props && props.single;
   const trips = 'trips' in props ? props.trips : undefined;
@@ -42,8 +43,9 @@ export function Flights(props: FlightActions | { trips: PublicLeg[][]; single?: 
     const later = groups.filter((group) => group !== main && group.some(isActive));
     return { main, focus, later, review, routes };
   }, [flights, reports, groups, trips, now, single]);
-  const secondary = later.length > 0 || review.length > 0;
-  const globe = <Globe routes={routes} />;
+  const timeline = main && main.length > 1 ? [main, ...later] : later;
+  const secondary = timeline.length > 0 || review.length > 0;
+  const globe = <Globe routes={routes} viewKey="flights" />;
   const reviewLink = review.length > 0 && (
     <a href="#tf-review" className={focus ? 'tf-review-link' : 'btn'}>
       Review ({review.length}) <ChevronDown size={14} aria-hidden />
@@ -69,12 +71,15 @@ export function Flights(props: FlightActions | { trips: PublicLeg[][]; single?: 
             {owner ? (
               <Welcome label={owner.flights.length ? 'No upcoming flights' : 'Your first flight'}>
                 <p>{owner.flights.length ? 'Add a flight to track your next trip.' : 'Search by flight number or route.'}</p>
-                <div className="row sky-actions">
-                  <button className="btn primary" type="button" onClick={() => owner.edit()}>
-                    <Plus size={19} aria-hidden />
-                    Add flight
-                  </button>
-                  {reviewLink}
+                <div>
+                  <div className="row sky-actions">
+                    <Button variant="primary" onClick={() => owner.edit()}>
+                      <Plus size={19} aria-hidden />
+                      Add flight
+                    </Button>
+                    {reviewLink}
+                  </div>
+                  <FlightUpdates limited={owner.updatesLimited} />
                 </div>
               </Welcome>
             ) : (
@@ -109,32 +114,20 @@ export function Flights(props: FlightActions | { trips: PublicLeg[][]; single?: 
                 flight={focus}
                 reports={'id' in focus ? reports?.[focus.id] : undefined}
                 now={now}
+                updatesLimited={owner?.updatesLimited}
                 open={inspect && 'id' in focus ? () => inspect(focus) : undefined}
               />
-              {main.length > 1 && (
-                <div className="panel tf-next-legs">
-                  <Timeline legs={main} reports={reports} inspect={inspect} now={now} />
-                </div>
-              )}
             </section>
           )}
           {secondary && (
             <div className="tf-secondary">
-              {later.map((group, index) => (
-                <div className="panel" key={'id' in group[0] ? group[0].id : index}>
-                  <Timeline legs={group} reports={reports} inspect={inspect} now={now} />
-                </div>
-              ))}
+              {timeline.length > 0 && <Timeline trips={timeline} reports={reports} inspect={inspect} now={now} />}
               {owner && review.length > 0 && (
                 <section className="tf-section" id="tf-review">
                   <div className="tf-section-head">
                     <h2>Review &amp; cancellations</h2>
                   </div>
-                  <div className="panel tf-timeline tf-review-list">
-                    {review.map((f) => (
-                      <FlightRow key={f.id} flight={f} reports={owner.reports[f.id]} now={now} open={() => owner.inspect(f)} />
-                    ))}
-                  </div>
+                  <Timeline trips={review.map(f => [f])} reports={owner.reports} inspect={owner.inspect} now={now} />
                 </section>
               )}
             </div>

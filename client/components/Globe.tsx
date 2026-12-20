@@ -1,4 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { Dialog } from '@base-ui/react/dialog';
 import {
   geoCentroid,
@@ -47,13 +48,13 @@ function flightPalette(style: CSSStyleDeclaration): FlightPalette {
 
 type Coord = [longitude: number, latitude: number];
 type View = { center: Coord; zoom: number };
-type Camera = View & { adjusted: boolean; turn?: Turn };
+type Camera = View & { adjusted: boolean; turn?: Turn; scene?: Scene };
 type Turn = {
   start: number;
   center: Coord;
   longitudeDelta: number;
   zoom: number;
-  fade?: { routes: Scene; initialOpacity: number; opacity: number };
+  fade?: RouteFade;
 };
 type Viewport = { width: number; height: number; insetTop: number };
 type Pin = { code: string; at: Coord; count: number };
@@ -188,6 +189,77 @@ function prepare(routes: Route[], viewKey?: string): Scene {
 
 const emptyScene = prepare([]);
 
+type RouteFade = {
+  routes: Scene;
+  initialOpacity: number;
+  opacity: number;
+  progress: number;
+  shared: ReturnType<typeof sharedGeometry>;
+  initial: Map<Coord[] | string, number>;
+  groups: Set<number>;
+};
+
+function routeOpacity(fade: RouteFade, item: Coord[] | string) {
+  const shared = typeof item === 'string' ? fade.shared.codes.has(item) : fade.shared.lines.has(item);
+  if (fade.progress >= 1) return shared ? 1 : fade.opacity;
+  const start = fade.initial.get(item) ?? 1;
+  return start + ((shared ? 1 : 0) - start) * fade.progress;
+}
+
+function startFade(routes: Scene, target: Scene, previous?: RouteFade): RouteFade {
+  const initial = new Map<Coord[] | string, number>();
+  const groups = new Set([1]);
+  // Snapshot the actual visible alpha, including a partially reversed turn.
+  if (previous) {
+    for (const group of [routes.direct, routes.tracks]) {
+      for (const line of group.coordinates) {
+        const alpha = routeOpacity(previous, line);
+        initial.set(line, alpha);
+        groups.add(alpha);
+      }
+    }
+    for (const pin of routes.pins) initial.set(pin.code, routeOpacity(previous, pin.code));
+  }
+  const opacity = previous?.opacity ?? 1;
+  return { routes, initialOpacity: opacity, opacity, progress: 0, shared: sharedGeometry(routes, target), initial, groups };
+}
+
+// Compare unsimplified paths once per turn. A return flight can trace the same arc.
+function sharedGeometry(before: Scene, after: Scene) {
+  const lines = new Set<Coord[]>();
+  const index = new Map<string, Coord[][]>();
+  function key(line: Coord[]) {
+    const a = String(line[0]), b = String(line[line.length - 1]);
+    return a < b ? `${a}:${b}:${line.length}` : `${b}:${a}:${line.length}`;
+  }
+  for (const group of [before.direct, before.tracks]) {
+    for (const line of group.coordinates) {
+      const id = key(line);
+      const bucket = index.get(id);
+      if (bucket) bucket.push(line);
+      else index.set(id, [line]);
+    }
+  }
+  for (const group of [after.direct, after.tracks]) {
+    for (const line of group.coordinates) {
+      const candidates = index.get(key(line));
+      if (!candidates) continue;
+      for (const candidate of candidates) {
+        const matches = (reverse: boolean) => line.every(([x, y], i) => {
+          const point = candidate[reverse ? line.length - 1 - i : i];
+          return x === point[0] && y === point[1];
+        });
+        if (matches(false) || matches(true)) {
+          lines.add(candidate);
+          lines.add(line);
+        }
+      }
+    }
+  }
+  const codes = new Set(before.pins.map(pin => pin.code));
+  return { lines, codes: new Set(after.pins.map(pin => pin.code).filter(code => codes.has(code))) };
+}
+
 function disc(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number) {
   ctx.beginPath();
   ctx.arc(x, y, radius, 0, tau);
@@ -274,7 +346,7 @@ function airportLabels(layer: HTMLDivElement, style: CSSStyleDeclaration) {
     tags.delete(code);
   }
 
-  function place(pin: Pin, x: number, y: number, dx: number, dy: number) {
+  function place(pin: Pin, x: number, y: number, dx: number, dy: number, opacity: number) {
     let tag = tags.get(pin.code);
     if (!tag) {
       const node = document.createElement('span');
@@ -283,7 +355,7 @@ function airportLabels(layer: HTMLDivElement, style: CSSStyleDeclaration) {
       node.append(code);
       layer.append(node);
       const fade = node.animate(
-        [{ opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1 }],
+        [{ opacity: 0, scale: 0.9 }, { opacity: 'var(--route-opacity, 1)', scale: 1 }],
         { duration, easing, fill: 'both' },
       );
       fade.onfinish = () => {
@@ -293,13 +365,13 @@ function airportLabels(layer: HTMLDivElement, style: CSSStyleDeclaration) {
       tags.set(pin.code, tag);
     }
     // Follow the pin immediately. Only the offset chosen by collision detection eases.
+    tag.node.style.setProperty('--route-opacity', String(opacity));
     tag.node.style.translate = `${x}px ${y}px`;
     tag.node.style.transform = `translate(${dx}px, ${dy}px)`;
     tag.placed = true;
   }
 
-  function finish(projection: GeoProjection, opacity: number, instant: boolean) {
-    layer.style.opacity = String(opacity);
+  function finish(projection: GeoProjection, instant: boolean) {
     for (const [code, tag] of tags) {
       const { placed, fade } = tag;
       if (!placed && (instant || fade.currentTime === 0)) {
@@ -335,6 +407,7 @@ function drawFlights(
   height: number,
   viewport: Viewport,
   detailScale: number,
+  fade: Turn['fade'],
 ) {
   const [lon, lat] = projection.rotate();
   const center: Coord = [-lon, -lat];
@@ -345,14 +418,36 @@ function drawFlights(
     if (p && p[0] >= 0 && p[0] <= width && p[1] >= 0 && p[1] <= height) return p;
   }
   if (scene.direct.coordinates.length || scene.tracksAt) {
-    // Stroke once so overlapping routes keep the same opacity.
-    ctx.beginPath();
-    path(scene.direct);
-    if (scene.tracksAt) path(scene.tracksAt(detailScale));
     ctx.strokeStyle = palette.route;
     ctx.lineWidth = dense ? 3 : 5;
-    ctx.stroke();
+    const tracks = scene.tracksAt?.(detailScale);
+    if (fade && (fade.shared.lines.size || fade.initial.size && fade.progress < 1)) {
+      // Simplification preserves line order, but replaces the coordinate arrays.
+      const trace = (original: Lines, drawn: Lines, shared: boolean, start: number) => {
+        original.coordinates.forEach((line, i) => {
+          if (fade.shared.lines.has(line) === shared && (fade.initial.get(line) ?? 1) === start) {
+            ctx.globalAlpha = routeOpacity(fade, line);
+            path({ type: 'LineString', coordinates: drawn.coordinates[i] });
+          }
+        });
+      };
+      for (const start of fade.groups) {
+        for (const shared of [true, false]) {
+          ctx.beginPath();
+          trace(scene.direct, scene.direct, shared, start);
+          if (tracks) trace(scene.tracks, tracks, shared, start);
+          ctx.stroke();
+        }
+      }
+    } else {
+      ctx.globalAlpha = fade?.opacity ?? 1;
+      ctx.beginPath();
+      path(scene.direct);
+      if (tracks) path(tracks);
+      ctx.stroke();
+    }
   }
+  ctx.globalAlpha = fade?.opacity ?? 1;
   for (const point of scene.samples) {
     const p = visible(point);
     if (!p) continue;
@@ -366,6 +461,7 @@ function drawFlights(
     const p = visible(pin.at);
     if (!p) continue;
     const [x, y] = p;
+    if (fade) ctx.globalAlpha = routeOpacity(fade, pin.code);
     const size = dense ? 2.4 : 4.2;
     ctx.fillStyle = palette.ring;
     disc(ctx, x, y, size * 2.35);
@@ -376,6 +472,7 @@ function drawFlights(
     dots.push({ x, y, pin });
     occupied.push([x - 6, y - 6, x + 6, y + 6]);
   }
+  ctx.globalAlpha = fade?.opacity ?? 1;
   for (const at of scene.planes) {
     const p = visible(at);
     if (!p) continue;
@@ -433,7 +530,7 @@ function drawFlights(
       if (left + w > width - 56 && (top < 56 || top + 20 > viewport.height - 56)) continue;
       if (occupied.some(([l, t, r, b]) => left < r && left + w > l && top < b && top + 20 > t)) continue;
       occupied.push([left - 3, top - 3, left + w + 3, top + 23]);
-      labels.place(pin, x, y, dx, dy);
+      labels.place(pin, x, y, dx, dy, fade ? routeOpacity(fade, pin.code) : 1);
       remaining--;
       break;
     }
@@ -456,7 +553,7 @@ function mount(canvas: HTMLCanvasElement, labelLayer: HTMLDivElement, view: Came
   const path = geoPath(projection, ctx);
   const pointers = new Map<number, Coord>();
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  // The canvas can extend behind stats. Fit the camera and labels to the clear area at top right.
+  // Paint behind the panel or totals, but fit routes and labels in the unobstructed frame.
   const frame = canvas.parentElement!;
   const viewport: Viewport = {
     width: 0,
@@ -535,14 +632,14 @@ function mount(canvas: HTMLCanvasElement, labelLayer: HTMLDivElement, view: Came
     view.adjusted = false;
     const delta = scene.home.center[0] - view.center[0];
     const fade = view.turn?.fade;
-    const opacity = fade?.opacity ?? 1;
+    const routes = fade?.routes ?? previous;
     view.turn = {
       start: performance.now(),
       center: view.center,
       // Take the short way across the date line, even after manual spins.
       longitudeDelta: delta - 360 * Math.round(delta / 360),
       zoom: view.zoom,
-      fade: previous && { routes: fade?.routes ?? previous, initialOpacity: opacity, opacity },
+      fade: routes && startFade(routes, scene, fade),
     };
     schedule();
   }
@@ -560,6 +657,7 @@ function mount(canvas: HTMLCanvasElement, labelLayer: HTMLDivElement, view: Came
 
     // Only a change of routes needs a fade. Keep the same labels visible while homing.
     if (turn.fade) {
+      turn.fade.progress = Math.min(1, 2 * eased);
       if (eased < 0.5) {
         turn.fade.opacity = turn.fade.initialOpacity * (1 - 2 * eased);
       } else {
@@ -600,14 +698,13 @@ function mount(canvas: HTMLCanvasElement, labelLayer: HTMLDivElement, view: Came
     const fade = view.turn?.fade;
     const overlay = fade?.routes ?? scene;
     if (overlay.populated) {
-      if (fade) ctx.globalAlpha = fade.opacity;
-      drawFlights(ctx, projection, path, overlay, labels, palette, width, height, viewport, detailScale);
+      drawFlights(ctx, projection, path, overlay, labels, palette, width, height, viewport, detailScale, fade);
       if (fade) ctx.globalAlpha = 1;
     }
     // A drag can interrupt the fade before its midpoint. Retire the last painted tags either way.
     const swapped = fadingRoutes !== undefined && fadingRoutes !== overlay;
     fadingRoutes = fade?.routes;
-    labels.finish(projection, fade?.opacity ?? 1, reducedMotion.matches || swapped);
+    labels.finish(projection, reducedMotion.matches || swapped);
   }
   function schedule() {
     if (!frameId) frameId = requestAnimationFrame(paint);
@@ -776,8 +873,8 @@ function mount(canvas: HTMLCanvasElement, labelLayer: HTMLDivElement, view: Came
   window.addEventListener('resize', resize, options);
   return {
     update(next) {
-      const previous = scene;
-      scene = next;
+      const previous = view.scene;
+      view.scene = scene = next;
       if (previous && previous.viewKey !== next.viewKey) {
         startTurn(previous);
       } else {
@@ -808,7 +905,7 @@ function GlobeSurface({
   active,
 }: {
   scene: Scene;
-  camera: RefObject<Camera>;
+  camera: RefObject<Camera | null>;
   description: string;
   active: boolean;
 }) {
@@ -818,6 +915,7 @@ function GlobeSurface({
   useLayoutEffect(() => {
     // Leave the last frame in place while the other surface takes over the camera.
     if (!active) return;
+    camera.current ??= { ...scene.home, adjusted: false };
     const globe = mount(canvas.current!, labelLayer.current!, camera.current);
     controls.current = globe;
     return () => {
@@ -881,19 +979,38 @@ function fullscreenOrigin(inline: HTMLElement): CSSProperties | undefined {
 
 export const GlobeAccessory = createContext<ReactNode>(null);
 
+const MapCamera = createContext<RefObject<Camera | null> | null>(null);
+const MapBackdrop = createContext(false);
+
+export function MapCameraProvider({ children, wide }: { children: ReactNode; wide: boolean }) {
+  const camera = useRef<Camera | null>(null);
+  return (
+    <MapCamera value={camera}>
+      <MapBackdrop value={wide}>{children}</MapBackdrop>
+    </MapCamera>
+  );
+}
+
 export function Globe({ routes, viewKey }: { routes: Route[]; viewKey?: string }) {
   const inline = useRef<HTMLDivElement>(null);
   const accessory = useContext(GlobeAccessory);
   const [{ expanded, origin }, setDisplay] = useState<{ expanded: boolean; origin?: CSSProperties }>({ expanded: false });
   const scene = useMemo(() => (routes.length || viewKey ? prepare(routes, viewKey) : emptyScene), [routes, viewKey]);
-  // Keep one camera across both surfaces, but only one canvas rendering at a time.
-  const camera = useRef<Camera>({ ...scene.home, adjusted: false });
+  const shared = useContext(MapCamera);
+  const backdrop = useContext(MapBackdrop) && viewKey !== undefined;
+  const local = useRef<Camera | null>(null);
+  const camera = viewKey !== undefined && shared ? shared : local;
   const description = routes.length === 1
     ? `: ${routes[0].from} to ${routes[0].to}`
     : routes.length ? `: ${scene.pins.length} airports` : '';
   const surface = { scene, camera, description };
-  return (
-    <div className="tg-globe" ref={inline}>
+  const globe = (
+    <div
+      className={backdrop ? 'tg-globe tg-backdrop' : 'tg-globe'}
+      role={backdrop ? 'region' : undefined}
+      aria-label={backdrop ? 'Route map' : undefined}
+      ref={inline}
+    >
       <Dialog.Root
         open={expanded}
         onOpenChange={(open) => setDisplay({ expanded: open, origin: fullscreenOrigin(inline.current!) })}
@@ -920,4 +1037,6 @@ export function Globe({ routes, viewKey }: { routes: Route[]; viewKey?: string }
       </Dialog.Root>
     </div>
   );
+  // Escape the scrolling panel's clipping and stacking context.
+  return backdrop ? createPortal(globe, document.body) : globe;
 }

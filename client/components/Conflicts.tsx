@@ -4,6 +4,7 @@ import { events, fields } from '@shared/import/csv';
 import type { Flight } from '@shared/model';
 import type { Conflict } from '@shared/sync';
 import { FlightNumber, outcomes } from '@/travel/Itinerary';
+import { Button } from '@/components/Button';
 import { dateLabel, parts, zone } from '@/travel/timing';
 
 const labels: Record<string, string> = {
@@ -96,12 +97,12 @@ export function Conflicts({
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="conflict-actions" role="group" aria-label="Choose which version to keep" aria-busy={busy}>
-        <button type="button" className={mine ? 'btn' : 'btn danger'} disabled={busy} onClick={() => keep('mine')}>
+        <Button variant={mine ? 'default' : 'danger'} disabled={busy} onClick={() => keep('mine')}>
           {!mine ? 'Keep deletion' : server ? 'Keep mine' : 'Keep flight'}
-        </button>
-        <button type="button" className={server ? 'btn' : 'btn danger'} disabled={busy} onClick={() => keep('server')}>
+        </Button>
+        <Button variant={server ? 'default' : 'danger'} disabled={busy} onClick={() => keep('server')}>
           {!server ? 'Keep deletion' : mine ? 'Use server' : 'Keep flight'}
-        </button>
+        </Button>
       </div>
     </section>
   );

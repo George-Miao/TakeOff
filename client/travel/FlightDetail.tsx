@@ -6,9 +6,11 @@ import { resolve } from '@shared/live';
 import type { Flight, FlightActions, Report } from '@shared/model';
 import { paths } from '@shared/navigation';
 import { tripUpdates } from '@shared/trips';
+import { Button } from '@/components/Button';
 import { DialogPresence } from '@/components/Dialog';
+import { Globe } from '@/components/Globe';
 import { TrackPanel } from '@/components/TrackPanel';
-import { FlightBoard, RouteMap, Timeline } from '@/travel/Board';
+import { FlightBoard, legRoute, RouteMap, Timeline } from '@/travel/Board';
 import { Carrier, FlightNumber } from '@/travel/Itinerary';
 import { ShareTrip } from '@/travel/ShareTrip';
 import { TripEditor, tripPlan } from '@/travel/Trip';
@@ -54,15 +56,15 @@ function ConfirmOutcome({ flight, save }: Pick<FlightActions, 'save'> & { flight
     <section className="tf-detail-section">
       <h3>Did you take this flight?</h3>
       <div className="tf-actions">
-        <button type="button" className="btn primary" disabled={busy} onClick={() => record('flown')}>
+        <Button variant="primary" disabled={busy} onClick={() => record('flown')}>
           Mark as arrived
-        </button>
-        <button type="button" className="btn" disabled={busy} onClick={() => record('canceled')}>
+        </Button>
+        <Button disabled={busy} onClick={() => record('canceled')}>
           Canceled
-        </button>
-        <button type="button" className="btn" disabled={busy} onClick={() => record('skipped')}>
+        </Button>
+        <Button disabled={busy} onClick={() => record('skipped')}>
           Skipped
-        </button>
+        </Button>
       </div>
       {error && (
         <div className="error" role="alert">
@@ -86,9 +88,9 @@ function AircraftFact({ label, saved, reported }: { label: string; saved?: strin
 
 function EditButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button type="button" className="btn" aria-label={label} aria-haspopup="dialog" onClick={onClick}>
+    <Button aria-label={label} aria-haspopup="dialog" onClick={onClick}>
       <Pencil size={14} aria-hidden /> Edit
-    </button>
+    </Button>
   );
 }
 
@@ -139,7 +141,9 @@ export function FlightDetail({
   sync,
   edit,
   inspect,
-}: FlightActions & { flight: Flight }) {
+  inline = false,
+  updatesLimited,
+}: FlightActions & { flight: Flight; inline?: boolean; updatesLimited?: boolean }) {
   const now = useNow();
   const report = resolve(reports[flight.id] ?? [], now);
   const [tripPanel, setTripPanel] = useState<'edit' | 'share'>();
@@ -147,58 +151,72 @@ export function FlightDetail({
   const { mine, suggestions } = plan;
   const hidden = mine.some((leg) => leg.hidden);
   const muted = mine.some((leg) => leg.muted);
+  const routes = useMemo(() => inline && mine.map((leg) =>
+    legRoute(leg, resolve(reports[leg.id] ?? [], now), tracks[leg.id]),
+  ), [inline, mine, reports, tracks, now]);
+  const body = (
+    <div className="tf-detail-body">
+      <FlightBoard flight={flight} reports={reports[flight.id]} now={now} detail updatesLimited={updatesLimited} />
+      {needsReview(flight, report, now) && <ConfirmOutcome flight={flight} save={save} />}
+      <RecordDetails flight={flight} report={report} edit={() => edit(flight)} />
+      <section className="tf-detail-section">
+        <header className="tf-detail-row tf-trip-row">
+          <h3>
+            Trip <span className="tf-detail-meta">· {mine.length} {mine.length === 1 ? 'flight' : 'flights'}</span>
+          </h3>
+          <Button aria-label="Share trip" aria-haspopup="dialog" onClick={() => setTripPanel('share')}>
+            <Share2 size={14} aria-hidden /> <span>Share</span>
+          </Button>
+          <EditButton label="Edit trip" onClick={() => setTripPanel('edit')} />
+        </header>
+        {(suggestions.size > 0 || hidden || muted) && (
+          <div className="tf-options">
+            {suggestions.size > 0 && (
+              <span>
+                Possible connection{' '}
+                <b>
+                  {Array.from(suggestions, ([id, connection], index) => (
+                    <Fragment key={id}>
+                      {index > 0 && ' or '}{connection.duration} at <abbr>{connection.airport}</abbr>
+                    </Fragment>
+                  ))}
+                </b>
+              </span>
+            )}
+            {hidden && <span><EyeOff size={14} aria-hidden /> Hidden</span>}
+            {muted && <span><BellOff size={14} aria-hidden /> Muted</span>}
+          </div>
+        )}
+        {mine.length > 1 && (
+          <Timeline trips={[mine]} reports={reports} inspect={inspect} now={now} current={flight.id} />
+        )}
+        <DialogPresence>
+          {tripPanel === 'share' ? (
+            <ShareTrip legs={mine} online={online} edit={() => setTripPanel('edit')} close={() => setTripPanel(undefined)} />
+          ) : tripPanel === 'edit' && (
+            <TripEditor
+              plan={plan}
+              save={(choice) => save(tripUpdates(flight, plan, choice))}
+              close={() => setTripPanel(undefined)}
+            />
+          )}
+        </DialogPresence>
+      </section>
+      <TrackPanel flight={flight} info={tracks[flight.id]} online={online} sync={sync} />
+    </div>
+  );
+  if (routes) {
+    return (
+      <>
+        <Globe routes={routes} viewKey={`trip:${flight.tripId ?? flight.id}`} />
+        <div className="tf-detail">{body}</div>
+      </>
+    );
+  }
   return (
     <DetailScroll>
       <RouteMap flight={flight} report={report} info={tracks[flight.id]} />
-      <div className="tf-detail-body">
-        <FlightBoard flight={flight} reports={reports[flight.id]} now={now} detail />
-        {needsReview(flight, report, now) && <ConfirmOutcome flight={flight} save={save} />}
-        <RecordDetails flight={flight} report={report} edit={() => edit(flight)} />
-        <section className="tf-detail-section">
-          <header className="tf-detail-row tf-trip-row">
-            <h3>
-              Trip <span className="tf-detail-meta">· {mine.length} {mine.length === 1 ? 'flight' : 'flights'}</span>
-            </h3>
-            <button type="button" className="btn" aria-label="Share trip" aria-haspopup="dialog" onClick={() => setTripPanel('share')}>
-              <Share2 size={14} aria-hidden /> <span>Share</span>
-            </button>
-            <EditButton label="Edit trip" onClick={() => setTripPanel('edit')} />
-          </header>
-          {(suggestions.size > 0 || hidden || muted) && (
-            <div className="tf-options">
-              {suggestions.size > 0 && (
-                <span>
-                  Possible connection{' '}
-                  <b>
-                    {Array.from(suggestions, ([id, connection], index) => (
-                      <Fragment key={id}>
-                        {index > 0 && ' or '}{connection.duration} at <abbr>{connection.airport}</abbr>
-                      </Fragment>
-                    ))}
-                  </b>
-                </span>
-              )}
-              {hidden && <span><EyeOff size={14} aria-hidden /> Hidden</span>}
-              {muted && <span><BellOff size={14} aria-hidden /> Muted</span>}
-            </div>
-          )}
-          {mine.length > 1 && (
-            <Timeline legs={mine} reports={reports} inspect={inspect} now={now} current={flight.id} />
-          )}
-          <DialogPresence>
-            {tripPanel === 'share' ? (
-              <ShareTrip legs={mine} online={online} edit={() => setTripPanel('edit')} close={() => setTripPanel(undefined)} />
-            ) : tripPanel === 'edit' && (
-              <TripEditor
-                plan={plan}
-                save={(choice) => save(tripUpdates(flight, plan, choice))}
-                close={() => setTripPanel(undefined)}
-              />
-            )}
-          </DialogPresence>
-        </section>
-        <TrackPanel flight={flight} info={tracks[flight.id]} online={online} sync={sync} />
-      </div>
+      {body}
     </DetailScroll>
   );
 }

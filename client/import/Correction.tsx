@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { Button } from '@/components/Button';
 import { Dropdown } from '@/components/Dropdown';
 import { NotesField } from '@/components/NotesField';
 import { details, events, fields, type Values } from '@shared/import/csv';
@@ -37,9 +38,9 @@ export function Correction({ record, now, apply, cancel }: Props) {
     <form className="stack ti-import" noValidate onSubmit={submit}>
       <div className="row between">
         <strong>Correct row {record.input.row}</strong>
-        <button type="button" autoFocus className="btn quiet" onClick={cancel}>
+        <Button autoFocus variant="quiet" onClick={cancel}>
           Back to preview
-        </button>
+        </Button>
       </div>
       <div className="ti-message" tabIndex={-1} ref={summary} role="alert">
         {errors.map((error) => (
@@ -117,12 +118,12 @@ export function Correction({ record, now, apply, cancel }: Props) {
         <NotesField value={values.notes} onChange={(event) => change('notes', event.target.value)} />
       </section>
       <div className="ti-actions">
-        <button type="button" className="btn quiet" onClick={cancel}>
+        <Button variant="quiet" onClick={cancel}>
           Cancel
-        </button>
-        <button type="submit" className="btn primary">
+        </Button>
+        <Button type="submit" variant="primary">
           Apply to preview
-        </button>
+        </Button>
       </div>
     </form>
   );

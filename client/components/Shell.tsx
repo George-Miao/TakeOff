@@ -1,25 +1,20 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { Link, NavLink } from 'react-router';
-import { BookOpen, Globe2, PlaneTakeoff, Settings2 } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, NavLink, useLocation } from 'react-router';
+import { BookOpen, PlaneTakeoff, Settings2 } from 'lucide-react';
 import { paths } from '@shared/navigation';
-import { GlobeAccessory } from '@/components/Globe';
+import { GlobeAccessory, MapCameraProvider } from '@/components/Globe';
 import { author, repository } from '../../package.json';
 
-function trackScroll(attribute: string, threshold: number) {
-  return (element: HTMLElement | null) => {
-    if (!element) return;
-    const update = () => element.toggleAttribute(attribute, window.scrollY > threshold);
-    update();
-    window.addEventListener('scroll', update, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', update);
-      element.removeAttribute(attribute);
-    };
+function trackMapOverlap(element: HTMLElement | null) {
+  if (!element) return;
+  const update = () => element.toggleAttribute('data-scrolled', window.scrollY > 0);
+  update();
+  window.addEventListener('scroll', update, { passive: true });
+  return () => {
+    window.removeEventListener('scroll', update);
+    element.removeAttribute('data-scrolled');
   };
 }
-
-const trackMapOverlap = trackScroll('data-scrolled', 0);
-const trackHeader = trackScroll('data-compact', 24);
 
 const ownerTabs = [
   [paths.flights, 'Flights', PlaneTakeoff],
@@ -32,23 +27,66 @@ const publicTabs = [
   [paths.profileLogbook, 'Logbook', BookOpen],
 ] as const;
 
-export function Shell({ mobile, page, actions, profile, children }: {
+function Tabs({ tabs }: { tabs: typeof publicTabs | typeof ownerTabs }) {
+  const location = useLocation();
+  const [pending, setPending] = useState<string>();
+  useEffect(() => setPending(undefined), [location]);
+
+  return (
+    <nav aria-label="Main">
+      {tabs.map(([to, label, Icon]) => (
+        <NavLink
+          key={to}
+          to={to}
+          end={to === paths.profile}
+          aria-label={label}
+          title={label}
+          data-pending={pending === to || undefined}
+          onClick={(event) => {
+            if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+              setPending(to);
+            }
+          }}
+        >
+          <Icon size={18} aria-hidden />
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
+export function Shell({ mobile, page, detailId, actions, profile, children }: {
   mobile: boolean;
   page: string;
+  detailId?: string;
   actions?: ReactNode;
   profile?: { name?: string; avatar?: string; showTabs: boolean };
   children: ReactNode;
 }) {
   const shell = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    window.scrollTo(0, 0);
-    shell.current?.scrollTo(0, 0);
-  }, [page]);
-  const Bar = mobile ? 'footer' : 'header';
+  // Activity hides the list before effect cleanup, which can already clamp its scroll offset.
+  const listTop = useRef(0);
+  const origin = useRef<{ page: string; trigger: Element | null }>(null);
+  useLayoutEffect(() => {
+    const panel = shell.current!;
+    const previous = origin.current;
+    if (!detailId && previous?.page === page) {
+      panel.scrollTop = listTop.current;
+      if (previous.trigger instanceof HTMLElement) previous.trigger.focus({ preventScroll: true });
+    } else {
+      if (!detailId) listTop.current = 0;
+      window.scrollTo(0, 0);
+      panel.scrollTop = 0;
+    }
+    if (detailId) return;
+    return () => {
+      origin.current = { page, trigger: document.activeElement };
+    };
+  }, [page, detailId]);
   const tabs = profile ? publicTabs : ownerTabs;
   const identity = profile && (profile.name || profile.avatar) ? (
     <Link
-      className="profile-tag profile-link"
+      className="profile-link"
       to={paths.profile}
       aria-label={profile.name ? `${profile.name} - Public profile` : 'Public profile'}
       title={profile.name || 'Public profile'}
@@ -57,33 +95,24 @@ export function Shell({ mobile, page, actions, profile, children }: {
       {profile.name && <span dir="auto">{profile.name}</span>}
     </Link>
   ) : null;
-  const navigation = (!profile || profile.showTabs) && (
-    <nav aria-label="Main">
-      {tabs.map(([to, label, Icon]) => (
-        <NavLink key={to} to={to} end={to === paths.profile} aria-label={label} title={label}>
-          <Icon size={18} aria-hidden />
-          <span>{label}</span>
-        </NavLink>
-      ))}
-    </nav>
-  );
+  const navigation = (!profile || profile.showTabs) && <Tabs tabs={tabs} />;
   return (
-    <div ref={shell} className="app-shell">
-      {(!mobile || navigation) && (
-        <Bar className="app-bar" data-compact={mobile || undefined} ref={!mobile && navigation ? trackHeader : null}>
-          <div className="wrap row between">
-            {!mobile && <Brand />}
-            {navigation}
-            {profile ? !mobile && (identity ?? (
-              <span className="tag profile-tag">
-                <Globe2 size={15} /> {page === paths.trip ? 'Shared trip' : 'Public profile'}
-              </span>
-            )) : actions}
-          </div>
-        </Bar>
+    <div
+      ref={shell}
+      className="app-shell"
+      data-layout={mobile ? 'mobile' : 'split'}
+      onScroll={detailId ? undefined : (event) => { listTop.current = event.currentTarget.scrollTop; }}
+    >
+      {navigation && (
+        <footer className="app-bar">
+          {navigation}
+          {actions}
+        </footer>
       )}
       <main className="wrap main" ref={mobile && page !== paths.settings ? trackMapOverlap : null}>
-        <GlobeAccessory value={mobile ? identity : null}>{children}</GlobeAccessory>
+        <GlobeAccessory value={identity}>
+          <MapCameraProvider wide={!mobile}>{children}</MapCameraProvider>
+        </GlobeAccessory>
       </main>
     </div>
   );

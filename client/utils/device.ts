@@ -1,9 +1,11 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import type { Overview } from '@shared/http';
 
+export const mockPreview = globalThis.document?.documentElement.hasAttribute('data-mock') ?? false;
 let instance: Promise<IDBPDatabase> | undefined;
 function device() {
-  return (instance ??= openDB('take-off-device', 1, {
+  const name = mockPreview ? 'take-off-mock-device' : 'take-off-device';
+  return (instance ??= openDB(name, 1, {
     upgrade(db) {
       db.createObjectStore('state');
     },

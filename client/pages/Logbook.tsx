@@ -8,6 +8,7 @@ import { Period } from '@/history/Period';
 import { Summary } from '@/history/Summary';
 import { ownerRoutes } from '@/history/routes';
 import { durationMs } from '@/styles/motion';
+import { Button } from '@/components/Button';
 import '@/history/logbook.css';
 
 export function Logbook(props: FlightActions | { years: Record<string, Stats> }) {
@@ -116,10 +117,10 @@ function OwnerSummary({ flights, tracks, edit, inspect, year, controls }: Flight
           <h2>Start your logbook</h2>
           <p>Add a past flight to see your routes and totals.</p>
           <div className="row sky-actions">
-            <button type="button" className="btn primary" onClick={() => edit()}>
+            <Button variant="primary" onClick={() => edit()}>
               <Plus size={17} aria-hidden />
               Add flight
-            </button>
+            </Button>
           </div>
         </>
       )}

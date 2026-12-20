@@ -1,6 +1,6 @@
 import { useLocation } from 'react-router';
+import { useSplitView } from '@/hooks/useSplitView';
 import { paths } from '@shared/navigation';
-import { Brand } from '@/components/Shell';
 import '@/components/skeleton.css';
 
 function Bar({ width, height = 14 }: { width: number | string; height?: number | string }) {
@@ -35,7 +35,7 @@ function FlightsSkeleton() {
             <div className="tf-banner">
               <div className="row between"><Bar width="42%" /><Bar width={74} height={24} /></div>
               <Bar width="74%" height="clamp(26px, 6cqi, 38px)" />
-              <div className="tf-headline"><Bar width="65%" height={12} /><Bar width="84%" height={26} /></div>
+              <div className="tf-headline"><Bar width="min(42%, 124px)" height={14} /><Bar width="min(36%, 96px)" height={18} /></div>
             </div>
             <div className="tf-body">
               <div className="tf-stops">
@@ -143,11 +143,9 @@ export function PageSkeleton({ page }: { page: string }) {
 
 export function OpeningSkeleton() {
   const { pathname } = useLocation();
+  const split = useSplitView();
   return (
-    <div className="app-shell sk-opening">
-      <header className="app-bar" aria-hidden>
-        <div className="wrap row between"><Brand /><Bar width="32%" height={44} /><Bar width={120} height={42} /></div>
-      </header>
+    <div className="app-shell" data-layout={split ? 'split' : 'mobile'}>
       <main className="wrap main"><PageSkeleton page={pathname} /></main>
     </div>
   );

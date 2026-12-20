@@ -72,9 +72,10 @@ test.describe('Accessibility', { tag: '@a11y' }, () => {
     await expect(entry).toBeVisible();
     await audit(owner, 'Logbook');
     await entry.press('Enter');
-    await expect(owner.getByRole('dialog', { name: 'Flight details' })).toBeVisible();
+    const details = owner.getByRole('region', { name: 'Flight details' });
+    await expect(details.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
     await audit(owner, 'Flight details');
-    const expand = owner.getByRole('dialog', { name: 'Flight details' }).getByRole('button', { name: 'Expand globe' });
+    const expand = owner.getByRole('button', { name: 'Expand globe' });
     await expand.press('Enter');
     await expect(owner.getByRole('dialog', { name: 'Expanded globe' })).toBeVisible();
     await audit(owner, 'Expanded globe');

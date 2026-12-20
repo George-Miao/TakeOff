@@ -2,6 +2,7 @@ import { ArrowRight, ChevronDown, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { localParts } from '@shared/airports';
 import type { Flight } from '@shared/model';
+import { Button } from '@/components/Button';
 import { Dropdown, type DropdownGroup } from '@/components/Dropdown';
 import { details, events, fields } from '@shared/import/csv';
 import type { Choice, Detail, Preview } from '@shared/import/review';
@@ -186,10 +187,10 @@ export function ReviewRow({ item, choose, edit }: Props) {
           {flight && (
             <Dropdown label={`Action for row ${row}`} value={action} items={actions(flight)} onChange={decide} />
           )}
-          <button type="button" className="btn quiet" aria-label={`Edit row ${row}`} onClick={edit}>
+          <Button variant="quiet" aria-label={`Edit row ${row}`} onClick={edit}>
             <Pencil size={14} aria-hidden />
             Edit
-          </button>
+          </Button>
         </div>
       )}
     </article>
