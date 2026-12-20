@@ -5,8 +5,8 @@ import { start } from '@shared/journeys';
 import type { FlightActions } from '@shared/model';
 import { Button } from '@/components/Button';
 import { Dropdown } from '@/components/Dropdown';
-import { FlightDate, FlightNumber, outcomes, RouteName, StatusBadge } from '@/travel/Itinerary';
-import { dateLabel, timing } from '@/travel/timing';
+import { FlightDate, FlightNumber, outcomes, RouteName, FlightStatus } from '@/travel/Itinerary';
+import { timing } from '@/travel/timing';
 
 const filters = Object.entries({
   all: 'All entries',
@@ -88,7 +88,7 @@ export function Entries({ flights, inspect }: Pick<FlightActions, 'flights' | 'i
                   </span>
                   <FlightNumber flight={f} />
                   <span className="lb-outcome">
-                    <StatusBadge status={f.outcome} />
+                    <FlightStatus status={f.outcome} />
                     {arrival?.difference && (
                       <small className="tf-clock" data-change={arrival.trend}>{arrival.difference}</small>
                     )}

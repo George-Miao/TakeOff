@@ -2,6 +2,7 @@ import { ArrowDownRight, ArrowRight, ArrowUpRight, Plane } from 'lucide-react';
 import { airport } from '@shared/airports';
 import type { PublicLeg } from '@shared/http';
 import type { Flight, Status } from '@shared/model';
+import { StatusBadge, type StatusTone } from '@/components/StatusBadge';
 import { dateLabel } from '@/travel/timing';
 import { airlineCode } from '@shared/airline';
 import { codes, names, side } from '@shared/data/airlines.json';
@@ -31,8 +32,26 @@ export const outcomes: Record<Flight['outcome'], string> = {
 
 const labels = { ...statusLabels, ...outcomes };
 
-export function StatusBadge({ status }: { status: keyof typeof labels }) {
-  return <span className={`tf-badge tf-${status}`}>{labels[status]}</span>;
+const tones: Record<keyof typeof labels, StatusTone> = {
+  unknown: 'neutral',
+  skipped: 'neutral',
+  planned: 'information',
+  scheduled: 'information',
+  departed: 'accent',
+  airborne: 'accent',
+  arrived: 'positive',
+  flown: 'positive',
+  boarding: 'positive',
+  landed: 'positive',
+  uncertain: 'warning',
+  review: 'warning',
+  delayed: 'danger',
+  canceled: 'danger',
+  diverted: 'discovery',
+};
+
+export function FlightStatus({ status }: { status: keyof typeof labels }) {
+  return <StatusBadge label={labels[status]} tone={tones[status]} />;
 }
 
 export function RouteName({ from, to }: { from: string; to: string }) {

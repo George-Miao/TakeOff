@@ -618,7 +618,7 @@
     font-size: var(--font-size-label);
     gap: var(--space-075);
   }
-  .tf-id .tf-badge {
+  .tf-id .status-badge {
     font-size: var(--font-size-micro);
     padding: var(--space-050) var(--space-100);
   }
@@ -748,7 +748,7 @@
   margin-inline-start: auto;
   white-space: nowrap;
 }
-.tf-leg-meta .tf-badge {
+.tf-leg-meta .status-badge {
   font-size: var(--font-size-micro);
   padding: var(--space-050) var(--space-100);
 }
@@ -866,14 +866,14 @@
   .tf-row-time {
     font-size: var(--font-size-body);
   }
-  .tf-leg-meta > :is(.tf-badge, .tf-badges, .tf-leg-length) {
+  .tf-leg-meta > :is(.status-badge, .tf-badges, .tf-leg-length) {
     grid-area: 1 / 3 / -1;
     justify-self: end;
   }
   .tf-leg-meta .tf-badges {
     justify-content: flex-end;
   }
-  .tf-leg-meta :is(.tf-badge, .tf-leg-length) {
+  .tf-leg-meta :is(.status-badge, .tf-leg-length) {
     font-size: var(--font-size-small);
   }
   .tf-leg-update {

@@ -187,25 +187,8 @@
   font-weight: var(--font-weight-label);
   font-size: var(--font-size-caption);
 }
-.ti-badge {
-  flex: none;
-  font-size: var(--font-size-micro);
-  background: var(--surface-page);
-  color: var(--color-text-subtle);
-  border-radius: var(--radius-pill);
-  font-weight: var(--font-weight-strong);
-  padding: var(--space-050) var(--space-125);
-}
-.ti-included {
-  color: var(--color-text-positive);
-  background: var(--color-background-positive);
-}
-.ti-warning,
 .ti-caution {
   color: var(--color-text-warning);
-}
-.ti-warning {
-  background: var(--color-background-warning);
 }
 .ti-record summary {
   display: flex;

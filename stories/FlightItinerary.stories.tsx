@@ -7,7 +7,7 @@ import {
   FlightDate,
   FlightNumber,
   RouteName,
-  StatusBadge,
+  FlightStatus,
   outcomes,
   statusLabels,
 } from '@/travel/Itinerary';
@@ -87,11 +87,11 @@ const examples = {
       <>
         <h3>Reported status</h3>
         <div className="tf-badges">
-          {statuses?.map((status) => <StatusBadge status={status} key={status} />)}
+          {statuses?.map((status) => <FlightStatus status={status} key={status} />)}
         </div>
         <h3>Saved outcome</h3>
         <div className="tf-badges">
-          {saved?.map((status) => <StatusBadge status={status} key={status} />)}
+          {saved?.map((status) => <FlightStatus status={status} key={status} />)}
         </div>
       </>
     ),

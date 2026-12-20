@@ -685,7 +685,7 @@
   .lb-codes {
     font-size: var(--font-size-caption);
   }
-  .lb-outcome .tf-badge {
+  .lb-outcome .status-badge {
     font-size: var(--font-size-micro);
     padding: var(--space-050) var(--space-100);
   }

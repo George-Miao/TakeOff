@@ -24,7 +24,7 @@ import {
   Direction,
   FlightNumber,
   RouteName,
-  StatusBadge,
+  FlightStatus,
   outcomes,
   statusLabels,
 } from '@/travel/Itinerary';
@@ -40,12 +40,12 @@ function reportsFor(leg: Leg, reports?: FlightActions['reports']) {
 
 function StatusLabel({ flight, report }: { flight: Leg; report?: Report }) {
   const status = report?.status ?? 'unknown';
-  if (status === 'unknown') return <StatusBadge status={flight.outcome} />;
+  if (status === 'unknown') return <FlightStatus status={flight.outcome} />;
   return (
     <span className="tf-badges">
-      <StatusBadge status={status} />
+      <FlightStatus status={status} />
       {flight.outcome !== 'planned' && outcomes[flight.outcome] !== statusLabels[status] && (
-        <StatusBadge status={flight.outcome} />
+        <FlightStatus status={flight.outcome} />
       )}
     </span>
   );

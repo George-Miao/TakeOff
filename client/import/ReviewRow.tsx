@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { localParts } from '@shared/airports';
 import type { Flight } from '@shared/model';
 import { Button } from '@/components/Button';
+import { StatusBadge } from '@/components/StatusBadge';
 import { Dropdown, type DropdownGroup } from '@/components/Dropdown';
 import { details, events, fields } from '@shared/import/csv';
 import type { Choice, Detail, Preview } from '@shared/import/review';
@@ -106,7 +107,7 @@ export function ReviewRow({ item, choose, edit }: Props) {
             {flight && !timed && <small className="muted">Date only</small>}
           </div>
         </div>
-        <span className={`ti-badge ${attention ? 'ti-warning' : selected ? 'ti-included' : ''}`}>{badge}</span>
+        <StatusBadge label={badge} tone={attention ? 'warning' : selected ? 'positive' : 'neutral'} compact />
       </header>
       {skipped && skipped !== notices.join(' ') && <p className={attention ? 'ti-caution' : 'muted'}>{skipped}</p>}
       {notices.map((notice) => (

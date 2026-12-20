@@ -81,41 +81,6 @@
   letter-spacing: var(--font-tracking-heading);
   font-weight: var(--font-weight-bold);
 }
-.tf-badge::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-round);
-  background: currentColor;
-  flex-shrink: 0;
-}
-.tf-badge:is(.tf-unknown, .tf-skipped) {
-  color: var(--color-text-subtle);
-}
-.tf-badge:is(.tf-planned, .tf-scheduled) {
-  background: var(--color-background-information);
-  color: var(--color-text-information);
-}
-.tf-badge:is(.tf-departed, .tf-airborne) {
-  background: var(--color-background-accent);
-  color: var(--color-text-accent);
-}
-.tf-badge:is(.tf-arrived, .tf-flown, .tf-boarding, .tf-landed) {
-  background: var(--color-background-positive);
-  color: var(--color-text-positive);
-}
-.tf-badge:is(.tf-uncertain, .tf-review) {
-  background: var(--color-background-warning);
-  color: var(--color-text-warning);
-}
-.tf-badge:is(.tf-delayed, .tf-canceled) {
-  background: var(--color-background-danger);
-  color: var(--color-text-danger);
-}
-.tf-badge.tf-diverted {
-  background: var(--color-background-discovery);
-  color: var(--color-text-discovery);
-}
 .tf-clock {
   color: var(--clock, var(--leg-color, var(--color-text)));
 }

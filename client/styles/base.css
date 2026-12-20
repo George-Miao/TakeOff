@@ -204,7 +204,7 @@ svg {
   color: var(--color-text-danger);
 }
 .tag,
-.tf-badge {
+:where(.status-badge) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
