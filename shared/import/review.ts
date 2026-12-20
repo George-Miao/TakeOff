@@ -139,7 +139,8 @@ export function planImport(records: Checked[], choices: ReadonlyMap<number, Choi
         target.sourceId !== choice.sourceId ||
         target.tripId !== choice.tripId ||
         target.hidden !== choice.hidden ||
-        target.muted !== choice.muted
+        target.muted !== choice.muted ||
+        target.checkFrequency !== choice.checkFrequency
       ) {
         result.skipped = 'Your logbook changed. Compare the saved flight again before updating.';
         result.attention = true;
@@ -147,8 +148,8 @@ export function planImport(records: Checked[], choices: ReadonlyMap<number, Choi
         result.skipped = 'Another row already updates this saved flight. Choose one row to use.';
         result.attention = true;
       } else {
-        const { id, tripId, hidden, muted } = target;
-        result.selected = { ...flight, id, tripId, hidden, muted };
+        const { id, tripId, hidden, muted, checkFrequency } = target;
+        result.selected = { ...flight, id, tripId, hidden, muted, checkFrequency };
         updated.add(id);
       }
     } else if (!choice && (matches.length || notices.length)) {

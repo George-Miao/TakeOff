@@ -174,8 +174,10 @@ export function createMonitor(
 
     const covered = await hooks?.reconcile(wanted, reserved, now);
     if (generation !== before) return;
+    const { checkFrequency } = settings();
     for (const job of jobs) {
-      job.priority = rank(job.window, job.watch.checked, now, covered?.has(job.window.number ?? '') ?? false);
+      const mode = covered?.has(job.window.number ?? '') ? 'webhook' : name;
+      job.priority = rank(job.window, job.watch.checked, now, mode, job.f.checkFrequency ?? checkFrequency);
     }
     jobs.sort((a, b) => b.priority - a.priority || a.window.arrival - b.window.arrival);
     const { enabled, used, limit } = primary.usage();
@@ -185,7 +187,7 @@ export function createMonitor(
       jobs.map(({ f, watch, priority }) => {
         // Keep at most two paid requests in the provider queue per tick. In
         // low-quota mode final reports take precedence over routine checks.
-        const floor = priority === 5 ? 0 : priority >= 3 ? cost : reserved;
+        const floor = priority === 5 ? 0 : !exclusive && priority >= 3 ? cost : reserved;
         const request = priority > 0 && requests < 2 && remaining >= floor + cost;
         if (request) {
           requests++;

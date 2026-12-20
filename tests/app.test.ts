@@ -240,9 +240,10 @@ test('restoring a backup is private by default, invalid data does not clear know
     departureGate: '04A',
     arrivalGate: 'B31',
     notes: 'MUST_NOT_PUBLISH',
+    checkFrequency: 'high',
   };
-  const settings = { ...defaults, showTrips: true };
-  const data = { ...backup, flights: [flight], settings };
+  const settings = { ...defaults, showTrips: true, checkFrequency: 'low' };
+  const data = { ...backup, flights: [flight], settings: { ...settings, checkFrequency: undefined } };
   expect((await handle(request('restore', data, cookie))).ok).toBe(true);
   expect((await handle(request('profile'))).status).toBe(404);
   const invalid = await handle(request('restore', { ...data, flights: [flight, flight] }, cookie));
@@ -251,15 +252,20 @@ test('restoring a backup is private by default, invalid data does not clear know
     const badImage = { ...backup, settings: { ...settings, avatar } };
     expect((await handle(request('restore', badImage, cookie))).status).toBe(400);
   }
-  expect(await (await handle(request('backup', undefined, cookie))).json()).toMatchObject({ flights: [flight] });
+  expect(await (await handle(request('backup', undefined, cookie))).json()).toMatchObject({
+    flights: [flight], settings: { checkFrequency: 'mid' },
+  });
+  await expect(handle(request('settings', { checkFrequency: 'fast' }, cookie))).rejects.toThrow('checkFrequency');
+  const invalidOverride = { ...data, flights: [{ ...flight, checkFrequency: 'fast' }] };
+  expect((await handle(request('restore', invalidOverride, cookie))).status).toBe(400);
   await handle(request('settings', settings, cookie));
   const view = await (await handle(request('profile'))).text();
   expect(view).toContain('HND');
-  expect(view).not.toMatch(/PRIV123|MUST_NOT_PUBLISH|04A|B31/);
+  expect(view).not.toMatch(/PRIV123|MUST_NOT_PUBLISH|04A|B31|checkFrequency/);
   await handle(request('settings', { showTrips: false }, cookie));
   await handle(request('settings', { delayMinutes: 35 }, cookie));
   expect((await handle(request('profile'))).status).toBe(404);
   expect(await (await handle(request('overview', undefined, cookie))).json()).toMatchObject({
-    settings: { delayMinutes: 35, showTrips: false },
+    settings: { delayMinutes: 35, showTrips: false, checkFrequency: 'low' },
   });
 });

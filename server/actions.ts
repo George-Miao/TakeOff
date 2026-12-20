@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { z } from 'zod';
-import { avatarSize, defaults, flightSchema, settingsSchema, type Settings } from '../shared/model';
+import { avatarSize, checkFrequency, defaults, flightSchema, settingsSchema, type Settings } from '../shared/model';
 import type { Overview } from '../shared/http';
 import { createStore } from './store';
 import type { Providers } from './provider';
@@ -24,7 +24,8 @@ const settingsInput = settingsSchema.extend({
     );
   }, `Expected a ${avatarSize}x${avatarSize} JPEG avatar.`),
 });
-export const settingsPatch = settingsInput.partial().strict();
+// Apply the legacy default when loading settings, never on an unrelated patch.
+export const settingsPatch = settingsInput.extend({ checkFrequency }).partial().strict();
 export const backupSchema = z.object({
   version: z.literal(1),
   flights: z.array(flightSchema),

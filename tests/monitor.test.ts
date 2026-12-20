@@ -14,7 +14,8 @@ import { createPush } from '../server/monitor/push';
 import { profile } from '../server/profile';
 import { createStore } from '../server/store';
 import { publishable, resolve } from '../shared/live';
-import { defaults, type Flight, type Report } from '../shared/model';
+import { checkFrequency, defaults, type Flight, type Report, type Settings } from '../shared/model';
+import { estimatedRequests } from '../shared/status-checks';
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -118,15 +119,86 @@ test('monitoring windows include the 72-hour boundary and recover past webhook c
   const late = now + 6 * hour;
   const window = timing(flight, undefined, late);
   expect(window.webhook).toBeFalse();
-  expect(rank(window, now, late, false)).toBeGreaterThan(0);
-  expect(rank(window, late, late + 5 * minute, false)).toBe(0);
-  expect(rank(window, now + 11 * hour, now + 12 * hour, false)).toBeGreaterThan(0);
+  expect(rank(window, now, late, 'AeroDataBox')).toBeGreaterThan(0);
+  expect(rank(window, late, late + 5 * minute, 'AeroDataBox')).toBe(0);
+  expect(rank(window, now + 11 * hour, now + 12 * hour, 'AeroDataBox')).toBeGreaterThan(0);
   expect(timing(flight, undefined, now + 19 * hour).overdue).toBeTrue();
   expect(outcome({ ...report, status: 'landed', landing: iso(now) }, now)).toBeUndefined();
   expect(outcome({ ...report, status: 'arrived' }, now)).toBe('flown');
   expect(outcome({ ...report, status: 'canceled' }, now)).toBe('canceled');
   for (const status of ['uncertain', 'diverted'] as const)
     expect(outcome({ ...report, status }, now)).toBe('review');
+});
+
+test('FlightAware Mid checks every 4 hours until the final day, then every 90 minutes until 3 hours out', () => {
+  const checks: number[] = [];
+  let last = 0;
+  for (let before = 48 * 60; before >= 3 * 60; before--) {
+    const at = now - before * minute;
+    if (rank(timing(flight, undefined, at), last, at, 'FlightAware', 'mid')) {
+      checks.push(before);
+      last = at;
+    }
+  }
+  expect(checks).toEqual([
+    ...Array.from({ length: 6 }, (_, i) => (48 - 4 * i) * 60 - 1),
+    ...Array.from({ length: 14 }, (_, i) => 24 * 60 - 90 * i),
+    3 * 60,
+  ]);
+});
+
+test('estimates match the actual checks through arrival for each provider and frequency', () => {
+  for (const mode of ['FlightAware', 'AeroDataBox', 'webhook'] as const) {
+    const durations = mode === 'FlightAware' ? [30, 70, 180, 720] : [70, 180, 720];
+    for (const duration of durations) {
+      const leg = { ...flight, arrival: iso(now + duration * minute) };
+      const totals = checkFrequency.options.map((frequency) => {
+        let last = 0;
+        let count = 0;
+        for (let offset = -(mode === 'FlightAware' ? 48 : 72) * 60; offset <= duration; offset++) {
+          const at = now + offset * minute;
+          if (rank(timing(leg, undefined, at), last, at, mode, frequency)) {
+            count++;
+            last = at;
+          }
+        }
+        expect(last).toBe(Date.parse(leg.arrival));
+        expect(estimatedRequests(frequency, duration, mode)).toBe(count);
+        return count;
+      });
+      if (mode === 'FlightAware') {
+        // A 30-minute hop has fewer available polling minutes than High requests.
+        if (duration === 30) expect(totals).toEqual([50, 100, 171]);
+        else expect(totals.map((checks) => 1000 / checks)).toEqual([20, 10, 5]);
+      } else {
+        expect(totals[0]).toBeLessThan(totals[1]);
+        expect(totals[1]).toBeLessThan(totals[2]);
+      }
+    }
+  }
+});
+
+test('a flight override wins over changing defaults without resetting its last check', async () => {
+  using db = new Database(':memory:', { strict: true });
+  const store = createStore(db);
+  const departure = iso(now + 36 * hour);
+  const leg = { ...flight, departure, arrival: iso(now + 39 * hour), date: localParts(departure, flight.from).date };
+  store.replace([leg, { ...leg, id: crypto.randomUUID(), number: 'BR8', checkFrequency: 'high' }]);
+  const calls: string[] = [];
+  const primary = createFlightAware(db, {
+    key: 'local-test', limit: 100, now: Date.now,
+    async send(url) {
+      calls.push(new URL(url).pathname.split('/').at(-1)!);
+      return Response.json({ flights: [] });
+    },
+  });
+  const preferences: Settings = { ...defaults, checkFrequency: 'low' };
+  const monitor = createMonitor(db, store, { name: 'FlightAware', primary }, () => preferences);
+  await monitor.tick();
+  expect(calls).toEqual(['BR8']);
+  preferences.checkFrequency = 'mid';
+  await monitor.tick();
+  expect(calls).toEqual(['BR8', 'BR7']);
 });
 
 test('an alert for a different day, route, departure or flight number cannot update the selected leg', () => {

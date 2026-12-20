@@ -7,6 +7,8 @@ const code = z.string().regex(/^[A-Z0-9]{3,4}$/);
 const instant = z.iso.datetime({ offset: true });
 const short = z.string().max(130);
 const gate = short.trim().toUpperCase().optional();
+export const checkFrequency = z.enum(['low', 'mid', 'high']);
+export type CheckFrequency = z.infer<typeof checkFrequency>;
 export const flightSchema = z.object({
   id: z.uuid(),
   number: z.string().max(16),
@@ -39,6 +41,7 @@ export const flightSchema = z.object({
   tripId: z.uuid().optional(),
   hidden: z.boolean().optional(),
   muted: z.boolean().optional(),
+  checkFrequency: checkFrequency.optional(),
 });
 export type Flight = z.infer<typeof flightSchema>;
 export type Status =
@@ -121,6 +124,7 @@ export const settingsSchema = z.object({
   showStats: z.boolean(),
   events: z.array(z.enum(alertEvents)).max(alertEvents.length),
   delayMinutes: z.number().int().min(1).max(240),
+  checkFrequency: checkFrequency.default('mid'),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const defaults: Settings = {
@@ -128,6 +132,7 @@ export const defaults: Settings = {
   showStats: false,
   events: ['gate', 'terminal', 'delay', 'canceled', 'diverted'],
   delayMinutes: 15,
+  checkFrequency: 'mid',
 };
 export interface Route {
   from: string;

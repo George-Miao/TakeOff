@@ -32,7 +32,7 @@ export function registerOwner(server: McpServer, actions: Actions, origin: strin
 
   server.registerTool('update_settings', {
     title: 'Change sharing and alerts',
-    description: 'Update only the supplied preferences. Confirm before publishing trips, statistics, displayName or avatar. Name and avatar appear on shared trip links even with the profile off. Use a 128x128 JPEG data URL for avatar, or an empty string to clear either field. events replaces the alert list; delayMinutes sets the delay threshold.',
+    description: 'Update only the supplied preferences. Confirm before publishing trips, statistics, displayName or avatar. Name and avatar appear on shared trip links even with the profile off. Use a 128x128 JPEG data URL for avatar, or an empty string to clear either field. events replaces the alert list; delayMinutes sets the delay threshold. checkFrequency sets automatic status checks for flights without an override.',
     inputSchema: settingsPatch.refine((patch) => Object.keys(patch).length > 0, 'Specify a preference to change.'),
     annotations: write,
   }, (patch) => result({ settings: actions.updateSettings(patch) }));

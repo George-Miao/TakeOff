@@ -166,6 +166,7 @@ describe('import conflicts', () => {
       notes: 'my note',
       hidden: true,
       muted: true,
+      checkFrequency: 'low' as const,
       tripId: '5a4a4d43-80d6-4064-a8cd-c7320788b34f',
     };
     const checked = compare(records, [saved]);
@@ -176,8 +177,10 @@ describe('import conflicts', () => {
       tripId: saved.tripId,
       hidden: true,
       muted: true,
+      checkFrequency: 'low',
       notes: 'exported',
     });
+    expect(planImport(compare(records, [{ ...saved, checkFrequency: 'high' }]), choice).flights).toEqual([]);
     const newer = compare(records, [{ ...saved, notes: 'new edit' }]);
     expect(planImport(newer, choice).flights).toEqual([]);
   });
