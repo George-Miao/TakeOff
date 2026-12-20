@@ -251,6 +251,49 @@ async function importItinerary(owner: Page) {
   await owner.getByRole('link', { name: 'Flights' }).click();
 }
 
+test('a flight keeps its status check override until it rejoins the current default', async ({ owner }) => {
+  await importItinerary(owner);
+  const picker = owner.getByRole('radiogroup', { name: 'Status check frequency' });
+  const low = picker.getByRole('radio', { name: 'Low', exact: true });
+  const mid = picker.getByRole('radio', { name: 'Mid', exact: true });
+  const high = picker.getByRole('radio', { name: 'High', exact: true });
+  const estimate = async () => Number((await picker.getByText(/requests per trip/).innerText()).match(/\d+/)?.[0]);
+  const edit = owner.getByRole('button', { name: 'Edit flight' });
+  const save = owner.getByRole('button', { name: 'Save changes' });
+
+  await owner.getByRole('link', { name: 'Settings' }).click();
+  const sources = owner.getByRole('region', { name: 'Sources' });
+  await expect(sources.getByRole('radio', { name: 'Mid' })).toBeChecked();
+  await expect(picker).toHaveAccessibleDescription(/About \d+ requests per trip/);
+  const midRequests = await estimate();
+  await low.click();
+  await expect(low).toBeChecked();
+  expect(await estimate()).toBeLessThan(midRequests);
+  await owner.getByRole('link', { name: 'Flights' }).click();
+  await owner.getByRole('button', { name: /KE717/ }).click();
+  const url = owner.url();
+  await edit.click();
+  await expect(picker.getByRole('radio', { name: 'Default (Low)' })).toBeChecked();
+  const inheritedRequests = await estimate();
+  await high.check();
+  expect(await estimate()).toBeGreaterThan(inheritedRequests);
+  await save.click();
+  await expect(edit).toBeVisible();
+  await owner.keyboard.press('Escape');
+  await owner.getByRole('link', { name: 'Settings' }).click();
+  await mid.click();
+  await expect(mid).toBeChecked();
+  await owner.goto(url);
+  await edit.click();
+  await expect(high).toBeChecked();
+  const inherit = picker.getByRole('radio', { name: 'Default (Mid)' });
+  await inherit.check();
+  await save.click();
+  await expect(save).toBeHidden();
+  await edit.click();
+  await expect(inherit).toBeChecked();
+});
+
 test('Sources only checks the selected flight and disables refresh offline', async ({ owner }) => {
   await importItinerary(owner);
   const checks: string[] = [];

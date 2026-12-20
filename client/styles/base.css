@@ -339,12 +339,14 @@ svg {
   padding-top: clamp(var(--space-300), 3vw, var(--space-450));
   padding-bottom: var(--bar-clearance, max(var(--space-400), env(safe-area-inset-bottom)));
 }
-.banner > div {
+.banner > div,
+.collapsible-panel {
   overflow: hidden;
   height: var(--collapsible-panel-height);
   transition: height var(--duration-move) var(--ease-standard), opacity var(--duration-feedback) var(--ease-fade);
 }
-.banner > :is([data-starting-style], [data-ending-style]) {
+.banner > :is([data-starting-style], [data-ending-style]),
+.collapsible-panel:is([data-starting-style], [data-ending-style]) {
   height: 0;
   opacity: 0;
 }

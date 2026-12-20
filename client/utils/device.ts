@@ -1,5 +1,6 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import type { Overview } from '@shared/http';
+import { defaults } from '@shared/model';
 
 export const mockPreview = globalThis.document?.documentElement.hasAttribute('data-mock') ?? false;
 let instance: Promise<IDBPDatabase> | undefined;
@@ -16,7 +17,8 @@ export async function readDevice(): Promise<Overview | undefined> {
   const db = await device();
   const data: Overview | undefined = await db.get('state', 'overview');
   if (!data) return;
-  let changed = false;
+  let changed = data.settings.checkFrequency === undefined;
+  data.settings.checkFrequency ??= defaults.checkFrequency;
   const now = Date.now();
   for (const [id, observations] of Object.entries(data.reports)) {
     const valid = observations.filter((r) => Date.parse(r.validUntil) > now);

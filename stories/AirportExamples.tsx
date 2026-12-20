@@ -70,7 +70,12 @@ export const AirportExamples = memo(function AirportExamples() {
     flights, save, sync, online: true, reports: overview.reports, tracks: overview.tracks,
     inspect: (flight) => select(flight.id), edit,
   };
-  const editor = editing && <FlightEditor {...actions} flight={editing} searchEnabled close={() => edit(undefined)} />;
+  const editor = editing && (
+    <FlightEditor
+      {...actions} flight={editing} searchEnabled close={() => edit(undefined)}
+      checks={{ defaultFrequency: overview.settings.checkFrequency, provider: overview.usage.provider, alerts: overview.health.alerts }}
+    />
+  );
   return (
     <div className="mono-inner mono-gallery">
       <section className="mono-grid" aria-label="Flights">

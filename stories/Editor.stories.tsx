@@ -39,7 +39,10 @@ const meta = {
     layout: 'padded',
     ...searchResults('FlightAware'),
   },
-  args: { ...actions({ flights: [] }), searchEnabled: true, close: fn() },
+  args: {
+    ...actions({ flights: [] }), searchEnabled: true, close: fn(),
+    checks: { defaultFrequency: 'mid', provider: 'FlightAware', alerts: false },
+  },
   render: (args) => <FlightSession {...args} />,
 } satisfies Meta<typeof FlightEditor>;
 export default meta;
@@ -170,6 +173,13 @@ const examples = {
     },
   },
   EditFlight: { args: { flight: connection[0] } },
+  StatusChecks: {
+    args: { flight: { ...connection[0], checkFrequency: 'high' }, flights: connection },
+    async play({ canvasElement }) {
+      const form = await dialog(canvasElement);
+      form.getByRole('radiogroup', { name: 'Status check frequency' }).scrollIntoView({ block: 'center' });
+    },
+  },
   Overnight: { args: { flight: overnight } },
   HistoricalAirports: { args: { flight: unlisted } },
   ImportedRunwayEvents: {

@@ -22,6 +22,7 @@ import { alertEvents, type AlertEvent, type Flight, type Settings } from '@share
 import type { Overview } from '@shared/http';
 import { Button } from '@/components/Button';
 import { Dropdown } from '@/components/Dropdown';
+import { FrequencyPicker } from '@/components/FrequencyPicker';
 import { McpSettings } from '@/components/McpSettings';
 import { ProfileEditor } from '@/components/ProfileEditor';
 import { Brand } from '@/components/Shell';
@@ -383,8 +384,8 @@ export function Preferences({
             </div>
           </section>
           {!mobile && history}
-          <section className="panel pref stack">
-            <h2>
+          <section className="panel pref stack" aria-labelledby="settings-sources">
+            <h2 id="settings-sources">
               <Signal /> Sources
             </h2>
             <dl className="source-grid">
@@ -405,6 +406,13 @@ export function Preferences({
                 </>
               )}
             </dl>
+            <FrequencyPicker
+              defaultFrequency={settings.checkFrequency}
+              provider={usage.provider}
+              alerts={health.alerts}
+              disabled={locked}
+              onChange={(checkFrequency) => change({ checkFrequency })}
+            />
             <StatusRefresh flights={flights} data={data} disabled={locked || pending} onRefresh={onRefresh} />
             <details className="source-info">
               <summary>Coverage and setup</summary>

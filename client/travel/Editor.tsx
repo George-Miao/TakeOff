@@ -1,4 +1,5 @@
 import { type FormEvent, useId, useMemo, useState } from 'react';
+import { Collapsible } from '@base-ui/react/collapsible';
 import { Tooltip } from '@base-ui/react/tooltip';
 import { ArrowLeft, BriefcaseBusiness, Info, Trash2 } from 'lucide-react';
 import { flightSchema, type Flight, type FlightActions } from '@shared/model';
@@ -6,6 +7,7 @@ import { tripUpdates, type TripChoice } from '@shared/trips';
 import { Button } from '@/components/Button';
 import { Dialog, DialogPresence } from '@/components/Dialog';
 import { Dropdown } from '@/components/Dropdown';
+import { FrequencyPicker, type CheckPreferences } from '@/components/FrequencyPicker';
 import { NotesField } from '@/components/NotesField';
 import { AirportField } from '@/travel/AirportField';
 import { outcomes } from '@/travel/Itinerary';
@@ -16,7 +18,7 @@ import { dateLabel, today } from '@/travel/timing';
 import { mockPreview } from '@/utils/device';
 import '@/travel/editor.css';
 
-type EditorProps = FlightActions & { flight?: Flight; searchEnabled: boolean; close: () => void };
+type EditorProps = FlightActions & { flight?: Flight; searchEnabled: boolean; checks: CheckPreferences; close: () => void };
 type TextField =
   | 'number' | 'operatingNumber' | 'airline'
   | 'departureTerminal' | 'arrivalTerminal' | 'departureGate' | 'arrivalGate'
@@ -27,9 +29,10 @@ function Entry({
   seed,
   back,
   flights,
+  checks,
   save,
   close,
-}: Pick<EditorProps, 'flights' | 'save' | 'close'> & {
+}: Pick<EditorProps, 'flights' | 'checks' | 'save' | 'close'> & {
   seed: Flight;
   back?: () => void;
 }) {
@@ -53,9 +56,23 @@ function Entry({
         ? 'flown'
         : 'review'
       : draft.outcome;
+  const schedule = useMemo(() => {
+    const leg = { ...initial, date, from, to };
+    return {
+      departure: instant('departure', initial, leg, fields),
+      arrival: instant('arrival', initial, leg, fields),
+    };
+  }, [initial, date, from, to, fields]);
+  const connections = useMemo(() => {
+    // A new flight can join another trip before its tripId is assigned on save.
+    const target = adding ? choice.action && snapshot.flights.find((f) => f.id === choice.action) : initial;
+    if (!target) return;
+    const key = target.tripId ?? target.id;
+    return snapshot.flights.filter((f) => f.id !== initial.id && (f.tripId ?? f.id) === key);
+  }, [snapshot, initial, adding, choice.action]);
   function openTrip() {
-    const leg = { ...draft, outcome };
-    for (const key of ['departure', 'arrival', 'actualDeparture', 'actualArrival'] as const) {
+    const leg = { ...draft, ...schedule, outcome };
+    for (const key of ['actualDeparture', 'actualArrival'] as const) {
       leg[key] = instant(key, initial, leg, fields);
     }
     setPlan(tripPlan(leg, snapshot.flights));
@@ -176,20 +193,30 @@ function Entry({
           </label>
           {text('number', 'Flight number', true)}
         </div>
-        <div className="field">
-          <Dropdown
-            label="Your flight record"
-            showLabel
-            name="outcome"
-            items={records}
-            value={outcome}
-            onChange={(outcome) => {
-              setOutcomeEdited(true);
-              setDraft({ ...draft, outcome });
-            }}
-          />
-          <small className="muted">Only flights marked as arrived count toward your logbook totals.</small>
-        </div>
+        <Collapsible.Root open={outcome === 'planned'}>
+          <div className="field">
+            <Dropdown
+              label="Your flight record"
+              showLabel
+              name="outcome"
+              items={records}
+              value={outcome}
+              onChange={(outcome) => {
+                setOutcomeEdited(true);
+                setDraft({ ...draft, outcome });
+              }}
+            />
+            <small className="muted">Only flights marked as arrived count toward your logbook totals.</small>
+          </div>
+          <Collapsible.Panel className="collapsible-panel" inert={outcome !== 'planned'}>
+            <FrequencyPicker
+              {...checks}
+              flight={{ ...draft, ...schedule }}
+              connections={connections}
+              onChange={(checkFrequency) => setDraft({ ...draft, checkFrequency })}
+            />
+          </Collapsible.Panel>
+        </Collapsible.Root>
         <TimeFields flight={draft} fields={fields} change={setFields} />
         <section className="tf-extra">
           <h3>

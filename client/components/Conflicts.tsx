@@ -5,16 +5,19 @@ import type { Flight } from '@shared/model';
 import type { Conflict } from '@shared/sync';
 import { FlightNumber, outcomes } from '@/travel/Itinerary';
 import { Button } from '@/components/Button';
+import { frequencyLabels } from '@/components/FrequencyPicker';
 import { dateLabel, parts, zone } from '@/travel/timing';
 
 const labels: Record<string, string> = {
   ...fields, outcome: 'Status', hidden: 'Hidden', muted: 'Muted', tripId: 'Trip ID', source: 'Source', sourceId: 'Source ID',
+  checkFrequency: 'Status check frequency',
 };
 for (const [key, label] of events) labels[key] = label;
 const keys = Object.keys(labels) as (keyof Flight)[];
 
 function value(flight: Flight, key: keyof Flight) {
   const text = flight[key];
+  if (key === 'checkFrequency') return flight.checkFrequency ? frequencyLabels[flight.checkFrequency] : 'Default';
   if (text === undefined || text === '') return 'Not set';
   if (typeof text === 'boolean') return text ? 'Yes' : 'No';
   if (key === 'from' || key === 'to' || key === 'divertedTo') return <abbr>{text}</abbr>;

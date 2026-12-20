@@ -43,11 +43,14 @@
 .tf-form-reset:disabled {
   opacity: 0.76;
 }
+.tf-form-reset .frequency-picker {
+  padding-top: var(--space-200);
+}
 .tf-form-reset .field {
   min-width: 0;
   align-content: start;
 }
-.tf-form-reset :is(input:not([type='checkbox']), textarea) {
+.tf-form-reset :is(input:not([type='checkbox'], [type='radio']), textarea) {
   width: 100%;
   min-width: 0;
   max-width: 100%;
@@ -264,7 +267,7 @@
   border-top: var(--border-width) solid var(--color-border);
 }
 @container tf-form (max-width: 470px) {
-  .tf-form-reset :is(input:not([type='checkbox']), .dropdown, textarea) {
+  .tf-form-reset :is(input:not([type='checkbox'], [type='radio']), .dropdown, textarea) {
     font-size: var(--font-size-body);
     padding-inline: var(--space-125);
   }

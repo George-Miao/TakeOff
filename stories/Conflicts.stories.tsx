@@ -30,6 +30,13 @@ type Story = StoryObj<typeof meta>;
 
 const examples = {
   Multiple: {},
+  StatusChecks: {
+    args: { list: [{
+      id: conflicts[0].id, fields: ['checkFrequency'],
+      mine: { ...conflicts[0].mine!, checkFrequency: 'low' },
+      server: { ...conflicts[0].mine!, checkFrequency: 'high' },
+    }] },
+  },
   DeletedHere: { args: { list: [conflicts[1]] } },
   DeletedOnServer: { args: { list: [conflicts[2]] } },
   CreatedTwice: { args: { list: [conflicts[3]] } },

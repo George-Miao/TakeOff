@@ -1,0 +1,57 @@
+.frequency-picker {
+  display: grid;
+  gap: var(--space-100);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  transition: opacity var(--duration-feedback);
+}
+.frequency-picker:has(:disabled) {
+  opacity: var(--opacity-disabled);
+}
+.frequency-picker small {
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+}
+.frequency-options {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-050);
+  padding: var(--space-050);
+  background: var(--color-background-neutral);
+  border-radius: var(--radius-menu);
+}
+.frequency-options label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: var(--size-control);
+  border-radius: var(--radius-control);
+  border: var(--border-width) solid transparent;
+  color: var(--color-text-subtle);
+  transition: var(--transition-control);
+}
+.frequency-options input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.frequency-options label:hover:has(:enabled) {
+  color: var(--color-text);
+}
+.frequency-options label:has(:checked) {
+  background: var(--surface-panel);
+  border-color: var(--color-border);
+  color: var(--color-text-brand);
+  box-shadow: var(--shadow-control);
+}
+.frequency-options label:has(:focus-visible) {
+  outline: var(--border-width-selected) solid var(--color-border-focused);
+}
+.frequency-picker small strong {
+  animation: fade var(--duration-feedback) var(--ease-fade);
+}

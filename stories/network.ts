@@ -3,7 +3,7 @@ import { getResponse, http, HttpResponse, type RequestHandler } from 'msw';
 import type { LoginMethods } from '@shared/http';
 import { start } from '@shared/journeys';
 import { paths, tripRoute } from '@shared/navigation';
-import { settingsSchema, type Match, type Search } from '@shared/model';
+import { settingsSchema, type Match, type Search, type Settings } from '@shared/model';
 import { profile } from '../server/profile';
 import { flight, id, now, report, tracks } from './fixtures';
 import { session } from './store';
@@ -67,8 +67,8 @@ const defaults = [
     return view ? HttpResponse.json(view) : failure('Not shared.', 404);
   }),
   http.post('/api/settings', async ({ request }) => {
-    const changes = settingsSchema.partial().parse(await request.json());
-    const settings = { ...session.data.settings, ...changes };
+    const changes = await request.json() as Partial<Settings>;
+    const settings = settingsSchema.parse({ ...session.data.settings, ...changes });
     session.data = { ...session.data, settings };
     return HttpResponse.json(settings);
   }),

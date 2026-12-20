@@ -118,6 +118,16 @@ const examples = {
     },
   },
   RegionalProviders,
+  StatusChecks: {
+    ...scene({ data: {
+      settings: { ...defaults, checkFrequency: 'low' },
+      usage: { ...overview.usage, limit: 1000, used: 0 },
+    } }),
+    async play({ canvasElement }) {
+      const sources = await within(canvasElement).findByRole('region', { name: 'Sources' });
+      await visible(within(sources).getByRole('radiogroup', { name: 'Status check frequency' }));
+    },
+  },
   NoProviderKeys: scene({
     data: {
       usage: { provider: 'AeroDataBox', enabled: false, used: 0, limit: 200, china: false, chinaCalls: 0, japan: false },
