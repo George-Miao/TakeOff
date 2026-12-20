@@ -10,9 +10,11 @@ Use only design system components for UI changes. If a component needs to be add
 
 Keep UI copy brief. Prefer clear labels and add explanatory text only when users need it to act.
 
+Show action status in the control that triggered it. Animate loading, success and the return to idle in place without resizing the control or adding a confirmation message below it.
+
 Use smooth transitions or animations for every visual UI change, including elements entering or leaving, state changes, and layout shifts. Verify both directions for sudden jumps. Respect `prefers-reduced-motion`.
 
-When debugging or checking the UI in a visible browser, keep it open and reuse the same window and tabs. Do not close and relaunch it between checks or when finished.
+Keep the user's workspace and focus unchanged during UI checks and screenshots. Use headless checks when needed. In a visible browser, reuse the same window and tabs and leave them open.
 
 ## Finish every round
 
