@@ -5,7 +5,7 @@ import { isUpcoming, journeys } from '@shared/journeys';
 import type { Flight, FlightActions } from '@shared/model';
 import { Button } from '@/components/Button';
 import { Globe } from '@/components/Globe';
-import { About } from '@/components/Shell';
+import { Brand } from '@/components/Shell';
 import { FlightBoard, FlightUpdates, Timeline } from '@/travel/Board';
 import { flightOverview, publicOverview } from '@/travel/review';
 import { useNow } from '@/travel/timing';
@@ -134,7 +134,7 @@ export function Flights(props: (FlightActions & { updatesLimited?: boolean }) | 
           )}
         </div>
       </div>
-      <About />
+      <Brand variant="about" />
     </>
   );
 }

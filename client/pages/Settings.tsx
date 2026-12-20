@@ -24,7 +24,7 @@ import { Button } from '@/components/Button';
 import { Dropdown } from '@/components/Dropdown';
 import { McpSettings } from '@/components/McpSettings';
 import { ProfileEditor } from '@/components/ProfileEditor';
-import { About } from '@/components/Shell';
+import { Brand } from '@/components/Shell';
 import { statusLabels } from '@/travel/Itinerary';
 import { refreshableFlights } from '@/travel/review';
 import { dateLabel, parts, useNow } from '@/travel/timing';
@@ -234,7 +234,7 @@ export function Preferences({
   return (
     <section className="preferences">
       <h1 className="visually-hidden">Settings</h1>
-      {mobile && <About as="header" />}
+      {mobile && <Brand variant="about" as="header" />}
       {!online && <p className="notice">Reconnect to change settings, back up or sign out.</p>}
       {status && (
         <p role="alert" className="notice error">
@@ -522,7 +522,7 @@ export function Preferences({
           </section>
         </div>
       </div>
-      {!mobile && <About />}
+      {!mobile && <Brand variant="about" />}
     </section>
   );
 }

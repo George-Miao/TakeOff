@@ -118,20 +118,46 @@ export function Shell({ mobile, page, detailId, actions, profile, children }: {
   );
 }
 
-export function Brand() {
-  return (
+export function Brand({ variant = 'wordmark', as: Tag = 'footer' }: {
+  variant?: 'wordmark' | 'about';
+  as?: 'header' | 'footer';
+}) {
+  const wordmark = (
     <span className="brand">
       <img src="/mark.svg" width="36" height="36" alt="" />
       TakeOff
     </span>
   );
+  if (variant === 'wordmark') return wordmark;
+  return (
+    <Tag className="app-about">
+      <a
+        href={repository.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="TakeOff on GitHub"
+        title="TakeOff on GitHub"
+      >
+        {wordmark}
+      </a>
+      <small>by {author}</small>
+    </Tag>
+  );
 }
 
-export function StatusPage({ title, children, action }: {
+type StatusPageProps = { variant: 'missing' } | {
+  variant?: 'custom';
   title: string;
   children: ReactNode;
   action?: ReactNode;
-}) {
+};
+
+export function StatusPage(props: StatusPageProps) {
+  const { title, children, action } = props.variant === 'missing' ? {
+    title: 'Page not found',
+    children: 'Check the address or ask for a new link.',
+    action: <a className="btn primary" href={paths.flights}>Open TakeOff</a>,
+  } : props;
   return (
     <main className="status-page">
       <div className="status-pass">
@@ -145,30 +171,5 @@ export function StatusPage({ title, children, action }: {
         <Brand />
       </div>
     </main>
-  );
-}
-
-export function MissingPage() {
-  return (
-    <StatusPage title="Page not found" action={<a className="btn primary" href={paths.flights}>Open TakeOff</a>}>
-      Check the address or ask for a new link.
-    </StatusPage>
-  );
-}
-
-export function About({ as: Tag = 'footer' }: { as?: 'header' | 'footer' }) {
-  return (
-    <Tag className="app-about">
-      <a
-        href={repository.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="TakeOff on GitHub"
-        title="TakeOff on GitHub"
-      >
-        <Brand />
-      </a>
-      <small>by {author}</small>
-    </Tag>
   );
 }
