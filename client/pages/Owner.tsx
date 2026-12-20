@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import type { Overview } from '@shared/http';
-import { OpeningSkeleton } from '@/components/Skeleton';
+import { PageSkeleton } from '@/components/Skeleton';
 import { Dashboard } from '@/components/Dashboard';
 import { SignIn } from '@/pages/SignIn';
 import { api } from '@/utils/api';
 import { mockPreview, readDevice, saveDevice } from '@/utils/device';
 
 export function Owner() {
+  const { pathname } = useLocation();
   const [params, setParams] = useSearchParams();
   const [initial, setInitial] = useState<Overview | null>();
   const [reason, setReason] = useState('');
@@ -70,7 +71,7 @@ export function Owner() {
       window.removeEventListener('needs-login', reconnect);
     };
   }, []);
-  if (initial === undefined) return <OpeningSkeleton />;
+  if (initial === undefined) return <PageSkeleton page={pathname} variant="opening" />;
   return initial ? (
     <Dashboard initial={initial} worker={worker} exit={() => setInitial(null)} />
   ) : (

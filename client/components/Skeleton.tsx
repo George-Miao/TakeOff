@@ -1,4 +1,4 @@
-import { useLocation } from 'react-router';
+import type { ReactNode } from 'react';
 import { useSplitView } from '@/hooks/useSplitView';
 import { paths } from '@shared/navigation';
 import '@/components/skeleton.css';
@@ -130,23 +130,26 @@ function SettingsSkeleton() {
   );
 }
 
-export function PageSkeleton({ page }: { page: string }) {
+export function PageSkeleton({ page, variant = 'embedded' }: {
+  page: string;
+  variant?: 'embedded' | 'opening';
+}) {
   const logbook = page === paths.logbook || page === paths.profileLogbook;
   const settings = page === paths.settings;
-  return (
+  const content = (
     <>
       <span className="visually-hidden" role="status">Loading {logbook ? 'logbook' : settings ? 'settings' : 'flights'}...</span>
       {logbook ? <LogbookSkeleton /> : settings ? <SettingsSkeleton /> : <FlightsSkeleton />}
     </>
   );
+  return variant === 'opening' ? <OpeningFrame>{content}</OpeningFrame> : content;
 }
 
-export function OpeningSkeleton() {
-  const { pathname } = useLocation();
+function OpeningFrame({ children }: { children: ReactNode }) {
   const split = useSplitView();
   return (
     <div className="app-shell" data-layout={split ? 'split' : 'mobile'}>
-      <main className="wrap main"><PageSkeleton page={pathname} /></main>
+      <main className="wrap main">{children}</main>
     </div>
   );
 }
