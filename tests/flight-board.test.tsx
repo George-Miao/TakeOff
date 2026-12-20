@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { FlightBoard, FlightRow, Timeline } from '@/travel/Board';
 import { publicTrip } from '../server/profile';
 import { FlightNumber } from '@/travel/Itinerary';
-import { refreshableFlights } from '@/travel/review';
+import { canRefresh } from '@/travel/review';
 import type { Flight, Report } from '@shared/model';
 
 const flight: Flight = {
@@ -185,10 +185,12 @@ test('usual terminals follow the operator and route, not the ticketing airline o
 test('manual checks respect the FlightAware window across DST and leave regional feeds available', () => {
   const opens = Date.parse('2027-03-13T14:30:00Z');
   const unnumbered = { ...flight, number: '' };
-  const flights: Flight[] = [flight, unnumbered, { ...flight, source: 'aerodatabox' }, { ...flight, outcome: 'flown' }];
-  expect(refreshableFlights(flights, 'FlightAware', opens - 1)).toEqual([]);
-  expect(refreshableFlights(flights, 'FlightAware', opens)).toEqual([flight]);
-  expect(refreshableFlights([unnumbered], 'AeroDataBox', opens - 1)).toEqual([unnumbered]);
+  expect(canRefresh(flight, 'FlightAware', opens - 1)).toBe(false);
+  expect(canRefresh(flight, 'FlightAware', opens)).toBe(true);
+  expect(canRefresh(unnumbered, 'FlightAware', opens)).toBe(false);
+  expect(canRefresh({ ...flight, source: 'aerodatabox' }, 'FlightAware', opens)).toBe(false);
+  expect(canRefresh({ ...flight, outcome: 'flown' }, 'FlightAware', opens)).toBe(false);
+  expect(canRefresh(unnumbered, 'AeroDataBox', opens - 1)).toBe(true);
   expect(board(opens - 1)).not.toContain('FlightAware');
   expect(board(opens)).not.toContain('FlightAware');
 });

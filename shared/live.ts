@@ -34,7 +34,7 @@ export function expiresAt(r: Report): number {
 
 function current(reports: Report[], now: number, open: boolean) {
   const list = reports.filter((r) => {
-    // Avinor requires a link next to its data. Only the dedicated Settings row can display it.
+    // Avinor requires an adjacent link. Keep its airport board separate in flight details.
     if (r.source === 'Avinor') return false;
     if (open && r.source !== 'TPE' && r.source !== 'AeroDataBox') return false;
     return Date.parse(r.fetched) <= now + 5 * minute && expiry(r, open) > now;

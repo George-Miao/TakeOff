@@ -5,9 +5,9 @@ import { alertEvents, defaults } from '@shared/model';
 import { paths } from '@shared/navigation';
 import { Owner } from '@/pages/Owner';
 import { Preferences } from '@/pages/Settings';
-import { flight, history, onward, report } from './fixtures';
+import { history } from './fixtures';
 import { failure } from './network';
-import { narrow, openDropdown, phone, scene, visible } from './scenes';
+import { narrow, phone, scene, visible } from './scenes';
 import { overview, pending, traveler } from './store';
 import { scenarios } from './scenarios';
 
@@ -32,14 +32,10 @@ async function chooseBackup(canvas: HTMLElement) {
   await userEvent.upload(await within(canvas).findByLabelText(/Choose backup/), file);
 }
 
-const oslo = flight({ from: 'OSL', number: 'SK805', airline: 'SAS' });
-
 const FullyShared = scene({ data: { settings: { ...defaults, ...traveler, showTrips: true, showStats: true } } });
 
 const RegionalProviders = scene({
-  flights: [oslo, ...onward],
   data: {
-    reports: { [oslo.id]: [report({ source: 'Avinor', gate: 'F16' })] },
     contact: 'operations@example.test',
     usage: { provider: 'AeroDataBox', enabled: true, used: 30, limit: 200, china: true, chinaCalls: 14, japan: true },
   }
@@ -134,28 +130,6 @@ const examples = {
     }
   }),
   AllowanceExhausted: scene({ data: { usage: { ...overview.usage, used: overview.usage.limit } } }),
-  NoEligibleFlight: scene({ flights: onward }),
-  SingleEligibleFlight: scene({ flights: [flight()] }),
-  SelectFlight: {
-    async play({ canvasElement }) { await openDropdown(canvasElement, 'Flight to refresh'); },
-  },
-  Refreshing: {
-    parameters: { msw: { handlers: [http.post('/api/refresh', pending)] } },
-    play: ({ canvasElement }) => click(canvasElement, 'Refresh'),
-  },
-  Refreshed: {
-    async play({ canvasElement }) {
-      await click(canvasElement, 'Refresh');
-      await visible(await within(canvasElement).findByText(/^Checked BA178/));
-    },
-  },
-  RefreshFailed: {
-    parameters: { msw: { handlers: [http.post('/api/refresh', () => failure('Provider temporarily unavailable.'))] } },
-    async play({ canvasElement }) {
-      await click(canvasElement, 'Refresh');
-      await expect(await within(canvasElement).findByRole('alert')).toHaveTextContent('Provider temporarily unavailable.');
-    },
-  },
   CoverageAndLicenses: {
     ...RegionalProviders,
     async play({ canvasElement }) {

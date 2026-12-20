@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Switch } from '@base-ui/react/switch';
-import { expiresAt, statusHours } from '@shared/live';
+import { statusHours } from '@shared/live';
 import { paths } from '@shared/navigation';
 import {
   BellRing,
@@ -14,21 +14,16 @@ import {
   Globe2,
   History,
   LogOut,
-  RefreshCw,
   Smartphone,
   Signal,
 } from 'lucide-react';
-import { alertEvents, type AlertEvent, type Flight, type Settings } from '@shared/model';
+import { alertEvents, type AlertEvent, type Settings } from '@shared/model';
 import type { Overview } from '@shared/http';
 import { Button } from '@/components/Button';
-import { Dropdown } from '@/components/Dropdown';
 import { FrequencyPicker } from '@/components/FrequencyPicker';
 import { McpSettings } from '@/components/McpSettings';
 import { ProfileEditor } from '@/components/ProfileEditor';
 import { Brand } from '@/components/Shell';
-import { statusLabels } from '@/travel/Itinerary';
-import { refreshableFlights } from '@/travel/review';
-import { dateLabel, parts, useNow } from '@/travel/timing';
 import { api } from '@/utils/api';
 
 const events: Record<AlertEvent, string> = {
@@ -67,8 +62,6 @@ function Toggle({
 interface Props {
   mobile: boolean;
   data: Overview;
-  flights: Flight[];
-  onRefresh: (id: string) => Promise<void>;
   online: boolean;
   pending: boolean;
   offlineReady: boolean;
@@ -77,89 +70,8 @@ interface Props {
   onLogout: () => Promise<void>;
 }
 
-export function StatusRefresh({ flights, data, disabled, onRefresh }: Pick<Props, 'flights' | 'data' | 'onRefresh'> & {
-  disabled: boolean;
-}) {
-  const { usage, reports } = data;
-  const now = useNow();
-  const [selection, setSelection] = useState('');
-  const [checking, setChecking] = useState(false);
-  const [result, setResult] = useState<{ text: ReactNode; error?: boolean }>();
-  const choices = useMemo(() => refreshableFlights(flights, usage.provider, now).map((flight) => {
-    const number = flight.number || flight.operatingNumber;
-    return {
-      flight,
-      value: flight.id,
-      label: (
-        <>
-          {number && `${number} · `}<abbr>{flight.from}</abbr> → <abbr>{flight.to}</abbr> · {dateLabel(flight.date)}
-        </>
-      ),
-    };
-  }), [flights, usage.provider, now]);
-  const selected = choices.find((choice) => choice.value === selection) ?? choices[0];
-  const board = selected && reports[selected.value]?.find((r) => r.source === 'Avinor' && expiresAt(r) > now);
-  const exhausted = usage.provider === 'FlightAware' && usage.used >= usage.limit;
-
-  async function refresh() {
-    if (!selected) return;
-    setChecking(true);
-    setResult(undefined);
-    try {
-      await onRefresh(selected.value);
-      setResult({ text: <>Checked {selected.label}</> });
-    } catch (err) {
-      setResult({ text: err instanceof Error ? err.message : 'Unable to check this flight.', error: true });
-    } finally {
-      setChecking(false);
-    }
-  }
-
-  return (
-    <>
-      <div className="row source-refresh">
-        {choices.length > 1 ? (
-          <Dropdown
-            label="Flight to refresh"
-            items={choices}
-            value={selected.value}
-            onChange={(value) => {
-              setSelection(value);
-              setResult(undefined);
-            }}
-          />
-        ) : selected && <span>{selected.label}</span>}
-        <Button disabled={disabled || checking || !selected || exhausted} onClick={refresh}>
-          <RefreshCw size={16} className={checking ? 'spin' : undefined} aria-hidden />
-          {checking ? 'Checking' : selected ? 'Refresh' : 'Refresh flight status'}
-        </Button>
-      </div>
-      {board && (
-        <p>
-          {[
-            board.status && statusLabels[board.status],
-            board.departure && <span key="departure"><abbr>{selected.flight.from}</abbr> {parts(board.departure, selected.flight.from).time}</span>,
-            board.terminal && `Departure terminal ${board.terminal}`,
-            board.gate && `Departure gate ${board.gate}`,
-            board.arrival && <span key="arrival"><abbr>{selected.flight.to}</abbr> {parts(board.arrival, selected.flight.to).time}</span>,
-            board.arrivalTerminal && `Arrival terminal ${board.arrivalTerminal}`,
-            board.arrivalGate && `Arrival gate ${board.arrivalGate}`,
-            board.belt && `Belt ${board.belt}`,
-          ].filter(Boolean).map((item, i) => <span key={i}>{i > 0 && ' · '}{item}</span>)}{' '}
-          <a href="https://www.avinor.no/">Flight data from Avinor.</a>
-        </p>
-      )}
-      {result && (
-        <small role={result.error ? 'alert' : 'status'} className={result.error ? 'error' : 'muted'}>
-          {result.text}
-        </small>
-      )}
-    </>
-  );
-}
-
 export function Preferences({
-  mobile, data, flights, onRefresh, online, pending, offlineReady, onChange, onImport, onLogout,
+  mobile, data, online, pending, offlineReady, onChange, onImport, onLogout,
 }: Props) {
   const [status, setStatus] = useState('');
   const [working, setWorking] = useState(false);
@@ -402,7 +314,7 @@ export function Preferences({
                   <dt>US, Taipei</dt>
                   <dd>Regional updates</dd>
                   <dt>Norway</dt>
-                  <dd>Settings only</dd>
+                  <dd>Flight details only</dd>
                 </>
               )}
             </dl>
@@ -413,7 +325,6 @@ export function Preferences({
               disabled={locked}
               onChange={(checkFrequency) => change({ checkFrequency })}
             />
-            <StatusRefresh flights={flights} data={data} disabled={locked || pending} onRefresh={onRefresh} />
             <details className="source-info">
               <summary>Coverage and setup</summary>
               {flightAware ? (

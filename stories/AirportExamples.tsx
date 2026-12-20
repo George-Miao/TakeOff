@@ -9,7 +9,6 @@ import { Globe } from '@/components/Globe';
 import { Entries } from '@/history/Entries';
 import { ownerRoutes } from '@/history/routes';
 import { Ranking } from '@/history/Summary';
-import { StatusRefresh } from '@/pages/Settings';
 import { AirportField } from '@/travel/AirportField';
 import { FlightBoard, Timeline } from '@/travel/Board';
 import { FlightEditor } from '@/travel/Editor';
@@ -105,10 +104,6 @@ export const AirportExamples = memo(function AirportExamples() {
               <InteractiveRow item={review.item} edit={fn()} choose={fn()} />
             </div>
           </section>
-          <section className="panel stack mono-example">
-            <h2>Sources</h2>
-            <StatusRefresh flights={connection} data={overview} disabled={false} onRefresh={(id) => api('/api/refresh', { id })} />
-          </section>
         </div>
         <div className="mono-column">
           <EditorExamples />
@@ -121,7 +116,10 @@ export const AirportExamples = memo(function AirportExamples() {
       <DialogPresence>
         {detail ? (
           <Dialog key={detail.id} title={<FlightTitle flight={detail} />} close={() => select(undefined)}>
-            <FlightDetail {...actions} flight={detail} />
+            <FlightDetail
+              {...actions} flight={detail} usage={overview.usage} pending={false}
+              onRefresh={(id) => api('/api/refresh', { id })}
+            />
             <DialogPresence>{editor}</DialogPresence>
           </Dialog>
         ) : editor}

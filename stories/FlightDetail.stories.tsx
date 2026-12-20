@@ -1,11 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import { FlightDetail } from '@/travel/FlightDetail';
+import { api } from '@/utils/api';
 import { actions, connection, flight, id, instant, report, review, tracks } from './fixtures';
 import { airborne, booked, codeshare, completed, conditions, conflicting, diversion, diverted, inFlight, recording, taipei } from './flightCases';
 import { FlightDialog, showSection } from './FlightDialog';
 import type { FlightActions } from '@shared/model';
-import { pending } from './store';
+import { overview, pending } from './store';
 import { scenarios } from './scenarios';
 
 const meta = {
@@ -13,7 +14,10 @@ const meta = {
   component: FlightDetail,
   render: (props) => <FlightDialog {...props} />,
   parameters: { panel: 'full' },
-  args: { ...actions({ flights: [booked] }), flight: booked, updatesLimited: false },
+  args: {
+    ...actions({ flights: [booked] }), flight: booked, updatesLimited: false,
+    usage: overview.usage, pending: false, onRefresh: (id: string) => api<void>('/api/refresh', { id }),
+  },
 } satisfies Meta<typeof FlightDetail>;
 export default meta;
 type Story = StoryObj<typeof meta>;

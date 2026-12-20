@@ -4,14 +4,12 @@ import { resolve, statusHours, supportsUpdates } from '@shared/live';
 import type { Flight, FlightData, Provider, Report, Route } from '@shared/model';
 import { parts, type Schedule } from '@/travel/timing';
 
-export function refreshableFlights(flights: Flight[], provider: Provider, now: number) {
-  const horizon = now + statusHours[provider] * 3_600_000;
-  return flights.filter((flight) => {
-    if (flight.outcome !== 'planned' || !supportsUpdates(flight, provider)) return false;
-    // Regional feeds remain available independently of AeroDataBox.
-    if (provider !== 'FlightAware') return true;
-    return !!(flight.operatingNumber?.trim() || flight.number.trim()) && start(flight) <= horizon;
-  }).sort((a, b) => start(a) - start(b));
+export function canRefresh(flight: Flight, provider: Provider, now: number) {
+  if (flight.outcome !== 'planned' || !supportsUpdates(flight, provider)) return false;
+  // Regional feeds remain available independently of AeroDataBox.
+  if (provider !== 'FlightAware') return true;
+  return !!(flight.operatingNumber?.trim() || flight.number.trim()) &&
+    start(flight) <= now + statusHours[provider] * 3_600_000;
 }
 
 // Time can put a flight up for review. It cannot establish arrival or cancellation.

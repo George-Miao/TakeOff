@@ -11,13 +11,14 @@ type Example = {
   variant: NonNullable<ComponentProps<typeof Button>['variant']>;
   icon: keyof typeof icons | 'none';
   disabled: boolean;
+  confirmed: boolean;
   onClick: () => void;
 };
 
 const meta = {
   title: 'Components/Shared/Button',
   parameters: { layout: 'centered' },
-  args: { label: 'Cancel', variant: 'default', icon: 'none', disabled: false, onClick: fn() },
+  args: { label: 'Cancel', variant: 'default', icon: 'none', disabled: false, confirmed: false, onClick: fn() },
   render: ({ label, variant, icon, ...props }) => {
     const Icon = icon === 'none' ? undefined : icons[icon];
     if (variant === 'icon') {
@@ -36,6 +37,7 @@ const examples = {
   Danger: { args: { variant: 'danger', label: 'Remove flight', icon: 'trash' } },
   Icon: { args: { variant: 'icon', label: 'Close', icon: 'close' } },
   Disabled: { args: { variant: 'primary', label: 'Save', disabled: true } },
+  Confirmed: { args: { label: 'Saved', confirmed: true } },
 } satisfies Record<string, StoryObj<typeof meta>>;
 
 const playground = scenarios(examples, meta.args);

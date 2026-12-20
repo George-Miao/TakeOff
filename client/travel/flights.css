@@ -1264,11 +1264,17 @@
   font-size: var(--font-size-small);
   gap: var(--space-075);
 }
-.tf-trip-row {
+.tf-action-row {
+  container: detail-actions / inline-size;
   gap: var(--space-100);
 }
-.tf-trip-row h3 {
+.tf-action-row h3 {
   margin-right: auto;
+}
+.tf-check-error,
+.tf-airport-board {
+  font-size: var(--font-size-small);
+  padding-top: var(--space-100);
 }
 .tf-share-summary {
   display: flex;
@@ -1284,12 +1290,12 @@
   margin-left: auto;
   font-size: var(--font-size-label);
 }
-@media (max-width: 370px) {
-  .tf-trip-row .btn:has(span) {
+@container detail-actions (max-width: 400px) {
+  .tf-action-row .btn:has(.tf-action-label) {
     padding: 0;
-    width: 40px;
+    width: var(--size-control-compact);
   }
-  .tf-trip-row .btn span {
+  .tf-action-label {
     display: none;
   }
 }

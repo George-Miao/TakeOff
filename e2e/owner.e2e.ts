@@ -294,23 +294,26 @@ test('a flight keeps its status check override until it rejoins the current defa
   await expect(inherit).toBeChecked();
 });
 
-test('Sources only checks the selected flight and disables refresh offline', async ({ owner }) => {
+test('flight details refresh only the open flight and disable refresh offline', async ({ owner }) => {
   await importItinerary(owner);
   const checks: string[] = [];
   owner.on('request', (req) => {
     if (req.url().endsWith('/api/refresh')) checks.push(req.postDataJSON().id);
   });
-  const refresh = owner.getByRole('button', { name: 'Refresh', exact: true });
+  const refresh = owner.getByRole('button', { name: 'Refresh flight status' });
+  await owner.getByRole('link', { name: 'Settings' }).click();
+  await expect(owner.getByRole('region', { name: 'Sources' })).toBeVisible();
   await expect(refresh).toHaveCount(0);
+  await expect(owner.getByRole('combobox', { name: 'Flight to refresh' })).toHaveCount(0);
+  await owner.getByRole('link', { name: 'Flights' }).click();
   await owner.getByRole('button', { name: /KE717/ }).click();
   await expect(owner.getByRole('region', { name: 'Flight details' })).toBeVisible();
   const id = new URL(owner.url()).pathname.split('/').at(-1);
-  await expect(refresh).toHaveCount(0);
-  await owner.keyboard.press('Escape');
-  await owner.getByRole('link', { name: 'Settings' }).click();
-  await owner.getByRole('combobox', { name: 'Flight to refresh' }).click();
-  await expect(owner.getByRole('option', { name: /BA304/ })).toHaveCount(0);
-  await owner.getByRole('option', { name: /KE717/ }).click();
+  await refresh.scrollIntoViewIfNeeded();
+  const button = (await refresh.boundingBox())!;
+  const edit = (await owner.getByRole('button', { name: 'Edit flight' }).boundingBox())!;
+  expect(button.x + button.width).toBeLessThan(edit.x);
+  expect(button.y).toBeCloseTo(edit.y, 0);
   expect(checks).toEqual([]);
   await refresh.click();
   await expect(owner.getByRole('alert')).toContainText('No matching flight report');

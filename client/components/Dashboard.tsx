@@ -103,6 +103,12 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
     }
   }
   const detail = flightId ? store.flights.find((f) => f.id === flightId) : undefined;
+  const flightDetail = detail && (
+    <FlightDetail
+      {...props} flight={detail} inline={inPanel} updatesLimited={inPanel && updatesLimited}
+      usage={data.usage} pending={store.pending > 0} onRefresh={refreshFlight}
+    />
+  );
   let panel;
   switch (overlay?.type) {
     case 'edit':
@@ -163,8 +169,6 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
                   <Preferences
                     mobile={mobile}
                     data={data}
-                    flights={store.flights}
-                    onRefresh={refreshFlight}
                     online={online}
                     pending={store.pending > 0}
                     offlineReady={worker && cached}
@@ -185,7 +189,7 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
                 <X aria-hidden />
               </Button>
             </header>
-            {detail ? <FlightDetail {...props} flight={detail} updatesLimited={updatesLimited} inline /> : (
+            {flightDetail ?? (
               <>
                 <Globe routes={[]} viewKey="missing" />
                 <MissingFlight />
@@ -198,7 +202,7 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
         <DialogPresence key={inPanel ? 'panel' : 'overlay'}>
           {flightId && !wide ? (
             <Dialog key={flightId} close={closeFlight} title={<FlightTitle flight={detail} />}>
-              {detail ? <FlightDetail {...props} flight={detail} /> : <MissingFlight />}
+              {flightDetail ?? <MissingFlight />}
               <DialogPresence>{panel}</DialogPresence>
             </Dialog>
           ) : panel}

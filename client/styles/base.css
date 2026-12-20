@@ -316,6 +316,34 @@ svg {
   transform: scale(0.97);
   transition-duration: var(--duration-press);
 }
+button[data-confirmed] {
+  position: relative;
+  transition: var(--transition-control), opacity var(--duration-feedback);
+}
+button[data-confirmed='true']:disabled {
+  background-color: var(--color-background-positive);
+  border-color: transparent;
+  color: var(--color-text-positive);
+  cursor: default;
+  opacity: 1;
+}
+.btn-content {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+}
+.btn-check {
+  position: absolute;
+}
+.btn-content,
+.btn-check {
+  transition: opacity var(--duration-feedback) var(--ease-fade), scale var(--duration-move) var(--ease-standard);
+}
+[data-confirmed='true'] > .btn-content,
+[data-confirmed='false'] > .btn-check {
+  opacity: 0;
+  scale: 0.7;
+}
 .notice {
   font-size: var(--font-size-label);
   background: var(--color-background-warning);
@@ -1006,18 +1034,6 @@ footer.app-about {
   gap: var(--space-150);
   align-items: baseline;
   font-size: var(--font-size-label);
-}
-.source-refresh {
-  flex-wrap: wrap;
-}
-.source-refresh > :is(span, .dropdown) {
-  flex: 1 1 16rem;
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-label);
-  overflow-wrap: anywhere;
-}
-.source-refresh .btn {
-  flex: 1 0 auto;
 }
 .source-info {
   border-top: var(--border-width) solid var(--color-border);

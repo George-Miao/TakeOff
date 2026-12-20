@@ -55,6 +55,16 @@ const examples = {
     },
   },
   DeepLink,
+  RefreshFlight: {
+    ...DeepLink,
+    async play({ canvasElement }) {
+      const body = within(canvasElement.ownerDocument.body);
+      const refresh = await body.findByRole('button', { name: 'Refresh flight status' });
+      refresh.scrollIntoView({ block: 'center' });
+      await userEvent.click(refresh);
+      await visible(await body.findByRole('button', { name: 'Flight status refreshed' }));
+    },
+  },
   RecordedFlight: scene({}, flightPath(id(100))),
   UnknownFlight: scene({}, flightPath(id(9999))),
   AddFlight: {

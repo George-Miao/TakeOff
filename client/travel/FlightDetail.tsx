@@ -1,8 +1,10 @@
-import { Fragment, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ScrollArea } from '@base-ui/react/scroll-area';
-import { BellOff, EyeOff, Pencil, Share2 } from 'lucide-react';
-import { resolve } from '@shared/live';
+import { Collapsible } from '@base-ui/react/collapsible';
+import { BellOff, EyeOff, Pencil, RefreshCw, Share2 } from 'lucide-react';
+import type { Overview } from '@shared/http';
+import { expiresAt, resolve } from '@shared/live';
 import type { Flight, FlightActions, Report } from '@shared/model';
 import { paths } from '@shared/navigation';
 import { tripUpdates } from '@shared/trips';
@@ -11,11 +13,11 @@ import { DialogPresence } from '@/components/Dialog';
 import { Globe } from '@/components/Globe';
 import { TrackPanel } from '@/components/TrackPanel';
 import { FlightBoard, legRoute, RouteMap, Timeline } from '@/travel/Board';
-import { Carrier, FlightNumber } from '@/travel/Itinerary';
+import { Carrier, FlightNumber, statusLabels } from '@/travel/Itinerary';
 import { ShareTrip } from '@/travel/ShareTrip';
 import { TripEditor, tripPlan } from '@/travel/Trip';
-import { dateLabel, useNow } from '@/travel/timing';
-import { needsReview } from '@/travel/review';
+import { dateLabel, parts, useNow } from '@/travel/timing';
+import { canRefresh, needsReview } from '@/travel/review';
 
 export function FlightTitle({ flight }: { flight?: Flight }) {
   if (!flight) return 'Flight details';
@@ -94,13 +96,101 @@ function EditButton({ label, onClick }: { label: string; onClick: () => void }) 
   );
 }
 
-function RecordDetails({ flight, report, edit }: { flight: Flight; report?: Report; edit: () => void }) {
+interface RefreshProps {
+  usage: Overview['usage'];
+  onRefresh: (id: string) => Promise<void>;
+}
+
+function AirportBoard({ flight, report }: { flight: Flight; report?: Report }) {
+  // Keep the report and its attribution together until the exit transition finishes.
+  const [board, setBoard] = useState(report);
+  if (report && report !== board) setBoard(report);
+
+  return (
+    <Collapsible.Root open={!!report}>
+      <Collapsible.Panel className="collapsible-panel" inert={!report}>
+        {board && (
+          <p className="tf-airport-board">
+            {[
+              board.status && statusLabels[board.status],
+              board.departure && <span key="departure"><abbr>{flight.from}</abbr> {parts(board.departure, flight.from).time}</span>,
+              board.terminal && `Departure terminal ${board.terminal}`,
+              board.gate && `Departure gate ${board.gate}`,
+              board.arrival && <span key="arrival"><abbr>{flight.to}</abbr> {parts(board.arrival, flight.to).time}</span>,
+              board.arrivalTerminal && `Arrival terminal ${board.arrivalTerminal}`,
+              board.arrivalGate && `Arrival gate ${board.arrivalGate}`,
+              board.belt && `Belt ${board.belt}`,
+            ].filter(Boolean).map((item, i) => <span key={i}>{i > 0 && ' · '}{item}</span>)}{' '}
+            <a href="https://www.avinor.no/">Flight data from Avinor.</a>
+          </p>
+        )}
+      </Collapsible.Panel>
+    </Collapsible.Root>
+  );
+}
+
+export function FlightRecord({
+  flight, report, board, now, usage, disabled, onRefresh, edit,
+}: RefreshProps & {
+  flight: Flight;
+  report?: Report;
+  board?: Report;
+  now: number;
+  disabled: boolean;
+  edit: () => void;
+}) {
+  const [phase, setPhase] = useState<'idle' | 'checking' | 'confirmed' | 'failed'>('idle');
+  const [error, setError] = useState('');
+  const eligible = canRefresh(flight, usage.provider, now);
+  const exhausted = usage.provider === 'FlightAware' && usage.used >= usage.limit;
+  const confirmed = phase === 'confirmed';
+  const showError = eligible && phase === 'failed';
+
+  useEffect(() => {
+    if (!confirmed) return;
+    const timer = window.setTimeout(() => setPhase('idle'), 2000);
+    return () => window.clearTimeout(timer);
+  }, [confirmed]);
+
+  async function refresh() {
+    setPhase('checking');
+    try {
+      await onRefresh(flight.id);
+      setPhase('confirmed');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to check this flight.');
+      setPhase('failed');
+    }
+  }
+
   return (
     <section className="tf-detail-section">
-      <header className="tf-detail-row">
-        <h3 className="tf-carrier"><Carrier flight={flight} /></h3>
-        <EditButton label="Edit flight" onClick={edit} />
-      </header>
+      <div>
+        <header className="tf-detail-row tf-action-row">
+          <h3 className="tf-carrier"><Carrier flight={flight} /></h3>
+          {eligible && (
+            <Button
+              aria-label={confirmed ? 'Flight status refreshed' : 'Refresh flight status'}
+              aria-live="polite"
+              title={confirmed ? undefined : exhausted ? 'Monthly allowance used up' : 'Refresh flight status'}
+              aria-busy={phase === 'checking'}
+              disabled={disabled || phase === 'checking' || exhausted}
+              confirmed={confirmed}
+              onClick={refresh}
+            >
+              <RefreshCw size={14} className={phase === 'checking' ? 'spin' : undefined} aria-hidden />
+              <span className="tf-action-label">Refresh</span>
+            </Button>
+          )}
+          <EditButton label="Edit flight" onClick={edit} />
+        </header>
+        <Collapsible.Root open={showError}>
+          <Collapsible.Panel className="collapsible-panel" inert={!showError}>
+            <p className="tf-check-error error" role="alert">{error}</p>
+          </Collapsible.Panel>
+        </Collapsible.Root>
+        <AirportBoard flight={flight} report={eligible ? board : undefined} />
+      </div>
       <dl className="tf-facts">
         {flight.operatingNumber && <div><dt>Operating flight</dt><dd>{flight.operatingNumber}</dd></div>}
         {flight.seat && <div><dt>Seat</dt><dd>{flight.seat}</dd></div>}
@@ -143,9 +233,13 @@ export function FlightDetail({
   inspect,
   inline = false,
   updatesLimited,
-}: FlightActions & { flight: Flight; inline?: boolean; updatesLimited?: boolean }) {
+  usage,
+  pending,
+  onRefresh,
+}: FlightActions & RefreshProps & { flight: Flight; pending: boolean; inline?: boolean; updatesLimited?: boolean }) {
   const now = useNow();
-  const report = resolve(reports[flight.id] ?? [], now);
+  const observations = reports[flight.id];
+  const report = resolve(observations ?? [], now);
   const [tripPanel, setTripPanel] = useState<'edit' | 'share'>();
   const plan = useMemo(() => tripPlan(flight, flights), [flight, flights]);
   const { mine, suggestions } = plan;
@@ -156,16 +250,20 @@ export function FlightDetail({
   ), [inline, mine, reports, tracks, now]);
   const body = (
     <div className="tf-detail-body">
-      <FlightBoard flight={flight} reports={reports[flight.id]} now={now} detail updatesLimited={updatesLimited} />
+      <FlightBoard flight={flight} reports={observations} now={now} detail updatesLimited={updatesLimited} />
       {needsReview(flight, report, now) && <ConfirmOutcome flight={flight} save={save} />}
-      <RecordDetails flight={flight} report={report} edit={() => edit(flight)} />
+      <FlightRecord
+        flight={flight} report={report} now={now}
+        board={observations?.find((r) => r.source === 'Avinor' && expiresAt(r) > now)}
+        usage={usage} disabled={!online || pending} onRefresh={onRefresh} edit={() => edit(flight)}
+      />
       <section className="tf-detail-section">
-        <header className="tf-detail-row tf-trip-row">
+        <header className="tf-detail-row tf-action-row">
           <h3>
             Trip <span className="tf-detail-meta">· {mine.length} {mine.length === 1 ? 'flight' : 'flights'}</span>
           </h3>
           <Button aria-label="Share trip" aria-haspopup="dialog" onClick={() => setTripPanel('share')}>
-            <Share2 size={14} aria-hidden /> <span>Share</span>
+            <Share2 size={14} aria-hidden /> <span className="tf-action-label">Share</span>
           </Button>
           <EditButton label="Edit trip" onClick={() => setTripPanel('edit')} />
         </header>
