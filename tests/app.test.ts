@@ -1,9 +1,11 @@
 import { Database } from 'bun:sqlite';
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
+import webpush from 'web-push';
 import { createApp } from '../server/app';
 import { readOidc } from '../server/oidc';
 import { createOwner } from '../server/owner';
 import { createStore } from '../server/store';
+import { createAero } from '../server/provider/aerodatabox';
 import { createFlightAware } from '../server/provider/flightaware';
 import { localParts } from '../shared/airports';
 import { defaults, type Flight, type Match } from '../shared/model';
@@ -85,6 +87,99 @@ test('a trip link exposes only the selected legs, without enabling the public pr
   const restored = await (await manage('create')).json() as { url: string };
   expect(new URL(restored.url).pathname).toMatch(/^\/trip\/20250110-SFO-CDG-3-[A-Za-z0-9_-]{8}$/);
   expect((await read(replacement)).status).toBe(404);
+});
+
+test('anonymous alerts follow only the subscribed link, not the owner or another trip on the same device', async () => {
+  using db = new Database(':memory:', { strict: true });
+  const now = Date.now();
+  const iso = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
+  const first: Flight = {
+    id: crypto.randomUUID(), tripId: crypto.randomUUID(), from: 'TPE', to: 'HND', date: localParts(iso(10), 'TPE').date,
+    departure: iso(10), arrival: iso(210), number: 'BR190', outcome: 'planned', source: 'manual', notes: 'Private',
+  };
+  const second = { ...first, id: crypto.randomUUID(), from: 'HND', to: 'OKA', departure: iso(250), arrival: iso(380) };
+  const other = { ...first, id: crypto.randomUUID(), tripId: undefined, to: 'KIX' };
+  const store = createStore(db);
+  store.replace([first, second, other]);
+  let gate = 0;
+  const { handle } = createApp(db, { password, name: 'Owner', origin, contact: 'test@example.org' }, {
+    name: 'AeroDataBox',
+    primary: createAero(db, { limit: 0, now: Date.now, sleep: Bun.sleep, send: async () => { throw new Error('Unexpected lookup'); } }),
+    regional: {
+      usage: () => ({ china: false, chinaCalls: 0, japan: false }),
+      async refresh() {
+        const at = new Date(now + ++gate).toISOString();
+        return [{ source: 'TPE', at, fetched: at, validUntil: iso(5), gate: String(gate) }];
+      },
+    },
+  });
+  const cookie = (await handle(request('login', { password }))).headers.get('set-cookie')!.split(';')[0];
+  const refresh = (f: Flight) => handle(request('refresh', { id: f.id }, cookie));
+  function share(...legs: Flight[]) {
+    const { url } = store.links.manage(origin, { ids: legs.map((f) => f.id), action: 'create' })!;
+    return new URL(url!).pathname.split('/').pop()!;
+  }
+  const token = share(first, second);
+  const otherToken = share(other);
+  const device = () => ({
+    endpoint: `https://web.push.apple.com/${crypto.randomUUID()}`,
+    keys: { auth: Buffer.alloc(16, 1).toString('base64url'), p256dh: webpush.generateVAPIDKeys().publicKey },
+  });
+  const visitor = device();
+  const owner = device();
+  const alert = (action: string, link = token, subscription: PushSubscriptionJSON = visitor) =>
+    handle(request('trip/push', { token: link, action, subscription }));
+  const deliveries: [string, unknown][] = [];
+  const send = spyOn(webpush, 'sendNotification').mockImplementation(async (subscription, payload) => {
+    deliveries.push([subscription.endpoint, JSON.parse(String(payload))]);
+    return { statusCode: 201, headers: {}, body: '' };
+  });
+  try {
+    const view = await (await handle(request('trip', { token }))).json();
+    expect(view).toMatchObject({ publicKey: expect.any(String) });
+    expect((await handle(request('push', visitor))).status).toBe(401);
+    expect((await handle(request('unsubscribe', visitor))).status).toBe(401);
+    expect((await alert('subscribe', first.tripId)).status).toBe(404);
+    expect((await alert('subscribe', token, { ...visitor, endpoint: 'https://invalid.example/endpoint' })).status).toBe(400);
+    expect((await alert('subscribe', token, { ...visitor, expirationTime: now - 1 })).status).toBe(409);
+    expect(await (await alert('status')).json()).toEqual({ subscribed: false });
+    expect(await (await alert('subscribe')).json()).toEqual({ subscribed: true });
+    expect(await (await alert('subscribe')).json()).toEqual({ subscribed: true });
+    expect(await (await alert('status', otherToken)).json()).toEqual({ subscribed: false });
+    await alert('unsubscribe', token, { ...device(), endpoint: visitor.endpoint });
+    expect(await (await alert('status')).json()).toEqual({ subscribed: true });
+    await refresh(other);
+    expect(deliveries).toEqual([]);
+    await refresh(second);
+    expect(deliveries.splice(0)).toEqual([[visitor.endpoint, { token }]]);
+    await alert('subscribe', otherToken);
+    expect(await (await alert('unsubscribe')).json()).toEqual({ subscribed: false });
+    await refresh(first);
+    expect(deliveries).toEqual([]);
+    await refresh(other);
+    expect(deliveries.splice(0)).toEqual([[visitor.endpoint, { token: otherToken }]]);
+    expect((await handle(request('push', owner, cookie))).ok).toBeTrue();
+    await alert('subscribe');
+    await refresh(first);
+    expect(deliveries.splice(0)).toEqual([
+      [owner.endpoint, expect.objectContaining({ flightId: first.id })],
+      [visitor.endpoint, { token }],
+    ]);
+    store.links.manage(origin, { action: 'revoke', ids: [first.id, second.id] });
+    expect((await alert('subscribe')).status).toBe(404);
+    expect(await (await alert('status', share(first, second))).json()).toEqual({ subscribed: false });
+    await refresh(second);
+    expect(deliveries.splice(0)).toEqual([[owner.endpoint, expect.objectContaining({ flightId: second.id })]]);
+    store.save([{ id: other.id, base: other, mine: { ...other, hidden: true } }]);
+    expect((await alert('status', otherToken)).status).toBe(404);
+    await refresh(other);
+    expect(deliveries).toEqual([[owner.endpoint, expect.objectContaining({ flightId: other.id })]]);
+    const backup = await (await handle(request('backup', undefined, cookie))).text();
+    expect(backup).not.toContain(visitor.endpoint);
+    expect(backup).not.toContain(visitor.keys.auth);
+  } finally {
+    send.mockRestore();
+  }
 });
 
 test('missing and incomplete owner configuration fails closed', () => {

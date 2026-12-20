@@ -73,6 +73,7 @@ export function createTripLinks(db: Database, flight: (id: string) => Flight | u
 
   return {
     manage: manage.immediate,
+    token,
     read: db.transaction((token: string) => {
       if (!tripSlugPattern.test(token)) return;
       const link = byToken.get(token);

@@ -1,8 +1,10 @@
-import type { AlertEvent, Flight, Report, Settings } from '../../shared/model';
+import { defaults, type AlertEvent, type Flight, type Report, type Settings } from '../../shared/model';
 
 const locations = ['gate', 'arrivalGate', 'terminal', 'arrivalTerminal', 'belt'] as const;
 export type Seen = Pick<Report, (typeof locations)[number]> & {
   delay?: number;
+  tripDelay?: number;
+  tripStatus?: Report['status'];
   boarding?: boolean;
   takeoff?: boolean;
   landing?: boolean;
@@ -12,10 +14,18 @@ export type Seen = Pick<Report, (typeof locations)[number]> & {
 
 // Record observations even when an event is disabled or the trip is muted.
 // A partial update omitting a field does not undo its last assignment.
-export function changes(seen: Seen, f: Flight, r: Report, settings: Settings): boolean {
-  let notify = false;
+export function changes(seen: Seen, f: Flight, r: Report, settings: Settings) {
+  const notify = { owner: false, trip: false };
   function changed(event: AlertEvent) {
-    if (!f.muted && settings.events.includes(event)) notify = true;
+    if (!f.muted && settings.events.includes(event)) notify.owner = true;
+    if (event === 'gate' || event === 'terminal') notify.trip = true;
+  }
+
+  // Visitors follow only changes visible on the shared itinerary. Owner
+  // preferences, belt assignments and private movement times stay separate.
+  if (r.status && r.status !== 'unknown' && r.status !== seen.tripStatus) {
+    notify.trip = r.status !== 'scheduled' || !!seen.tripStatus;
+    seen.tripStatus = r.status;
   }
 
   if (r.status === 'canceled' || r.status === 'uncertain') {
@@ -58,6 +68,10 @@ export function changes(seen: Seen, f: Flight, r: Report, settings: Settings): b
     const planned = f[key];
     if (planned && revised)
       minutes = Math.max(minutes, Math.floor((Date.parse(revised) - Date.parse(planned)) / 60_000));
+  }
+  if (minutes >= (seen.tripDelay ?? 0) + defaults.delayMinutes) {
+    notify.trip = true;
+    seen.tripDelay = minutes;
   }
   if (minutes >= (seen.delay ?? 0) + settings.delayMinutes) {
     changed('delay');

@@ -54,9 +54,15 @@ export const registration = z.object({
   }),
 });
 
+export const tripPushRequest = z.strictObject({
+  token: z.string(),
+  action: z.enum(['subscribe', 'unsubscribe', 'status']),
+  subscription: registration,
+});
+
 type Device = { endpoint: string; p256dh: string; auth: string };
 
-export function createPush(db: Database, publicUrl?: string) {
+export function createPush(db: Database, publicUrl?: string, email?: string) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS monitor_vapid (
       singleton INTEGER PRIMARY KEY CHECK (singleton = 1), publicKey TEXT NOT NULL, privateKey TEXT NOT NULL
@@ -64,13 +70,18 @@ export function createPush(db: Database, publicUrl?: string) {
     CREATE TABLE IF NOT EXISTS monitor_devices (
       endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, expires INTEGER
     );
+    CREATE TABLE IF NOT EXISTS trip_devices (
+      token TEXT NOT NULL REFERENCES trip_links(token) ON DELETE CASCADE,
+      endpoint TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, expires INTEGER NOT NULL,
+      PRIMARY KEY (token, endpoint)
+    ) WITHOUT ROWID;
   `);
   let keys = db.query<VapidKeys, []>('SELECT publicKey, privateKey FROM monitor_vapid').get();
   if (!keys) {
     keys = webpush.generateVAPIDKeys();
     db.run('INSERT INTO monitor_vapid VALUES (1, ?, ?)', [keys.publicKey, keys.privateKey]);
   }
-  const contact = z.email().safeParse(process.env.CONTACT_EMAIL);
+  const contact = z.email().safeParse(email);
   const subject = contact.success ? `mailto:${contact.data}` : publicUrl;
   const vapidDetails = subject ? { subject, ...keys } : undefined;
   const devices = db.query<Device, []>('SELECT endpoint, p256dh, auth FROM monitor_devices');
@@ -78,6 +89,17 @@ export function createPush(db: Database, publicUrl?: string) {
   const save = db.query('INSERT OR REPLACE INTO monitor_devices VALUES (?, ?, ?, ?)');
   const remove = db.query('DELETE FROM monitor_devices WHERE endpoint = ?');
   const revoke = db.query('DELETE FROM monitor_devices WHERE endpoint = ? AND auth = ?');
+  const followers = db.query<Device, [string]>('SELECT endpoint, p256dh, auth FROM trip_devices WHERE token = ?');
+  const following = db.query('SELECT 1 FROM trip_devices WHERE token = ? AND endpoint = ? AND auth = ? AND p256dh = ?');
+  const follow = db.query(`
+    INSERT INTO trip_devices VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(token, endpoint) DO UPDATE SET expires = excluded.expires
+    WHERE auth = excluded.auth AND p256dh = excluded.p256dh
+  `);
+  const unfollow = db.query('DELETE FROM trip_devices WHERE token = ? AND endpoint = ? AND auth = ? AND p256dh = ?');
+  const expireTrips = db.query('DELETE FROM trip_devices WHERE expires <= ?');
+  const retire = db.query('DELETE FROM trip_devices WHERE endpoint = ? AND auth = ?');
+  const count = db.query<{ total: number }, [string]>('SELECT count(*) AS total FROM trip_devices WHERE token = ?');
   let failedAt = 0;
 
   function subscribe(input: unknown) {
@@ -89,7 +111,23 @@ export function createPush(db: Database, publicUrl?: string) {
     save.run(endpoint, keys.p256dh, keys.auth, expirationTime ?? null);
   }
 
-  async function send(subscription: PushSubscription, payload: string) {
+  const changeTrip = db.transaction(({ token, action, subscription }: z.infer<typeof tripPushRequest>, until: number) => {
+    const { endpoint, keys: { p256dh, auth }, expirationTime } = subscription;
+    const now = Date.now();
+    expireTrips.run(now);
+    if (action === 'unsubscribe') {
+      unfollow.run(token, endpoint, auth, p256dh);
+      return false;
+    }
+    const active = !!following.get(token, endpoint, auth, p256dh);
+    if (action === 'status') return active;
+    // Bound anonymous fanout even if a link is posted publicly.
+    const expires = Math.min(expirationTime ?? Infinity, until);
+    if (!vapidDetails || expires <= now || (!active && count.get(token)!.total >= 64)) return;
+    return follow.run(token, endpoint, p256dh, auth, expires).changes ? true : undefined;
+  });
+
+  async function send(subscription: PushSubscription, payload: string, trip = false) {
     try {
       await webpush.sendNotification(subscription, payload, {
         vapidDetails,
@@ -99,8 +137,9 @@ export function createPush(db: Database, publicUrl?: string) {
       });
     } catch (error) {
       const status = error instanceof webpush.WebPushError ? error.statusCode : undefined;
-      if (status === 404 || status === 410) revoke.run(subscription.endpoint, subscription.keys.auth);
-      else failedAt = Date.now();
+      if (status === 404 || status === 410) {
+        (trip ? retire : revoke).run(subscription.endpoint, subscription.keys.auth);
+      } else if (!trip) failedAt = Date.now();
     }
   }
 
@@ -118,8 +157,19 @@ export function createPush(db: Database, publicUrl?: string) {
       void send({ endpoint, keys: { auth, p256dh } }, payload);
   }
 
+  function notifyTrip(token: string) {
+    if (!vapidDetails) return;
+    expireTrips.run(Date.now());
+    const payload = JSON.stringify({ token });
+    for (const { endpoint, auth, p256dh } of followers.all(token))
+      void send({ endpoint, keys: { auth, p256dh } }, payload, true);
+  }
+
+  const publicKey = vapidDetails ? keys.publicKey : '';
   return {
-    publicKey: vapidDetails ? keys.publicKey : '',
+    publicKey,
+    tripPush: { publicKey, change: changeTrip.immediate },
+    notifyTrip,
     subscribe,
     unsubscribe(endpoint: string) {
       remove.run(endpoint);

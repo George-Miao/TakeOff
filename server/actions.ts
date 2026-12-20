@@ -43,7 +43,7 @@ export function createActions(db: Database, providers: Providers, name: string, 
     return settings;
   }
   const store = createStore(db);
-  const monitor = createMonitor(db, store, providers, () => settings);
+  const monitor = createMonitor(db, store, providers, () => settings, contact);
   const tracksEnabled = process.env.TRACKS_ENABLED?.trim().toLowerCase() !== 'false';
   // FlightAware is the sole live feed when configured. Archives don't need live reports.
   const liveReports = providers.name === 'FlightAware' ? undefined : monitor.reports;
@@ -73,7 +73,11 @@ export function createActions(db: Database, providers: Providers, name: string, 
     },
     sharedTrip(token: string) {
       const legs = store.links.read(token);
-      return legs && { ...publicIdentity(name, settings), trips: [publicTrip(legs, monitor.reports(), 'link')] };
+      return legs && {
+        ...publicIdentity(name, settings),
+        trips: [publicTrip(legs, monitor.reports(), 'link')],
+        publicKey: legs.some((leg) => leg.outcome === 'planned') ? monitor.tripPush.publicKey || undefined : undefined,
+      };
     },
     info(): Omit<Overview, 'reports' | 'tracks'> {
       return {

@@ -1,13 +1,30 @@
 import type { Database } from 'bun:sqlite';
 import { z } from 'zod';
 import type { Overview } from '../shared/http';
-import { tripSlugPattern } from '../shared/navigation';
 import { createOwner, type OwnerConfig } from './owner';
 import { createProviders } from './provider';
 import { backupSchema, createActions, searchSchema, settingsPatch } from './actions';
 import { tripLinkRequest } from './trip-links';
+import { timing } from './monitor/plan';
+import { tripPushRequest, type createPush } from './monitor/push';
+import type { Store } from './store';
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
+
+export function tripPushResponse(body: unknown, store: Store, push: ReturnType<typeof createPush>['tripPush']) {
+  const input = tripPushRequest.safeParse(body);
+  if (!input.success) return fail(400, 'Invalid notification request.');
+  const legs = store.links.read(input.data.token);
+  if (!legs) return fail(404, 'This trip is not shared.');
+  // The monitor allows up to a day of delay and six hours of recovery.
+  const now = Date.now();
+  let until = 0;
+  for (const leg of legs) {
+    if (leg.outcome === 'planned') until = Math.max(until, timing(leg, undefined, now).arrival + 30 * 3_600_000);
+  }
+  const subscribed = push.change(input.data, until);
+  return subscribed === undefined ? fail(409, 'Trip alerts are unavailable.') : Response.json({ subscribed });
+}
 
 export interface Config extends OwnerConfig {
   name: string;
@@ -49,7 +66,7 @@ export function createApp(db: Database, config: Config, providers = createProvid
     if (!post && login) return Response.json(owner.methods);
     if (!post && owner.oidc && path === owner.oidc.callback) return owner.oidc.finish(req);
     const startOidc = post && path === '/api/oidc/start';
-    const sharedTrip = post && path === '/api/trip';
+    const sharedTrip = post && (path === '/api/trip' || path === '/api/trip/push');
     const session = owner.session(req);
     if (!session && !hook && !login && !startOidc && !sharedTrip) return fail(401, 'Sign in to reconnect this device.');
     if (!post) {
@@ -85,7 +102,8 @@ export function createApp(db: Database, config: Config, providers = createProvid
       return fail(400, 'Invalid JSON.');
     }
     if (sharedTrip) {
-      const input = z.strictObject({ token: z.string().regex(tripSlugPattern) }).safeParse(body);
+      if (path === '/api/trip/push') return tripPushResponse(body, store, monitor.tripPush);
+      const input = z.strictObject({ token: z.string() }).safeParse(body);
       const view = input.success && actions.sharedTrip(input.data.token);
       return view ? Response.json(view) : fail(404, 'This trip is not shared.');
     }

@@ -30,6 +30,7 @@ export interface PublicLeg extends Pick<Flight,
 export interface PublicProfile {
   name: string;
   avatar?: string;
+  publicKey?: string;
   trips?: PublicLeg[][];
   years?: Record<string, Stats>;
 }

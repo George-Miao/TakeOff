@@ -103,14 +103,17 @@ test('alert threshold, missing fields and muted changes do not cause repeat push
   const delayed = { ...report, departure: iso(now + 25 * minute) };
   expect(
     changes(seen, flight, { ...report, departure: iso(now + 24 * minute), terminal: '1' }, prefs),
-  ).toBeFalse();
-  expect(changes(seen, flight, delayed, prefs)).toBeTrue();
-  expect(changes(seen, flight, { ...delayed, departure: iso(now + 26 * minute) }, prefs)).toBeFalse();
-  expect(changes(seen, flight, { ...report, terminal: '2' }, prefs)).toBeTrue();
-  expect(changes(seen, { ...flight, muted: true }, { ...report, gate: 'B2' }, prefs)).toBeFalse();
+  ).toEqual({ owner: false, trip: true });
+  expect(changes(seen, flight, delayed, prefs)).toEqual({ owner: true, trip: false });
+  expect(changes(seen, flight, { ...delayed, departure: iso(now + 26 * minute) }, prefs)).toEqual({ owner: false, trip: false });
+  expect(changes(seen, flight, { ...report, terminal: '2' }, prefs)).toEqual({ owner: true, trip: true });
+  expect(changes(seen, { ...flight, muted: true }, { ...report, gate: 'B2' }, prefs)).toEqual({ owner: false, trip: true });
   changes(seen, flight, report, prefs);
-  expect(changes(seen, flight, { ...report, gate: 'B2' }, prefs)).toBeFalse();
-  expect(changes(seen, flight, { ...report, gate: 'C3' }, prefs)).toBeTrue();
+  expect(changes(seen, flight, { ...report, gate: 'B2' }, prefs)).toEqual({ owner: false, trip: false });
+  expect(changes(seen, flight, { ...report, gate: 'C3' }, prefs)).toEqual({ owner: true, trip: true });
+  expect(changes(seen, flight, { ...report, belt: '5' }, { ...prefs, events: ['baggage'] })).toEqual({ owner: true, trip: false });
+  expect(changes(seen, flight, { ...report, status: 'arrived' }, prefs)).toEqual({ owner: false, trip: true });
+  expect(changes(seen, flight, { ...report, status: 'arrived' }, prefs)).toEqual({ owner: false, trip: false });
 });
 
 test('monitoring windows include the 72-hour boundary and recover past webhook coverage through arrival', () => {

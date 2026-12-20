@@ -25,6 +25,7 @@ export function createMonitor(
   store: Store,
   providers: Providers,
   settings: () => Settings,
+  contact?: string,
 ) {
   const { primary, name } = providers;
   const exclusive = name === 'FlightAware';
@@ -42,7 +43,7 @@ export function createMonitor(
       : undefined;
   const observations = createObservations(db, store, settings, name);
   const hooks = exclusive ? undefined : createHooks(db, providers.primary, publicUrl);
-  const push = createPush(db, publicUrl);
+  const push = createPush(db, publicUrl, contact);
   const pending = new Map<Watch, Promise<string | undefined>>();
   const offers = new Map<string, Match>();
   let ticking: Promise<void> | undefined;
@@ -54,7 +55,8 @@ export function createMonitor(
 
   function apply(watch: Watch, reports: Report[], regionalSuccess: boolean, attempted: boolean) {
     const alert = observations.apply(watch, reports, regionalSuccess, attempted, Date.now());
-    if (alert) push.notify(alert.id, alert.uncertain);
+    if (alert?.owner) push.notify(alert.id, alert.uncertain);
+    if (alert?.token) push.notifyTrip(alert.token);
   }
 
   // Keep a short, host-only handoff from the lookup to confirmation, not a second billable lookup.
@@ -266,5 +268,6 @@ export function createMonitor(
     clear,
     subscribe: push.subscribe,
     unsubscribe: push.unsubscribe,
+    tripPush: push.tripPush,
   };
 }

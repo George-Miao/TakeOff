@@ -128,7 +128,7 @@ export function createObservations(db: Database, store: Store, settings: () => S
     const live = resolve(w.reports, now);
     const durable = hasPrivate ? resolve(w.reports.filter(permitted), now) : live;
     const window = timing(f, durable, now);
-    let send = false;
+    let send: ReturnType<typeof changes> | undefined;
     if (window.started && !window.overdue && live) {
       const prefs = settings();
       if (hasPrivate) {
@@ -149,7 +149,8 @@ export function createObservations(db: Database, store: Store, settings: () => S
       }
     }
     if (dirty) persist(w);
-    if (send) return { id: f.id, uncertain: live?.status === 'uncertain' };
+    const token = send?.trip && !f.hidden ? store.links.token(f.tripId ?? f.id) : undefined;
+    if (send?.owner || token) return { id: f.id, owner: send?.owner, token, uncertain: live?.status === 'uncertain' };
   }
 
   return {

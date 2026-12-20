@@ -27,6 +27,7 @@ interface Receipt {
 }
 
 export function createStore(db: Database) {
+  db.run('PRAGMA foreign_keys=ON');
   // A replacement gets a fresh version, retaining only the latest content or
   // an ID-only tombstone. Clients can resume at any cursor, even after years.
   db.run(`CREATE TABLE IF NOT EXISTS flights (

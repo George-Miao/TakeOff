@@ -27,7 +27,6 @@ function liveApp() {
   mkdirSync(DATA_DIR, { recursive: true });
   const db = new Database(`${DATA_DIR}/TakeOff.sqlite`, { create: true, strict: true });
   db.run('PRAGMA journal_mode=WAL');
-  db.run('PRAGMA foreign_keys=ON');
   const app = createApp(db, {
     password: OWNER_PASSWORD,
     oidc,
@@ -69,7 +68,7 @@ const server = Bun.serve({
           );
         } else {
           const ownerRequest = path !== '/mcp' && !path.startsWith('/api/webhook/') && !path.startsWith('/api/oidc/') &&
-            path !== '/api/profile' && path !== '/api/trip';
+            path !== '/api/profile' && path !== '/api/trip' && path !== '/api/trip/push';
           const detail =
             ownerRequest && err instanceof Error && !('code' in err) ? err.message : 'Request failed.';
           res = Response.json({ error: detail }, { status: 400 });
