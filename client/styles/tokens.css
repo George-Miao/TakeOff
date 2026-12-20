@@ -67,6 +67,7 @@
   --color-flight-aircraft: #994765;
   --color-flight-path: linear-gradient(#a4ccfa, #8fdbd3);
   --color-flight-sky: linear-gradient(115deg, #0b294d, #0b4e83);
+  --color-flight-sky-panel: linear-gradient(90deg, #0b294d, #0b4e83);
   --color-flight-shade: #03152bdf;
   --color-flight-shade-subtle: #03152bb8;
 
@@ -152,7 +153,6 @@
   --shadow-primary-hovered: inset 0 1px #ffffff26, 0 5px 14px #19306236;
   --shadow-panel: 0 2px 4px -1px #102a4609, 0 10px 24px -14px #163b6926;
   --shadow-raised: 0 3px 7px -3px #0e2b4a1a, 0 16px 30px -16px #10335740;
-  --shadow-bar: 0 4px 16px -10px #102a4626;
   --shadow-floating: 0 0 0 1px #102a4612, 0 2px 5px #102a4612, 0 8px 24px -5px #102a4633;
   --shadow-overlay: 0 4px 16px #04112e36;
   --shadow-window: 0 16px 48px #020e2066;
@@ -161,6 +161,7 @@
   --shadow-dialog: 0 6px 18px -6px #091d3433, 0 32px 80px -20px #091d3466;
   --shadow-text-inverse: 0 1px 4px #03152bcc;
   --layer-navigation: 10;
+  --layer-dialog: 20;
   --layer-fullscreen: 30;
   --layer-popup: 100;
   --opacity-disabled: 0.56;
@@ -186,7 +187,7 @@
     transform var(--duration-feedback) var(--ease-standard);
 }
 
-@media (max-width: 760px) {
+@media (width < 720px) {
   :root {
     --radius-panel: 18px;
     --radius-hero: 22px;
