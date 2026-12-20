@@ -1,10 +1,14 @@
 import { Database } from 'bun:sqlite';
+import { repository } from '../package.json';
 import { localParts } from '../shared/airports';
 import type { Overview } from '../shared/http';
 import { defaults, settingsSchema, type Flight } from '../shared/model';
 import { searchSchema } from './actions';
-import { profile } from './profile';
+import { tripPushResponse } from './app';
+import { createPush } from './monitor/push';
+import { profile, publicIdentity, publicTrip } from './profile';
 import { createStore } from './store';
+import { tripLinkRequest } from './trip-links';
 
 function sampleFlights(): Flight[] {
   const now = Math.floor(Date.now() / 60_000) * 60_000;
@@ -38,17 +42,20 @@ function sampleFlights(): Flight[] {
 }
 
 export function createMockApp() {
-  const store = createStore(new Database(':memory:', { strict: true }));
+  const db = new Database(':memory:', { strict: true });
+  const store = createStore(db);
+  // Web Push requires an HTTPS contact even when the demo runs on loopback.
+  const push = createPush(db, repository.url);
   const samples = sampleFlights();
   store.replace(samples);
   const overview: Overview = {
     name: 'Demo', settings: { ...defaults, showTrips: true, showStats: true }, reports: {}, tracks: {},
     health: { publicKey: '', alerts: false },
-    usage: { provider: 'FlightAware', enabled: false, used: 0, limit: 0 },
+    usage: { provider: 'FlightAware', enabled: true, used: 0, limit: 1000 },
   };
 
   async function handle(req: Request) {
-    const { pathname } = new URL(req.url);
+    const { origin, pathname } = new URL(req.url);
     switch (`${req.method} ${pathname}`) {
       case 'GET /api/overview':
         return Response.json(overview);
@@ -57,11 +64,46 @@ export function createMockApp() {
         if (view) return Response.json(view);
         return Response.json({ error: 'This page is not shared.' }, { status: 404 });
       }
+      case 'POST /api/trip-link': {
+        const link = store.links.manage(origin, tripLinkRequest.parse(await req.json()));
+        return link ? Response.json(link) : Response.json({ error: 'Sync this trip and make sure it isn’t hidden.' }, { status: 409 });
+      }
+      case 'POST /api/trip': {
+        const { token } = await req.json();
+        const legs = store.links.read(token);
+        if (!legs) return Response.json({ error: 'This trip is not shared.' }, { status: 404 });
+        return Response.json({
+          ...publicIdentity(overview.name, overview.settings),
+          trips: [publicTrip(legs, overview.reports, 'link')],
+          publicKey: legs.some((leg) => leg.outcome === 'planned') ? push.publicKey : undefined,
+        });
+      }
+      case 'POST /api/trip/push':
+        return tripPushResponse(await req.json(), store, push.tripPush);
       case 'POST /api/sync':
         return Response.json(store.sync(await req.json()));
       case 'POST /api/settings':
         overview.settings = settingsSchema.parse({ ...overview.settings, ...await req.json() });
         return Response.json(overview.settings);
+      case 'POST /api/refresh': {
+        const { id } = await req.json();
+        const flight = store.flight(id);
+        if (!flight) return Response.json({ error: 'Sync this flight before refreshing.' }, { status: 404 });
+        const now = Date.now();
+        const at = new Date(now).toISOString();
+        const previous = overview.reports[id]?.[0];
+        overview.reports[id] = [{
+          source: overview.usage.provider, status: 'scheduled', at, fetched: at,
+          validUntil: new Date(now + 3_600_000).toISOString(),
+          gate: flight.departureGate, terminal: flight.departureTerminal,
+        }];
+        overview.usage.used++;
+        if (flight.outcome === 'planned' && flight.departureGate && previous?.gate !== flight.departureGate) {
+          const token = store.links.token(flight.tripId ?? flight.id);
+          if (token) push.notifyTrip(token);
+        }
+        return Response.json({ ok: true });
+      }
       case 'POST /api/search': {
         const query = searchSchema.parse(await req.json());
         const matches = samples.filter((flight) => flight.date === query.date && ('number' in query
