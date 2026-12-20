@@ -4,6 +4,9 @@ import { defaults, type Flight } from '@shared/model';
 import type { Conflict } from '@shared/sync';
 import { connection, history, id, onward, report, tracks } from './fixtures';
 
+// Story scenarios control sign-in and provider availability independently of the dev server.
+export const mockPreview = false;
+
 export const traveler = {
   displayName: 'Morgan Lee',
   avatar: new URL('../client/styles/dusk.svg', import.meta.url).href,

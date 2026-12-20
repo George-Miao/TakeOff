@@ -17,6 +17,7 @@ import {
   type SyncResponse,
 } from '@shared/sync';
 import { api } from '@/utils/api';
+import { mockPreview } from '@/utils/device';
 
 
 interface Device extends SyncRequest {
@@ -51,7 +52,7 @@ interface Replica {
   dispose(): void;
 }
 
-const dbName = 'take-off-flights';
+const dbName = mockPreview ? 'take-off-mock-flights' : 'take-off-flights';
 const stores: ['meta', 'flights'] = ['meta', 'flights'];
 const empty: View = { flights: [], conflicts: [], pending: 0, ready: false };
 let connection: Promise<IDBPDatabase<FlightsDB>> | undefined;

@@ -1,7 +1,8 @@
 import { Database } from 'bun:sqlite';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { createApp } from './app';
+import { createMockApp } from './dev';
 import { readOidc } from './oidc';
 import { renderPage } from './metadata';
 import { isOwnerPage, paths, publicPage, publicPages } from '../shared/navigation';
@@ -16,23 +17,28 @@ const {
   PROFILE_NAME,
   CONTACT_EMAIL,
 } = process.env;
-const oidc = readOidc(process.env);
-const url = PUBLIC_URL ? URL.parse(PUBLIC_URL) : null;
-if (PUBLIC_URL && (!url || url.pathname !== '/' || url.username || url.password || url.search || url.hash || url.protocol !== 'https:'))
+const url = !development && PUBLIC_URL ? URL.parse(PUBLIC_URL) : null;
+if (!development && PUBLIC_URL && (!url || url.pathname !== '/' || url.username || url.password || url.search || url.hash || url.protocol !== 'https:'))
   throw new Error('PUBLIC_URL must be the HTTPS origin, for example https://flights.example.org');
 if (process.env.NODE_ENV === 'production' && !PUBLIC_URL) throw new Error('Production requires PUBLIC_URL.');
-if (CONTACT_EMAIL) z.email().parse(CONTACT_EMAIL);
-mkdirSync(DATA_DIR, { recursive: true });
-let password = OWNER_PASSWORD;
-if (development && !password && !oidc) {
-  const file = `${DATA_DIR}/owner-password`;
-  if (!existsSync(file)) writeFileSync(file, crypto.randomUUID(), { flag: 'wx', mode: 0o600 });
-  password = readFileSync(file, 'utf8').trimEnd();
-  console.log(`Local owner password file: ${file}`);
+function liveApp() {
+  if (CONTACT_EMAIL) z.email().parse(CONTACT_EMAIL);
+  const oidc = readOidc(process.env);
+  mkdirSync(DATA_DIR, { recursive: true });
+  const db = new Database(`${DATA_DIR}/TakeOff.sqlite`, { create: true, strict: true });
+  db.run('PRAGMA journal_mode=WAL');
+  db.run('PRAGMA foreign_keys=ON');
+  const app = createApp(db, {
+    password: OWNER_PASSWORD,
+    oidc,
+    origin: url?.origin ?? (oidc ? address : undefined),
+    name: PROFILE_NAME?.trim() ?? '',
+    contact: CONTACT_EMAIL || undefined,
+  });
+  app.tick();
+  setInterval(app.tick, 60_000);
+  return app;
 }
-const db = new Database(`${DATA_DIR}/TakeOff.sqlite`, { create: true, strict: true });
-db.run('PRAGMA journal_mode=WAL');
-db.run('PRAGMA foreign_keys=ON');
 const assets = new Set(readdirSync('dist').map((name) => `/${name}`));
 const policy = "default-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 // Ask Bun for the current HMR bundle only in development. Production only needs dist.
@@ -77,7 +83,7 @@ const server = Bun.serve({
         if (!bundle.ok) return bundle;
         const nonce = crypto.randomUUID();
         csp += `; script-src 'self' 'nonce-${nonce}'`;
-        const shell = (await bundle.text()).replaceAll('<script>', `<script nonce="${nonce}">`);
+        const shell = previewShell(await bundle.text()).replaceAll('<script>', `<script nonce="${nonce}">`);
         res = documentResponse(renderPage(shell, origin, page ?? '/'));
       } else if (resource === '/index.html') {
         res = documentResponse(page ? documents.get(page)! : home);
@@ -111,7 +117,10 @@ const server = Bun.serve({
 // A wildcard bind address isn't a browser origin. Keep local OIDC callbacks on loopback.
 const address = development && HOST === '0.0.0.0' ? `http://127.0.0.1:${server.port}` : server.url.origin;
 const origin = url?.origin ?? address;
-const shell = readFileSync('dist/index.html', 'utf8');
+function previewShell(html: string) {
+  return development ? html.replace('<html ', '<html data-mock ') : html;
+}
+const shell = previewShell(readFileSync('dist/index.html', 'utf8'));
 const home = renderPage(shell, origin, '/');
 const documents = new Map(publicPages.map((path) => [path, renderPage(shell, origin, path)]));
 
@@ -119,13 +128,5 @@ function documentResponse(html: string, status = 200) {
   return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
-const app = createApp(db, {
-  password,
-  oidc,
-  origin: url?.origin ?? (oidc ? address : undefined),
-  name: PROFILE_NAME?.trim() ?? '',
-  contact: CONTACT_EMAIL || undefined,
-});
+const app = development ? createMockApp() : liveApp();
 console.log(`TakeOff listening on ${address}`);
-app.tick();
-setInterval(app.tick, 60_000);
