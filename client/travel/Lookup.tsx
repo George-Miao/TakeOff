@@ -5,7 +5,8 @@ import type { Flight, Match, Search } from '@shared/model';
 import { api } from '@/utils/api';
 import { AirportField } from '@/travel/AirportField';
 import { FlightRow } from '@/travel/Board';
-import { today, useNow } from '@/travel/timing';
+import { Button } from '@/components/Button';
+import { dateLabel, today, useNow } from '@/travel/timing';
 
 export function manualFlight(date: string, from = '', to = '', number = ''): Flight {
   return { id: uuid(), source: 'manual', date, from, to, number, outcome: 'planned' };
@@ -27,7 +28,7 @@ export function Lookup({
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [date, setDate] = useState<string>();
-  const [results, setResults] = useState<Match[]>();
+  const [results, setResults] = useState<Map<string, Match[]>>();
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
   const now = useNow();
@@ -49,7 +50,14 @@ export function Lookup({
       : { date: day, number: number.replace(/\s+/g, '').toUpperCase() };
     setSearching(true);
     try {
-      setResults(await api<Match[]>('/api/search', query));
+      const days = new Map<string, Match[]>();
+      for (const match of await api<Match[]>('/api/search', query)) {
+        const date = match.flight.date;
+        const matches = days.get(date);
+        if (matches) matches.push(match);
+        else days.set(date, [match]);
+      }
+      setResults(days);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Flight lookup failed.');
     } finally {
@@ -108,9 +116,8 @@ export function Lookup({
                   clear();
                 }}
               />
-              <button
-                className="icon-btn tf-swap"
-                type="button"
+              <Button
+                variant="icon" className="tf-swap"
                 aria-label="Swap airports"
                 onClick={() => {
                   setFrom(to);
@@ -119,7 +126,7 @@ export function Lookup({
                 }}
               >
                 <ArrowLeftRight size={18} aria-hidden="true" />
-              </button>
+              </Button>
               <AirportField
                 label="To"
                 value={to}
@@ -165,10 +172,10 @@ export function Lookup({
             </small>
           </label>
           {online && searchEnabled ? (
-            <button className="btn primary" type="submit">
+            <Button variant="primary" type="submit">
               <SearchIcon size={17} aria-hidden="true" />
               {searching ? 'Searching…' : 'Search flights'}
-            </button>
+            </Button>
           ) : online ? (
             <p className="muted">Search needs a server key. See Settings for setup.</p>
           ) : (
@@ -183,26 +190,30 @@ export function Lookup({
       )}
       {results && (
         <div aria-live="polite" className="tf-results">
-          {results.length === 0 ? (
+          {results.size === 0 ? (
             <div className="empty-state">
               <h3>No matching flights</h3>
               <p>Check the departure date or enter the flight yourself.</p>
-              <button type="button" className="btn" onClick={manual}>Add manually</button>
+              <Button onClick={manual}>Add manually</Button>
             </div>
           ) : (
             <>
               <h3>Choose your flight</h3>
               <small className="muted">Times are local to each airport. Review the details before saving.</small>
-              {results.map(({ flight, report }) => (
-                <div className="panel tf-timeline" key={flight.id}>
-                  <FlightRow
-                    flight={flight}
-                    reports={report ? [report] : undefined}
-                    now={now}
-                    match
-                    open={() => choose(flight)}
-                  />
-                </div>
+              {Array.from(results, ([date, matches]) => (
+                <section className="tf-day" key={date}>
+                  <h3><time dateTime={date}>{dateLabel(date)}</time></h3>
+                  {matches.map(({ flight, report }) => (
+                    <div className="panel tf-timeline" key={flight.id}>
+                      <FlightRow
+                        flight={flight}
+                        reports={report ? [report] : undefined}
+                        now={now}
+                        open={() => choose(flight)}
+                      />
+                    </div>
+                  ))}
+                </section>
               ))}
             </>
           )}

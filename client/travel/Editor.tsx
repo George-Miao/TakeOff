@@ -3,6 +3,7 @@ import { Tooltip } from '@base-ui/react/tooltip';
 import { ArrowLeft, BriefcaseBusiness, Info, Trash2 } from 'lucide-react';
 import { flightSchema, type Flight, type FlightActions } from '@shared/model';
 import { tripUpdates, type TripChoice } from '@shared/trips';
+import { Button } from '@/components/Button';
 import { Dialog, DialogPresence } from '@/components/Dialog';
 import { Dropdown } from '@/components/Dropdown';
 import { NotesField } from '@/components/NotesField';
@@ -12,6 +13,7 @@ import { Lookup, manualFlight } from '@/travel/Lookup';
 import { initialTimes, instant, TimeFields, withTimes } from '@/travel/TimeFields';
 import { TripEditor, tripPlan } from '@/travel/Trip';
 import { dateLabel, today } from '@/travel/timing';
+import { mockPreview } from '@/utils/device';
 import '@/travel/editor.css';
 
 type EditorProps = FlightActions & { flight?: Flight; searchEnabled: boolean; close: () => void };
@@ -130,10 +132,10 @@ function Entry({
       <fieldset className="tf-form-reset" disabled={busy}>
         {back && (
           <div className="tf-entry-title">
-            <button type="button" autoFocus className="btn quiet" onClick={back}>
+            <Button autoFocus variant="quiet" onClick={back}>
               <ArrowLeft size={16} aria-hidden="true" />
               Back to search
-            </button>
+            </Button>
             <strong>{manual ? 'Manual entry' : 'Review flight'}</strong>
           </div>
         )}
@@ -228,9 +230,9 @@ function Entry({
           />
         </section>
         {adding && (
-          <button type="button" className="btn" onClick={openTrip} aria-haspopup="dialog">
+          <Button onClick={openTrip} aria-haspopup="dialog">
             <BriefcaseBusiness size={16} aria-hidden /> Trip settings
-          </button>
+          </Button>
         )}
         <DialogPresence>
           {plan && <TripEditor plan={plan} initial={choice} save={setChoice} close={() => setPlan(undefined)} />}
@@ -252,20 +254,19 @@ function Entry({
             </b>
             <span>This removes the flight and its recorded track. Other flights in the trip will stay.</span>
             <div className="tf-actions">
-              <button type="button" className="btn" onClick={() => setDeleting(false)}>
+              <Button onClick={() => setDeleting(false)}>
                 Keep flight
-              </button>
-              <button type="button" className="btn danger" onClick={remove}>
+              </Button>
+              <Button variant="danger" onClick={remove}>
                 {busy ? 'Deleting…' : 'Confirm deletion'}
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
           <div className="tf-actions tf-submit">
             {!adding && (
-              <button
-                type="button"
-                className="btn danger"
+              <Button
+                variant="danger"
                 onClick={() => {
                   setDeleting(true);
                   setError('');
@@ -273,9 +274,9 @@ function Entry({
               >
                 <Trash2 size={16} aria-hidden="true" />
                 Delete flight
-              </button>
+              </Button>
             )}
-            <button type="submit" className="btn primary tf-action-main">
+            <Button type="submit" variant="primary" className="tf-action-main">
               {busy
                 ? 'Saving…'
                 : !adding
@@ -285,7 +286,7 @@ function Entry({
                     : outcome === 'flown'
                       ? 'Add as arrived'
                       : 'Add flight'}
-            </button>
+            </Button>
           </div>
         )}
       </fieldset>
@@ -333,7 +334,7 @@ export function FlightEditor({ flight, ...props }: EditorProps) {
       close={props.close}
     >
       {!flight && (
-        <Lookup online={props.online} searchEnabled={props.searchEnabled} choose={setSelection} hidden={!!selection} />
+        <Lookup online={props.online} searchEnabled={mockPreview || props.searchEnabled} choose={setSelection} hidden={!!selection} />
       )}
       {entry && (
         <Entry key={entry.id} seed={entry} back={flight ? undefined : () => setSelection(undefined)} {...props} />

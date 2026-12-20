@@ -1,10 +1,10 @@
 import { useMemo, useRef, type MouseEvent, type ReactNode } from 'react';
 import { Progress } from '@base-ui/react/progress';
+import { Link } from 'react-router';
 import {
   AlertTriangle,
   Armchair,
-  BaggageClaim,
-  ChevronRight,
+  Briefcase,
   CircleAlert,
   Clock3,
   Plane,
@@ -17,10 +17,11 @@ import { airport, distanceKm } from '@shared/airports';
 import type { PublicLeg } from '@shared/http';
 import { expiresAt, resolve } from '@shared/live';
 import type { Flight, FlightActions, Report, Route, TrackInfo } from '@shared/model';
+import { paths } from '@shared/navigation';
+import { Banner } from '@/components/Banner';
 import { Globe } from '@/components/Globe';
 import {
   Direction,
-  FlightDate,
   FlightNumber,
   RouteName,
   StatusBadge,
@@ -113,9 +114,10 @@ function gateFor(flight: Leg, side: 'departure' | 'arrival', report?: Report) {
 }
 
 function GateBadge({ side, gate }: { side: 'departure' | 'arrival'; gate?: string }) {
-  const Icon = side === 'departure' ? PlaneTakeoff : PlaneLanding;
+  const departure = side === 'departure';
+  const Icon = departure ? PlaneTakeoff : PlaneLanding;
   return (
-    <b className={gate ? undefined : 'tf-gate-empty'} title={side === 'departure' ? 'Departure gate' : 'Arrival gate'}>
+    <b className={gate ? undefined : 'tf-gate-empty'} title={departure ? 'Departure gate' : 'Arrival gate'}>
       <Icon size={16} aria-hidden />
       <span className="visually-hidden">Gate {gate ? '' : 'unavailable'}</span>
       {gate ? <strong>{gate}</strong> : (
@@ -146,7 +148,6 @@ function TimeBlock({
 }) {
   const { best, revisedCode, code, trend, difference } = event;
   const local = best && parts(best, revisedCode);
-  const date = !runway && local ? dateLabel(local.date) : undefined;
   const place = airport(revisedCode);
   return (
     <div className="tf-stop" data-side={side} data-change={trend}>
@@ -166,10 +167,9 @@ function TimeBlock({
             <UnknownTime />
           )}
         </div>
-        {(date || difference) && (
+        {difference && (
           <div className="tf-revision">
-            {date && <span className="tf-local-date">{date}</span>}
-            {difference && <b className="tf-clock">{difference}</b>}
+            <b className="tf-clock">{difference}</b>
           </div>
         )}
       </div>
@@ -178,7 +178,7 @@ function TimeBlock({
           <GateBadge side={side} gate={gate} />
           {belt && (
             <b title="Baggage belt">
-              <BaggageClaim size={16} aria-hidden />
+              <Briefcase size={16} aria-hidden />
               <span className="visually-hidden">Belt </span>
               <strong>{belt}</strong>
             </b>
@@ -270,21 +270,35 @@ function Elapsed({ departure, arrival, now, departed }: {
   );
 }
 
-export function RouteMap({ flight, report, info }: { flight: Flight; report?: Report; info?: TrackInfo }) {
+export function legRoute(flight: Flight, report?: Report, info?: TrackInfo): Route {
   const track = info?.track;
   const destination = flight.divertedTo ?? flight.to;
   const last = info?.state === 'recording' ? track?.paths.at(-1)?.at(-1) : undefined;
   const useTrack = last && (!report?.position || (last[2] ?? 0) > (report.position[2] ?? 0));
   const position = useTrack ? last : report?.position;
-  const routes = useMemo<Route[]>(() => [{
+  return {
     from: flight.from,
     to: destination,
     paths: track?.paths.some((path) => path.length > 1) ? track.paths : undefined,
     position,
-  }], [flight.from, destination, track, position]);
+  };
+}
+
+export function RouteMap({ flight, report, info }: { flight: Flight; report?: Report; info?: TrackInfo }) {
+  const routes = useMemo(() => [legRoute(flight, report, info)], [flight, report, info]);
   return (
     <div className="tf-map-surface">
       <Globe routes={routes} />
+    </div>
+  );
+}
+
+export function FlightUpdates({ limited }: { limited?: boolean }) {
+  return (
+    <div className="tf-updates">
+      <Banner message={limited ? 'Flight updates may be limited.' : undefined}>
+        <Link to={paths.settings}>View details</Link>
+      </Banner>
     </div>
   );
 }
@@ -293,9 +307,10 @@ type BoardProps = {
   flight: Leg;
   reports?: Report[];
   now: number;
+  updatesLimited?: boolean;
 } & ({ detail: true; open?: never } | { detail?: false; open?: () => void });
 
-export function FlightBoard({ flight, reports, now, detail, open }: BoardProps) {
+export function FlightBoard({ flight, reports, now, detail, open, updatesLimited }: BoardProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const booking = 'id' in flight ? flight : undefined;
   const report = resolve(reports ?? reportsFor(flight), now);
@@ -344,12 +359,12 @@ export function FlightBoard({ flight, reports, now, detail, open }: BoardProps) 
             {distance && <div><dt>Distance</dt><dd>{distance}</dd></div>}
           </dl>
           {progress}
+          <FlightUpdates limited={updatesLimited} />
         </header>
       ) : (
         <header className="tf-banner">
           <div className="tf-id">
             <FlightNumber flight={flight} />
-            <time dateTime={flight.date}>{dateLabel(flight.date)}</time>
             <StatusLabel flight={flight} report={report} />
           </div>
           <h2>
@@ -360,13 +375,10 @@ export function FlightBoard({ flight, reports, now, detail, open }: BoardProps) 
             ) : route}
           </h2>
           <div className="tf-headline">
-            {metric && (
-              <>
-                <span>{metric.label}</span>
-                <strong>{metric.value}</strong>
-              </>
-            )}
+            <time dateTime={flight.date}>{dateLabel(flight.date)}</time>
+            {metric && <span>{metric.label} <strong>{metric.value}</strong></span>}
           </div>
+          <FlightUpdates limited={updatesLimited} />
         </header>
       )}
       <div className="tf-body">
@@ -421,15 +433,17 @@ export function FlightBoard({ flight, reports, now, detail, open }: BoardProps) 
             {(booking.seat || booking.cabin) && (
               <span>
                 <Armchair size={18} aria-hidden />
-                {booking.seat && <b>Seat {booking.seat}</b>}
+                {booking.seat && <b><span className="visually-hidden">Seat </span>{booking.seat}</b>}
                 {booking.cabin && <span>{booking.cabin}</span>}
               </span>
             )}
             {aircraft && (
               <span>
                 <Plane size={17} aria-hidden />
-                {plane === report && 'Reported '}
-                {plane?.aircraft ? 'Aircraft' : 'Registration'}
+                <span className="visually-hidden">
+                  {plane === report && 'Reported '}
+                  {plane?.aircraft ? 'Aircraft' : 'Registration'}
+                </span>
                 <b>{aircraft}</b>
               </span>
             )}
@@ -455,19 +469,21 @@ function RowTime({ event, side, flight, report }: {
   return (
     <span className="tf-row-time" data-side={side} data-change={trend}>
       <Direction side={side} />
-      <abbr>{revisedCode}</abbr>
-      {best && local ? (
-        <time
-          dateTime={best}
-          className="tf-clock"
-          title={timezone}
-          aria-label={`${local.time} ${timezone}, ${dateLabel(local.date)}`}
-        >
-          {local.time}{dayOffset(flight.date, local.date)}
-        </time>
-      ) : (
-        <UnknownTime />
-      )}
+      <span className="tf-row-clock">
+        <abbr>{revisedCode}</abbr>
+        {best && local ? (
+          <time
+            dateTime={best}
+            className="tf-clock"
+            title={timezone}
+            aria-label={`${local.time} ${timezone}, ${dateLabel(local.date)}`}
+          >
+            {local.time}{dayOffset(flight.date, local.date)}
+          </time>
+        ) : (
+          <UnknownTime />
+        )}
+      </span>
       {difference && <small className="tf-clock">{difference}</small>}
       {(gate || terminal) && (
         <small className="tf-row-boarding">
@@ -484,32 +500,30 @@ export function FlightRow({
   reports = [],
   now,
   open,
-  match = false,
   current = false,
 }: {
   flight: Leg;
   reports?: Report[];
   now: number;
   open?: () => void;
-  match?: boolean;
   current?: boolean;
 }) {
   const report = resolve(reports, now);
   const departure = timing(flight, report, 'departure');
   const arrival = timing(flight, report, 'arrival');
   const length = blockTime(departure, arrival);
-  const showStatus = flight.outcome !== 'planned' || (report?.status && report.status !== 'unknown');
+  const showStatus = flight.outcome !== 'planned' ||
+    (report?.status && report.status !== 'unknown' && report.status !== 'scheduled');
   const Row = open ? 'button' : 'div';
   return (
     <div className={current ? 'tf-row tf-current' : 'tf-row'}>
       <Row
         type={open ? 'button' : undefined}
         onClick={open}
-        className={match ? 'tf-leg tf-match' : 'tf-leg'}
+        className="tf-leg"
         disabled={current || undefined}
         aria-current={current || undefined}
       >
-        <FlightDate day={flight.date} />
         <span className="tf-leg-body">
           <span className="tf-leg-meta">
             <FlightNumber flight={flight} />
@@ -529,29 +543,24 @@ export function FlightRow({
           {report && (
             <span className="tf-leg-update">
               {'id' in flight && report.gate && <GateBadge side="departure" gate={report.gate} />}
-              Updated {age(report.at, now)}
+              <span>Updated {age(report.at, now)}</span>
             </span>
           )}
         </span>
-        {open && <span className="tf-open-leg">
-          {match && 'Review'}
-          {current ? (
-            <svg className="tf-leg-watermark" viewBox="0 0 112 64" fill="currentColor" aria-hidden>
-              <circle cx="4" cy="39" r="2.5" />
-              <path
-                d="M10 45C25 58 45 64 60 52"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeDasharray="4 5"
-              />
-              <Plane x={50} size={62} fill="currentColor" strokeWidth={0.8} />
-            </svg>
-          ) : (
-            <ChevronRight size={17} aria-hidden />
-          )}
-        </span>}
+        {current && (
+          <svg className="tf-leg-watermark" viewBox="0 0 112 64" fill="currentColor" aria-hidden>
+            <circle cx="4" cy="39" r="2.5" />
+            <path
+              d="M10 45C25 58 45 64 60 52"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeDasharray="4 5"
+            />
+            <Plane x={50} size={62} fill="currentColor" strokeWidth={0.8} />
+          </svg>
+        )}
       </Row>
     </div>
   );
@@ -596,29 +605,53 @@ function Layover({
 }
 
 export function Timeline({
-  legs,
+  trips,
   reports,
   now,
   inspect,
   current,
 }: Partial<Pick<FlightActions, 'reports' | 'inspect'>> & {
-  legs: Leg[];
+  trips: Leg[][];
   now: number;
   current?: string;
 }) {
+  // Keep each trip's connections intact even when a layover crosses midnight.
+  const days = new Map<string, ReactNode[]>();
+  for (const trip of trips) {
+    for (let index = 0; index < trip.length;) {
+      const leg = trip[index];
+      let cards = days.get(leg.date);
+      if (!cards) {
+        cards = [];
+        days.set(leg.date, cards);
+      }
+      const rows: ReactNode[] = [];
+      do {
+        const previous = trip[index - 1];
+        const flight = trip[index++];
+        rows.push(
+          <div key={'id' in flight ? flight.id : rows.length}>
+            {previous && <Layover from={previous} to={flight} reports={reports} now={now} />}
+            <FlightRow
+              flight={flight}
+              reports={reportsFor(flight, reports)}
+              now={now}
+              current={'id' in flight && current === flight.id}
+              open={inspect && 'id' in flight ? () => inspect(flight) : undefined}
+            />
+          </div>,
+        );
+      } while (trip[index]?.date === leg.date);
+      cards.push(<div className="panel tf-timeline" key={'id' in leg ? leg.id : cards.length}>{rows}</div>);
+    }
+  }
   return (
-    <div className="tf-timeline">
-      {legs.map((leg, index) => (
-        <div key={'id' in leg ? leg.id : index}>
-          {index > 0 && <Layover from={legs[index - 1]} to={leg} reports={reports} now={now} />}
-          <FlightRow
-            flight={leg}
-            reports={reportsFor(leg, reports)}
-            now={now}
-            current={'id' in leg && current === leg.id}
-            open={inspect && 'id' in leg ? () => inspect(leg) : undefined}
-          />
-        </div>
+    <div className="tf-days">
+      {Array.from(days, ([day, cards]) => (
+        <section key={day} className="tf-day">
+          <h3><time dateTime={day}>{dateLabel(day)}</time></h3>
+          {cards}
+        </section>
       ))}
     </div>
   );

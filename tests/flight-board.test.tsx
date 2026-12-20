@@ -53,7 +53,8 @@ test.each([false, true])('arrival shows the local day offset from the flight dat
     expect(delayed).not.toContain('Mar 2027');
     expect(show({ to: 'HND', landing: '2027-03-15T15:20:00Z' })).toContain('00:20+1');
   } else {
-    expect(delayed).toContain('17 Mar 2027');
+    expect(sameDay.match(/Mar 2027/g)).toHaveLength(1);
+    expect(delayed).not.toContain('17 Mar 2027');
   }
   expect(show({ from: 'HND', to: 'LAX', departure: '2027-03-14T15:30:00Z', arrival: '2027-03-15T01:30:00Z' }))
     .toContain('18:30-1');
@@ -144,14 +145,24 @@ test('a linked connection shows both airport updates and falls back to its own b
   const now = Date.parse(at);
   for (const html of [
     renderToStaticMarkup(<FlightBoard flight={legs[1]} now={now} />),
-    renderToStaticMarkup(<Timeline legs={legs} now={now} />),
+    renderToStaticMarkup(<Timeline trips={[legs]} now={now} />),
   ]) {
     expect(text(html)).toMatch(/Airborne.*LHR.*15m late.*Gate D4 Terminal 3.*CDG.*5m early.*Gate H7 Terminal 2D/);
     expect(html).not.toMatch(/BA304|FlightAware|A12|Terminal 2B/);
   }
-  const expired = renderToStaticMarkup(<Timeline legs={legs} now={Date.parse(validUntil)} />);
+  const expired = renderToStaticMarkup(<Timeline trips={[legs]} now={Date.parse(validUntil)} />);
   expect(text(expired)).toMatch(/Gate A12 Terminal 5.*Gate H1 Terminal 2B/);
   expect(text(expired)).not.toMatch(/Airborne|late|early|D4|H7|Terminal 2D/);
+});
+
+test('timeline shares dates across trips but only shows layovers within a trip', () => {
+  const next = { ...flight, id: 'next', date: '2027-03-16', from: 'LHR', to: 'CDG', number: 'BA304' };
+  const separate = { ...flight, id: 'separate', number: 'DL123' };
+  const html = renderToStaticMarkup(<Timeline trips={[[flight, next], [separate]]} now={0} />);
+  const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  expect(text).toMatch(/15 Mar 2027.*BA178.*DL123.*16 Mar 2027.*at LHR.*BA304/);
+  expect(text.match(/Mar 2027/g)).toHaveLength(2);
+  expect(text).not.toContain('to JFK');
 });
 
 test('usual terminals follow the operator and route, not the ticketing airline or past flights', () => {
