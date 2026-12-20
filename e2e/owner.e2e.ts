@@ -700,7 +700,9 @@ test('upcoming flights keep numbers intact and overnight times aligned', async (
 test('editing a flight places the airports side by side or stacks them at full width', async ({ owner }) => {
   await addArrival(owner);
   await owner.getByRole('link', { name: 'Logbook' }).click();
-  await owner.getByRole('button', { name: /^Edit BA304/ }).click();
+  await expect(owner.locator('.lb-entries li').getByRole('button')).toHaveCount(1);
+  await arrival(owner).click();
+  await owner.getByRole('button', { name: 'Edit flight' }).click();
   const editor = owner.getByRole('dialog', { name: 'Edit flight' });
   const airports = editor.getByRole('combobox', { name: /^(From|To)$/ });
   await expect(airports).toHaveCount(2);
@@ -714,6 +716,8 @@ test('editing a flight places the airports side by side or stacks them at full w
   expect(from.right).toBeLessThan(to.left);
 
   await owner.setViewportSize({ width: 320, height: 780 });
+  await expect(owner.locator('.app-shell')).toHaveAttribute('data-layout', 'mobile');
+  await expect(airports.first()).toBeVisible();
   const [first, second] = await positions();
   expect(first.bottom).toBeLessThan(second.top);
   expect(first.left).toBe(second.left);
@@ -724,7 +728,6 @@ test('an overnight flight compares gate and runway times against their own sched
   await owner.setViewportSize({ width: 360, height: 780 });
   await addArrival(owner);
   await owner.getByRole('link', { name: 'Logbook' }).click();
-  await expect(owner.getByRole('button', { name: /^Edit BA304/ })).toBeHidden();
   await arrival(owner).click();
   const details = owner.getByRole('dialog', { name: 'Flight details' });
   await details.getByRole('button', { name: 'Edit flight' }).click();

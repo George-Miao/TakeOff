@@ -13,7 +13,7 @@ const flights = [
 
 const meta = {
   title: 'Components/Logbook/Entries', component: Entries,
-  args: { flights, inspect: fn(), edit: fn() },
+  args: { flights, inspect: fn() },
   parameters: { panel: 'inset' },
   decorators: [(Story) => <div className="lb"><Story /></div>],
 } satisfies Meta<typeof Entries>;

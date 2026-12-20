@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, LockKeyhole, Pencil, Search } from 'lucide-react';
+import { ArrowRight, LockKeyhole, Search } from 'lucide-react';
 import { matches, searchText, words } from '@shared/entries';
 import { start } from '@shared/journeys';
 import type { FlightActions } from '@shared/model';
@@ -16,7 +16,7 @@ const filters = Object.entries({
   airports: 'Unknown airports',
 }).map(([value, label]) => ({ value, label }));
 
-export function Entries({ flights, inspect, edit }: Pick<FlightActions, 'flights' | 'inspect' | 'edit'>) {
+export function Entries({ flights, inspect }: Pick<FlightActions, 'flights' | 'inspect'>) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const sorted = useMemo(
@@ -94,14 +94,6 @@ export function Entries({ flights, inspect, edit }: Pick<FlightActions, 'flights
                     )}
                   </span>
                 </button>
-                <Button
-                  variant="icon"
-                  title="Edit flight"
-                  onClick={() => edit(f)}
-                  aria-label={`Edit ${f.number} ${f.from} to ${to} on ${dateLabel(f.date)}`}
-                >
-                  <Pencil size={16} aria-hidden />
-                </Button>
               </li>
             );
           })}

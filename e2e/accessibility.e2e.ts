@@ -90,7 +90,8 @@ test.describe('Accessibility', { tag: '@a11y' }, () => {
     await owner.keyboard.press('Escape');
     await expect(entry).toBeFocused();
 
-    const edit = owner.getByRole('button', { name: /^Edit BA304/ });
+    await entry.press('Enter');
+    const edit = owner.getByRole('button', { name: 'Edit flight' });
     await edit.press('Enter');
     await expect(owner.getByRole('dialog', { name: 'Edit flight' })).toBeVisible();
     await audit(owner, 'Edit flight');
@@ -104,6 +105,8 @@ test.describe('Accessibility', { tag: '@a11y' }, () => {
     await expect(outcome).toHaveText('Arrived');
     await owner.keyboard.press('Escape');
     await expect(edit).toBeFocused();
+    await owner.keyboard.press('Escape');
+    await expect(entry).toBeFocused();
 
     await owner.getByRole('link', { name: 'Settings' }).press('Enter');
     const importer = owner.getByRole('button', { name: 'Import CSV' });

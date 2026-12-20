@@ -41,7 +41,7 @@ export function ImportSession({ flights, save, close, sync }: SessionProps) {
           <Button onClick={() => setOpen(true)}>
             <FileSpreadsheet size={17} aria-hidden /> Import CSV
           </Button>
-          {book.length > 0 && <Entries flights={book} inspect={fn()} edit={fn()} />}
+          {book.length > 0 && <Entries flights={book} inspect={fn()} />}
         </div>
       )}
       <DialogPresence>

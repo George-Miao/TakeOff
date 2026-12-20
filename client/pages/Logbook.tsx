@@ -104,7 +104,7 @@ function OwnerSummary({ flights, tracks, edit, inspect, year, controls }: Flight
       stats={stats}
       routes={routes}
       measured={measured}
-      entries={entries.length > 0 && <Entries flights={entries} inspect={inspect} edit={edit} />}
+      entries={entries.length > 0 && <Entries flights={entries} inspect={inspect} />}
       controls={controls}
     >
       {entries.length ? (

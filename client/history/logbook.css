@@ -469,9 +469,7 @@
 }
 .lb-entries li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-250);
+  grid-template-columns: minmax(0, 1fr);
   padding-inline: clamp(var(--space-200), 2.4cqi, var(--space-350));
   border-top: var(--border-width) solid var(--color-border);
   transition: background-color var(--duration-feedback);
@@ -481,9 +479,6 @@
 }
 .lb-entries li:last-child {
   border-radius: 0 0 var(--radius-panel) var(--radius-panel);
-}
-.lb-entries li .icon-btn {
-  color: var(--color-text-subtle);
 }
 .lb-open {
   display: grid;
@@ -560,14 +555,6 @@
   }
   .map-page .lb-map::after {
     content: none;
-  }
-}
-:where(.app-shell[data-layout="mobile"]) {
-  .lb-entries li {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .lb-entries li .icon-btn {
-    display: none;
   }
 }
 @container logbook (max-width:740px) {

@@ -87,7 +87,7 @@ export const AirportExamples = memo(function AirportExamples() {
           <Ranking title="Top routes" rows={stats.routes} />
           <Ranking title="Top airports" rows={stats.airports} />
         </div>
-        <Entries flights={flights} inspect={actions.inspect} edit={edit} />
+        <Entries flights={flights} inspect={actions.inspect} />
       </section>
       <div className="mono-grid">
         <div className="mono-column">
