@@ -42,15 +42,19 @@ test('a trip link exposes only the selected legs, without enabling the public pr
   expect((await read('')).status).toBe(404);
   expect((await manage('create', [first.id])).status).toBe(409);
   expect((await manage('create', [next.id, other.id])).status).toBe(409);
-  const token = '20250110-SFO-CDG';
-  // Upgrading a private fragment link must not publish the same trip by date and route.
-  const previous = crypto.randomUUID();
-  db.run('INSERT INTO trip_links (trip, token) VALUES (?, ?)', [first.tripId!, previous]);
-  expect(await (await manage('status')).json()).toEqual({ url: null });
-  expect((await read(previous)).status).toBe(404);
-  expect((await read(token)).status).toBe(404);
+  const route = '20250110-SFO-CDG';
+  for (const previous of [crypto.randomUUID(), route, `${route}-2`]) {
+    db.run('INSERT OR REPLACE INTO trip_links (trip, token) VALUES (?, ?)', [first.tripId!, previous]);
+    expect(await (await manage('status')).json()).toEqual({ url: null });
+    expect((await read(previous)).status).toBe(404);
+  }
   const { url } = await (await manage('create')).json() as { url: string };
+  const token = new URL(url).pathname.split('/').pop()!;
   expect(url).toBe(`${origin}/trip/${token}`);
+  expect(token).toMatch(/^20250110-SFO-CDG-[A-Za-z0-9_-]{8}$/);
+  expect((await read(route)).status).toBe(404);
+  const changed = token.slice(0, -1) + (token.endsWith('A') ? 'B' : 'A');
+  expect((await read(changed)).status).toBe(404);
   expect(await (await manage('create', [first.id, next.id])).json()).toEqual({ url });
   expect((await handle(request('profile'))).status).toBe(404);
   await handle(request('settings', { displayName: '  Sky  ' }, cookie));
@@ -71,13 +75,16 @@ test('a trip link exposes only the selected legs, without enabling the public pr
   await manage('revoke');
   expect((await read(token)).status).toBe(404);
   const fresh = await (await manage('create')).json() as { url: string };
-  expect(fresh.url).toBe(`${url}-2`);
+  const replacement = new URL(fresh.url).pathname.split('/').pop()!;
+  expect(replacement).toMatch(/^20250110-SFO-CDG-2-[A-Za-z0-9_-]{8}$/);
+  expect(replacement.slice(-8)).not.toBe(token.slice(-8));
   expect((await read(token)).status).toBe(404);
-  expect((await read(`${token}-2`)).status).toBe(200);
+  expect((await read(replacement)).status).toBe(200);
   store.replace([first, next]);
-  expect((await read(`${token}-2`)).status).toBe(404);
-  expect(await (await manage('create')).json()).toEqual({ url: `${url}-3` });
-  expect((await read(`${token}-2`)).status).toBe(404);
+  expect((await read(replacement)).status).toBe(404);
+  const restored = await (await manage('create')).json() as { url: string };
+  expect(new URL(restored.url).pathname).toMatch(/^\/trip\/20250110-SFO-CDG-3-[A-Za-z0-9_-]{8}$/);
+  expect((await read(replacement)).status).toBe(404);
 });
 
 test('missing and incomplete owner configuration fails closed', () => {
@@ -199,8 +206,8 @@ test('a trip link uses the confirmed FlightAware update without another call or 
   expect(JSON.stringify(owner)).not.toMatch(/test-only-credential|private-flight-id/);
   const link = await handle(request('trip-link', { action: 'create', ids: [flight.id] }, cookie));
   const { url } = await link.json() as { url: string };
-  const token = `${date.replaceAll('-', '')}-TPE-LHR`;
-  expect(url).toBe(`${origin}/trip/${token}`);
+  const token = new URL(url).pathname.split('/').pop()!;
+  expect(token).toMatch(new RegExp(`^${date.replaceAll('-', '')}-TPE-LHR-[A-Za-z0-9_-]{8}$`));
   const itinerary = await (await handle(request('trip', { token }))).json();
   expect(itinerary).toMatchObject({
     trips: [[{

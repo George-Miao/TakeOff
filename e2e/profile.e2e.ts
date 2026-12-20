@@ -33,7 +33,8 @@ test('share a completed trip independently and revoke it from the same detail', 
   const link = dialog.getByRole('textbox', { name: 'Trip link' });
   await expect(link).toBeVisible();
   const url = await link.inputValue();
-  expect(url).toBe(`${new URL(owner.url()).origin}/trip/20240312-LHR-CDG`);
+  expect(new URL(url).origin).toBe(new URL(owner.url()).origin);
+  expect(new URL(url).pathname).toMatch(/^\/trip\/20240312-LHR-CDG-[A-Za-z0-9_-]{8}$/);
   await expect(dialog.getByRole('link', { name: 'Preview' })).toHaveAttribute('href', url);
   await owner.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
@@ -72,8 +73,8 @@ test('share a completed trip independently and revoke it from the same detail', 
   await expect(page.getByText('Shared trip')).toHaveCount(0);
   await expect(page.getByRole('link', { name: /Morgan Lee/ })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Create link' }).click();
-  await expect(link).toHaveValue(`${url}-2`);
-  await page.goto(`${url}-2`);
+  await expect(link).toHaveValue(/\/trip\/20240312-LHR-CDG-2-[A-Za-z0-9_-]{8}$/);
+  await page.goto(await link.inputValue());
   await expect(page.getByRole('article')).toContainText('CDG');
   await page.goto(url);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Trip link unavailable');
@@ -184,7 +185,7 @@ test('retry keeps the original shared page and distinguishes a temporary failure
   await page.setViewportSize({ width: 320, height: 690 });
   for (const [url, endpoint, title] of [
     ['/profile/logbook', 'profile', 'Private profile'],
-    ['/trip/20240312-LHR-CDG-2', 'trip', 'Trip link unavailable'],
+    ['/trip/20240312-LHR-CDG-2-r7_T-9Lp', 'trip', 'Trip link unavailable'],
   ]) {
     await page.route(`**/api/${endpoint}`, (route) => route.abort(), { times: 1 });
     await page.goto(url);

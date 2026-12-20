@@ -24,7 +24,7 @@ const trips = { ...defaults, showTrips: true };
 
 const stats = { ...defaults, showStats: true };
 
-const sharedPath = `${paths.trip}/${tripRoute(connection)}`;
+const sharedPath = `${paths.trip}/${tripRoute(connection)}-r7_T-9Lp`;
 
 function shared(settings: Settings = both, extra: Scenario = {}) {
   return scene({ ...extra, data: { ...extra.data, settings } });
@@ -73,7 +73,7 @@ const examples = {
   SharedTripOnPhone: { ...SharedTrip, globals: phone },
   RevokedTrip: {
     parameters: {
-      path: `${sharedPath}-2`,
+      path: sharedPath,
       msw: { handlers: [http.post('/api/trip', () => failure('Not shared.', 404))] },
     },
   },

@@ -10,12 +10,19 @@ test('a flight notification opens the same record online or from the offline she
   expect(flightPath()).toBe('/flights');
 });
 
-test('only complete dated trip routes open the public trip page', () => {
-  for (const path of ['/trip/20260506-LHR-HND', '/trip/20260506-LHR-HND-2', '/trip/20260506-EGLL-RJTT-10']) {
+test('only complete dated trip routes with a URL-safe suffix open the public trip page', () => {
+  for (const path of [
+    '/trip/20260506-LHR-HND-r7_T-9Lp',
+    '/trip/20260506-LHR-HND-2-r7_T-9Lp',
+    '/trip/20260506-EGLL-RJTT-10-r7_T-9Lp',
+  ]) {
     expect(publicPage(path)).toBe('/trip');
     expect(isOwnerPage(path)).toBe(false);
   }
-  for (const suffix of ['-0', '-1', '-02', '-abc', '/other']) {
+  for (const suffix of [
+    '', '-2', '-0-r7_T-9Lp', '-1-r7_T-9Lp', '-02-r7_T-9Lp',
+    '-r7_T-9L', '-r7_T-9Lpz', '-r7+T-9Lp', '-r7_T-9Lp/other',
+  ]) {
     expect(publicPage(`/trip/20260506-LHR-HND${suffix}`)).toBeUndefined();
   }
 });

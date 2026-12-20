@@ -14,7 +14,7 @@ test.describe('link previews behind a reverse proxy', () => {
       ['/profile', '/profile'],
       ['/profile/logbook', '/profile/logbook'],
       ['/trip', '/trip'],
-      ['/trip/20240312-LHR-CDG-2', '/trip'],
+      ['/trip/20240312-LHR-CDG-2-r7_T-9Lp', '/trip'],
     ]) {
       await page.goto(`${path}?token=private-query#private-share`);
       await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', origin + canonical);

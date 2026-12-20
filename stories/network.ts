@@ -28,7 +28,8 @@ function tripLinkHandler() {
       const route = tripRoute(legs);
       const issued = (counts.get(route) ?? 0) + 1;
       counts.set(route, issued);
-      links.set(trip, `https://takeoff.example.test${paths.trip}/${route}${issued === 1 ? '' : `-${issued}`}`);
+      const suffix = crypto.randomUUID().slice(-8);
+      links.set(trip, `https://takeoff.example.test${paths.trip}/${route}${issued === 1 ? '' : `-${issued}`}-${suffix}`);
     }
     if (action === 'revoke') links.delete(trip);
     return HttpResponse.json({ url: links.get(trip) ?? null });

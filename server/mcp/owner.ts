@@ -45,7 +45,7 @@ export function registerOwner(server: McpServer, actions: Actions, origin: strin
 
   server.registerTool('trip_link', {
     title: 'Manage a trip link',
-    description: 'Check status, create or revoke a public link for exactly one non-hidden trip. Confirm with the owner before publishing. The URL can be guessed from the date and route. It exposes the display name, avatar, itinerary, live status, delays, gates and terminals even with the public profile off. A null URL means no link.',
+    description: 'Check status, create or revoke a public link for exactly one non-hidden trip. Confirm with the owner before publishing. Anyone with the link can see the display name, avatar, itinerary, live status, delays, gates and terminals even with the public profile off. A null URL means no link.',
     inputSchema: tripLinkRequest,
     annotations: write,
   }, (input) => {

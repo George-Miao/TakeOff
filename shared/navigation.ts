@@ -12,7 +12,7 @@ export const paths = {
 const ownerPages: readonly string[] = ['/', paths.flights, paths.logbook, paths.settings];
 export const flightRoute = `${paths.flights}/:flightId`;
 export const publicPages: readonly string[] = [paths.profile, paths.profileLogbook, paths.trip];
-export const tripSlugPattern = /^\d{8}-[A-Z0-9]{3,4}-[A-Z0-9]{3,4}(?:-(?:[2-9]|[1-9]\d+))?$/;
+export const tripSlugPattern = /^\d{8}-[A-Z0-9]{3,4}-[A-Z0-9]{3,4}(?:-(?:[2-9]|[1-9]\d+))?-[A-Za-z0-9_-]{8}$/;
 
 // Use the first departure's local service day, not the UTC timestamp.
 export function tripRoute(legs: readonly Flight[]) {

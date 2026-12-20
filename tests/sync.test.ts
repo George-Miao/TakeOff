@@ -63,20 +63,26 @@ test('same-day links count issued trips per route, not saved flights or currentl
   const tomorrow = { ...flight, id: crypto.randomUUID(), date: '2026-05-07' };
   store.replace([flight, second, third, reverse, tomorrow]);
   const origin = 'https://test.invalid';
-  const issue = (f: Flight) => store.links.manage(origin, { action: 'create', ids: [f.id] })!.url;
-  const base = `${origin}/trip/20260506-LHR-HND`;
-  expect(issue(second)).toBe(base);
-  expect(issue(flight)).toBe(`${base}-2`);
-  expect(issue(second)).toBe(base);
-  expect(store.links.read('20260506-LHR-HND')?.[0].id).toBe(second.id);
-  expect(store.links.read('20260506-LHR-HND-2')?.[0].id).toBe(flight.id);
-  expect(issue(reverse)).toBe(`${origin}/trip/20260506-HND-LHR`);
-  expect(issue(tomorrow)).toBe(`${origin}/trip/20260507-LHR-HND`);
+  const issue = (f: Flight, source = store) => {
+    const link = source.links.manage(origin, { action: 'create', ids: [f.id] })!;
+    return new URL(link.url!).pathname.split('/').pop()!;
+  };
+  const firstLink = issue(second);
+  const nextLink = issue(flight);
+  expect(firstLink).toMatch(/^20260506-LHR-HND-[A-Za-z0-9_-]{8}$/);
+  expect(nextLink).toMatch(/^20260506-LHR-HND-2-[A-Za-z0-9_-]{8}$/);
+  expect(issue(second)).toBe(firstLink);
+  expect(store.links.read(firstLink)?.[0].id).toBe(second.id);
+  expect(store.links.read(nextLink)?.[0].id).toBe(flight.id);
+  expect(issue(reverse)).toMatch(/^20260506-HND-LHR-[A-Za-z0-9_-]{8}$/);
+  expect(issue(tomorrow)).toMatch(/^20260507-LHR-HND-[A-Za-z0-9_-]{8}$/);
   store.links.manage(origin, { action: 'revoke', ids: [flight.id] });
   const reopened = createStore(db);
-  expect(reopened.links.manage(origin, { action: 'create', ids: [third.id] })).toEqual({ url: `${base}-3` });
-  expect(reopened.links.read('20260506-LHR-HND-2')).toBeFalsy();
-  expect(reopened.links.read('20260506-LHR-HND-3')?.[0].id).toBe(third.id);
+  expect(issue(second, reopened)).toBe(firstLink);
+  const thirdLink = issue(third, reopened);
+  expect(thirdLink).toMatch(/^20260506-LHR-HND-3-[A-Za-z0-9_-]{8}$/);
+  expect(reopened.links.read(nextLink)).toBeFalsy();
+  expect(reopened.links.read(thirdLink)?.[0].id).toBe(third.id);
 });
 
 test('a contested seat is reviewed without discarding either independent edit', () => {

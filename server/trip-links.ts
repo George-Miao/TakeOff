@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite';
+import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { start } from '../shared/journeys';
 import type { Flight } from '../shared/model';
@@ -41,6 +42,11 @@ export function createTripLinks(db: Database, flight: (id: string) => Flight | u
     return legs.length ? legs : undefined;
   }
 
+  function token(trip: string) {
+    const slug = byTrip.get(trip)?.token;
+    return slug && tripSlugPattern.test(slug) ? slug : undefined;
+  }
+
   const manage = db.transaction((origin: string, { action, ids }: z.infer<typeof tripLinkRequest>) => {
     const first = flight(ids[0]);
     if (!first) return;
@@ -53,13 +59,13 @@ export function createTripLinks(db: Database, flight: (id: string) => Flight | u
       revoke.run(trip);
       return { url: null };
     }
-    // A previously issued private UUID is not consent to publish a guessable URL.
-    const existing = byTrip.get(trip)?.token;
-    let slug = existing && tripSlugPattern.test(existing) ? existing : undefined;
+    // Only an explicit create replaces a legacy link with a new share URL.
+    let slug = token(trip);
     if (action === 'create' && !slug) {
       const route = tripRoute(legs.sort((a, b) => start(a) - start(b)));
       const { issued } = reserve.get(route)!;
-      slug = issued === 1 ? route : `${route}-${issued}`;
+      const suffix = randomBytes(6).toString('base64url');
+      slug = `${route}${issued === 1 ? '' : `-${issued}`}-${suffix}`;
       issue.run(trip, slug);
     }
     return { url: slug ? `${origin}${paths.trip}/${slug}` : null };
@@ -68,6 +74,7 @@ export function createTripLinks(db: Database, flight: (id: string) => Flight | u
   return {
     manage: manage.immediate,
     read: db.transaction((token: string) => {
+      if (!tripSlugPattern.test(token)) return;
       const link = byToken.get(token);
       return link && visible(link.trip)?.sort((a, b) => start(a) - start(b));
     }),
