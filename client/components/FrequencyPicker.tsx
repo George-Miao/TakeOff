@@ -1,16 +1,18 @@
 import { useId } from 'react';
 import { Settings } from 'lucide-react';
 import { flightNumber } from '@shared/flight-number';
+import type { Source } from '@shared/http';
 import { supportsUpdates } from '@shared/live';
 import { checkFrequency, type CheckFrequency, type Flight, type Provider } from '@shared/model';
-import { estimatedRequests, flightAwareUnits, monthlyFlights } from '@shared/status-checks';
+import { estimatedRequests, monthlyUnits, statusUnits } from '@shared/status-checks';
 import { minutes } from '@/travel/timing';
 import '@/components/frequency-picker.css';
 
 export interface CheckPreferences {
   defaultFrequency: CheckFrequency;
-  provider: Provider;
+  provider: Source;
   alerts: boolean;
+  monthlyLimit?: number;
 }
 
 interface Props extends CheckPreferences {
@@ -51,8 +53,11 @@ function duration(flight: Flight, provider: Provider) {
   }
 }
 
-export function FrequencyPicker({ defaultFrequency, provider, alerts, flight, connections, disabled, onChange }: Props) {
+export function FrequencyPicker({
+  defaultFrequency, provider, alerts, monthlyLimit, flight, connections, disabled, onChange,
+}: Props) {
   const id = useId();
+  if (provider === 'None') return null;
   const value = flight ? flight.checkFrequency : defaultFrequency;
   const mode = provider === 'AeroDataBox' && alerts ? 'webhook' : provider;
   const length = flight && duration(flight, provider);
@@ -69,6 +74,8 @@ export function FrequencyPicker({ defaultFrequency, provider, alerts, flight, co
       requests += estimatedRequests(leg.checkFrequency ?? defaultFrequency, time ?? exampleMinutes, mode);
     }
   }
+  const units = requests * statusUnits[provider];
+  const limit = monthlyLimit ?? monthlyUnits[provider];
   return (
     <div className="frequency-picker" role="radiogroup" aria-labelledby={id} aria-describedby={`${id}-estimate`}>
       <span id={id}>Status check frequency</span>
@@ -86,13 +93,15 @@ export function FrequencyPicker({ defaultFrequency, provider, alerts, flight, co
       </div>
       <small id={`${id}-estimate`} className="muted" aria-live="polite" aria-atomic="true">
         {requests > 0 && 'About '}<strong key={requests}>{requests}</strong> requests per trip
-        {!flight ? ' · One 3h flight' : legs > 1 && ` · ${legs} flights`}
-        {!flight && provider === 'FlightAware' && (
+        {units > 0 && ` · ${units.toLocaleString()} units`}
+        {flight && legs > 1 && ` · ${legs} flights`}
+        {!flight && (
           <>
             <br />
-            <strong key={defaultFrequency}>{monthlyFlights[defaultFrequency]}</strong> flights/month at {flightAwareUnits.toLocaleString()} units
+            <strong key={`${provider}-${defaultFrequency}`}>{Math.floor(limit / units)}</strong> flights/month at {limit.toLocaleString()} units · 3h each
           </>
         )}
+        {mode === 'webhook' && units > 0 && ' · Alert credits extra'}
         {flight && assumed && ' · 3h for unknown durations'}
         {flight && length === 0 && (supportsUpdates(flight, provider)
           ? ' · Add a valid flight number to check this flight.'

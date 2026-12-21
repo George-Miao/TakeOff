@@ -114,7 +114,9 @@ export const alertEvents = [
 export type AlertEvent = (typeof alertEvents)[number];
 export const displayNameLimit = 64;
 export const avatarSize = 128;
+export const handlePattern = /^(?!logbook$)[a-z0-9][a-z0-9_-]{2,31}$/i;
 export const settingsSchema = z.object({
+  handle: z.string().trim().regex(handlePattern, 'Choose a handle with 3 to 32 letters, numbers, underscores or hyphens.').toLowerCase().optional(),
   displayName: z.string().trim().max(displayNameLimit).optional(),
   avatar: z.union([
     z.literal(''),

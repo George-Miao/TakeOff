@@ -18,7 +18,16 @@ export interface Watch {
 
 type Row = Omit<Watch, 'seen' | 'reports'> & { reports: string; seen: string };
 
+export function initObservations(db: Database) {
+  db.exec(`CREATE TABLE IF NOT EXISTS monitor_legs (
+    account TEXT NOT NULL, id TEXT NOT NULL, leg TEXT NOT NULL, checked INTEGER NOT NULL,
+    reports TEXT NOT NULL, seen TEXT NOT NULL, PRIMARY KEY (account, id)
+  ) WITHOUT ROWID`);
+}
+
 export function createObservations(db: Database, store: Store, settings: () => Settings, provider: Provider) {
+  initObservations(db);
+  const { account } = store;
   // Switching providers invalidates both cached observations and the alert comparison.
   const prefix = provider === 'FlightAware' ? 'FlightAware:' : '';
   function identity(f: Flight) {
@@ -33,25 +42,23 @@ export function createObservations(db: Database, store: Store, settings: () => S
     ]);
   }
 
-  db.exec(`CREATE TABLE IF NOT EXISTS monitor_legs (
-    id TEXT PRIMARY KEY, leg TEXT NOT NULL, checked INTEGER NOT NULL, reports TEXT NOT NULL, seen TEXT NOT NULL
-  )`);
-  const save = db.query('INSERT OR REPLACE INTO monitor_legs VALUES (?, ?, ?, ?, ?)');
-  const remove = db.query('DELETE FROM monitor_legs WHERE id = ?');
+  const save = db.query('INSERT OR REPLACE INTO monitor_legs VALUES (?, ?, ?, ?, ?, ?)');
+  const remove = db.query('DELETE FROM monitor_legs WHERE account = ? AND id = ?');
   const watches = new Map<string, Watch>();
-  for (const row of db.query<Row, []>('SELECT * FROM monitor_legs').all()) {
+  const rows = db.query<Row, [string]>('SELECT id, leg, checked, reports, seen FROM monitor_legs WHERE account = ?');
+  for (const row of rows.iterate(account)) {
     watches.set(row.id, { ...row, reports: JSON.parse(row.reports), seen: JSON.parse(row.seen) });
   }
 
   function persist(w: Watch) {
-    save.run(w.id, w.leg, w.checked, JSON.stringify(w.reports.filter(permitted)), JSON.stringify(w.seen));
+    save.run(account, w.id, w.leg, w.checked, JSON.stringify(w.reports.filter(permitted)), JSON.stringify(w.seen));
   }
 
   function watch(f: Flight): Watch {
     const old = watches.get(f.id);
     const leg = identity(f);
     if (old?.leg === leg) return old;
-    if (old) remove.run(f.id);
+    if (old) remove.run(account, f.id);
     const next: Watch = { id: f.id, leg, checked: 0, reports: [], seen: {} };
     watches.set(f.id, next);
     return next;
@@ -67,7 +74,7 @@ export function createObservations(db: Database, store: Store, settings: () => S
         (!kept.length && (f.outcome !== 'planned' || (w.checked > 0 && w.checked < now - 6 * 86400_000)))
       ) {
         watches.delete(id);
-        remove.run(id);
+        remove.run(account, id);
       } else if (kept.length !== w.reports.length) {
         const dirty = w.reports.some((r) => permitted(r) && !(expiresAt(r) > now));
         w.reports = kept;
@@ -161,7 +168,7 @@ export function createObservations(db: Database, store: Store, settings: () => S
     reports,
     clear() {
       watches.clear();
-      db.run('DELETE FROM monitor_legs');
+      db.run('DELETE FROM monitor_legs WHERE account = ?', [account]);
     },
   };
 }

@@ -1,20 +1,28 @@
-import { flightPath, isOwnerPage } from '../shared/navigation';
+import { isOwnerPage, paths } from '../shared/navigation';
+import { currentAccount } from '../client/utils/device';
 
 // CACHE and ASSETS are generated from the final build contents.
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)));
-  if (self.development) event.waitUntil(self.skipWaiting());
+  // Retire the unscoped worker even if an old dashboard is still open.
+  if (self.development || self.registration.active) event.waitUntil(self.skipWaiting());
 });
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
+      let upgraded = false;
       for (const key of await caches.keys()) {
-        if (key !== CACHE && (key.startsWith('TakeOff-') || key.startsWith('take-off-'))) await caches.delete(key);
+        if (key === CACHE || !(key.startsWith('TakeOff-') || key.startsWith('take-off-'))) continue;
+        await caches.delete(key);
+        upgraded = true;
       }
-      if (self.development) {
-        // Hand off cache-first tabs to HMR. Their navigations need activation to finish.
+      if (self.development || (upgraded && !(await currentAccount()))) {
+        // An old shell could otherwise show an unscoped snapshot on refresh.
+        // Navigations need activation to finish before they can load.
         const tabs = await self.clients.matchAll({ type: 'window' });
-        for (const tab of tabs) void tab.navigate(tab.url);
+        for (const tab of tabs) {
+          if (isOwnerPage(new URL(tab.url).pathname)) void tab.navigate(tab.url);
+        }
       }
       await self.clients.claim();
     })(),
@@ -39,34 +47,50 @@ self.addEventListener('fetch', (event) => {
     })(),
   );
 });
+// A subscription and even a flight ID can outlive the session that created
+// them. Require both the unlocked device and the live session, also on click.
+async function authorized(data) {
+  if (typeof data?.account !== 'string' || !data.account || typeof data.flightId !== 'string' || !data.flightId) return false;
+  if (await currentAccount() !== data.account) return false;
+  const response = await fetch('/api/session', {
+    cache: 'no-store',
+    headers: { 'X-TakeOff-Account': data.account },
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => undefined);
+  return response?.ok && (await response.json()).account === data.account && await currentAccount() === data.account;
+}
+
 self.addEventListener('push', (event) => {
   let data;
   try {
     data = event.data?.json();
   } catch {
-    data = null;
+    return;
   }
-  event.waitUntil(
-    self.registration.showNotification(data?.title ?? 'TakeOff', {
-      body: data?.body ?? 'Your flight information changed.',
+  event.waitUntil((async () => {
+    if (!(await authorized(data))) return;
+    const { account, flightId } = data;
+    const tag = `flight-${account}-${flightId}`;
+    await self.registration.showNotification(data.title ?? 'TakeOff', {
+      body: data.body ?? 'Your flight information changed.',
       icon: '/icon-192.png',
-      tag: data?.tag,
-      data: { flightId: data?.flightId },
-    }),
-  );
+      tag,
+      data: { account, flightId },
+    });
+    if (await currentAccount() !== account) {
+      for (const notification of await self.registration.getNotifications({ tag })) notification.close();
+    }
+  })());
 });
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  event.waitUntil(
-    (async () => {
-      const id = event.notification.data?.flightId;
-      for (const page of await self.clients.matchAll({ type: 'window' })) {
-        if (!isOwnerPage(new URL(page.url).pathname)) continue;
-        page.postMessage({ type: 'flight', id });
-        await page.focus();
-        return;
-      }
-      await self.clients.openWindow(flightPath(id));
-    })(),
-  );
+  const data = event.notification.data;
+  event.waitUntil((async () => {
+    if (!(await authorized(data))) return;
+    // Do not focus an arbitrary tab or open an unqualified flight URL. The
+    // new document rechecks the account before resolving this private route.
+    const target = new URLSearchParams({ account: data.account, flight: data.flightId });
+    await self.clients.openWindow(`${paths.flights}?notification#${target}`);
+  })());
 });

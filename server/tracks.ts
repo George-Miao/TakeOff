@@ -4,7 +4,7 @@ import type { Flight, Report, TrackInfo } from '../shared/model';
 import type { Store } from './store';
 import { archiveDirectory, parts, scan, type Cursor } from './provider/adsblol/archive';
 import { attachment } from './tracks/attachments';
-import { createPositions, target } from './provider/adsblol/live';
+import { createPositions, initPositionBudget, target } from './provider/adsblol/live';
 import { decide, reconsider, type Matches } from './provider/adsblol/match';
 import {
   day,
@@ -70,85 +70,139 @@ function signature(f: Flight, kind: Kind) {
   ]);
 }
 
+export function initTracks(db: Database) {
+  initPositionBudget(db);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS track_paths (
+      account TEXT NOT NULL, id TEXT NOT NULL, token TEXT NOT NULL, kind TEXT NOT NULL, signature TEXT NOT NULL,
+      summary TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (account, id)
+    );
+    CREATE TABLE IF NOT EXISTS track_days (
+      account TEXT NOT NULL, id TEXT NOT NULL, date TEXT NOT NULL, token TEXT NOT NULL,
+      due INTEGER, progress TEXT, job TEXT NOT NULL, PRIMARY KEY (account, id, date)
+    );
+    CREATE INDEX IF NOT EXISTS track_schedule ON track_days (account, date, due);
+  `);
+}
+
+// One archive stream and one position poll at a time per host. A slow account
+// keeps its place in line without queuing a new copy on every minute tick.
+function queue() {
+  let tail = Promise.resolve();
+  return () => {
+    let active: AbortController | undefined;
+    return {
+      get busy() {
+        return !!active;
+      },
+      cancel() {
+        active?.abort();
+      },
+      async run(work: (signal: AbortSignal) => Promise<void>) {
+        if (active) return;
+        const controller = new AbortController();
+        active = controller;
+        const previous = tail;
+        const { promise, resolve } = Promise.withResolvers<void>();
+        tail = promise;
+        try {
+          await previous;
+          if (!controller.signal.aborted) await work(controller.signal);
+        } finally {
+          active = undefined;
+          resolve();
+        }
+      },
+    };
+  };
+}
+
+class Host {
+  readonly directory = archiveDirectory();
+  readonly archives = queue();
+  readonly positions = queue();
+}
+const hosts = new WeakMap<Database, Host>();
+
 export function createTracker(
   db: Database,
   store: Store,
   reports: (() => Record<string, Report[]>) | undefined,
   enabled: boolean,
 ) {
+  initTracks(db);
+  const { account } = store;
   const disabled = 'Automatic recording and archive downloads are disabled on the host.';
-  const directory = archiveDirectory();
-  const live = enabled && reports ? { reports, poll: createPositions(db) } : undefined;
-  let active: { cancel: AbortController; tokens: Set<string> } | undefined;
-  let polling = false;
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS track_paths (
-      id TEXT PRIMARY KEY, token TEXT NOT NULL, kind TEXT NOT NULL, signature TEXT NOT NULL,
-      summary TEXT NOT NULL, data TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS track_days (
-      id TEXT NOT NULL, date TEXT NOT NULL, token TEXT NOT NULL,
-      due INTEGER, progress TEXT, job TEXT NOT NULL, PRIMARY KEY (id, date)
-    );
-    CREATE INDEX IF NOT EXISTS track_schedule ON track_days (date, due);
-  `);
-  const refs = db.query<Ref, []>('SELECT id, token, kind, signature FROM track_paths');
-  const get = db.query<Ref & { data: string }, [string]>(
-    'SELECT id, token, kind, signature, data FROM track_paths WHERE id=?',
+  let host = hosts.get(db);
+  if (!host) {
+    host = new Host();
+    hosts.set(db, host);
+  }
+  const { directory } = host;
+  const archives = host.archives();
+  const positions = host.positions();
+  const live = enabled && reports ? { reports, poll: createPositions(db, account) } : undefined;
+  const tokens = new Set<string>();
+  let stopped = false;
+  const refs = db.query<Ref, [string]>('SELECT id, token, kind, signature FROM track_paths WHERE account=?');
+  const get = db.query<Ref & { data: string }, [string, string]>(
+    'SELECT id, token, kind, signature, data FROM track_paths WHERE account=? AND id=?',
   );
-  const current = db.query<{ token: string }, [string]>('SELECT token FROM track_paths WHERE id=?');
-  const days = db.query<{ job: string; progress: string | null }, [string]>(
-    'SELECT job, progress FROM track_days WHERE id=? ORDER BY date',
+  const current = db.query<{ token: string }, [string, string]>(
+    'SELECT token FROM track_paths WHERE account=? AND id=?',
   );
-  const dropDays = db.query('DELETE FROM track_days WHERE id=?');
-  const dropPath = db.query('DELETE FROM track_paths WHERE id=?');
-  const put = db.query('INSERT OR REPLACE INTO track_paths VALUES (?,?,?,?,?,?)');
-  const update = db.query('UPDATE track_paths SET summary=?, data=? WHERE id=? AND token=?');
-  const saveDay = db.query('INSERT OR REPLACE INTO track_days VALUES (?,?,?,?,?,?)');
-  const saveProgress = db.query('UPDATE track_days SET progress=? WHERE id=? AND date=? AND token=?');
+  const days = db.query<{ job: string; progress: string | null }, [string, string]>(
+    'SELECT job, progress FROM track_days WHERE account=? AND id=? ORDER BY date',
+  );
+  const dropDays = db.query('DELETE FROM track_days WHERE account=? AND id=?');
+  const dropPath = db.query('DELETE FROM track_paths WHERE account=? AND id=?');
+  const put = db.query('INSERT OR REPLACE INTO track_paths VALUES (?,?,?,?,?,?,?)');
+  const update = db.query('UPDATE track_paths SET summary=?, data=? WHERE account=? AND id=? AND token=?');
+  const saveDay = db.query('INSERT OR REPLACE INTO track_days VALUES (?,?,?,?,?,?,?)');
+  const saveProgress = db.query('UPDATE track_days SET progress=? WHERE account=? AND id=? AND date=? AND token=?');
 
   function remove(ref: Ref) {
-    dropDays.run(ref.id);
-    dropPath.run(ref.id);
-    if (active?.tokens.delete(ref.token) && !active.tokens.size) active.cancel.abort();
+    dropDays.run(account, ref.id);
+    dropPath.run(account, ref.id);
+    if (tokens.delete(ref.token) && !tokens.size) archives.cancel();
   }
 
   function saveJob(ref: Ref, { cursor, ...job }: Job) {
-    saveDay.run(ref.id, job.date, ref.token, job.due, cursor ? JSON.stringify(cursor) : null, JSON.stringify(job));
+    const progress = cursor ? JSON.stringify(cursor) : null;
+    saveDay.run(account, ref.id, job.date, ref.token, job.due, progress, JSON.stringify(job));
   }
 
   function jobs(id: string): Job[] {
     return days
-      .all(id)
+      .all(account, id)
       .map((row) => ({ ...JSON.parse(row.job), cursor: row.progress ? JSON.parse(row.progress) : undefined }));
   }
 
   function replace(f: Flight, data: RecordData, work: Job[] = []) {
-    const old = current.get(f.id);
+    const old = current.get(account, f.id);
     if (old) {
-      dropDays.run(f.id);
-      if (active?.tokens.delete(old.token) && !active.tokens.size) active.cancel.abort();
+      dropDays.run(account, f.id);
+      if (tokens.delete(old.token) && !tokens.size) archives.cancel();
     }
     const ref: Ref = { id: f.id, token: crypto.randomUUID(), kind: data.kind, signature: signature(f, data.kind) };
-    put.run(ref.id, ref.token, ref.kind, ref.signature, summary(data.info), JSON.stringify(data));
+    put.run(account, ref.id, ref.token, ref.kind, ref.signature, summary(data.info), JSON.stringify(data));
     for (const job of work) saveJob(ref, job);
     return ref;
   }
 
   function publish(ref: Ref, data: RecordData) {
-    update.run(summary(data.info), JSON.stringify(data), ref.id, ref.token);
+    update.run(summary(data.info), JSON.stringify(data), account, ref.id, ref.token);
   }
 
   function valid(ref: Ref, f: Flight | undefined): f is Flight {
     if (!f || signature(f, ref.kind) !== ref.signature) return false;
-    if (ref.kind === 'live' && f.source === 'flightaware') return false;
     if (ref.kind === 'archive') return f.outcome === 'flown';
     return ref.kind !== 'live' || !(f.outcome === 'canceled' || f.outcome === 'skipped');
   }
 
   const reconcile = db.transaction((flights: Map<string, Flight>) => {
     const existing = new Map<string, Ref>();
-    for (const ref of refs.all()) {
+    for (const ref of refs.all(account)) {
       if (valid(ref, flights.get(ref.id))) existing.set(ref.id, ref);
       else remove(ref);
     }
@@ -181,7 +235,7 @@ export function createTracker(
       const ref = existing.get(f.id);
       if (ref && ref.kind !== 'live') continue;
       if (ref) {
-        const record: RecordData = JSON.parse(get.get(f.id)!.data);
+        const record: RecordData = JSON.parse(get.get(account, f.id)!.data);
         const track = record.info.track;
         if (track?.paths.some((path) => path.length > 1 && path.some((p) => km(path[0], p) > 1))) {
           replace(f, {
@@ -195,75 +249,78 @@ export function createTracker(
     }
   });
 
-  async function record(flights: Map<string, Flight>, existing: Map<string, Ref>) {
+  async function record(flights: Map<string, Flight>, existing: Map<string, Ref>, signal: AbortSignal) {
     if (!live) return;
-    polling = true;
-    try {
-      const updates = live.reports();
-      for (const f of flights.values()) {
-        if (f.source === 'flightaware' || (f.outcome !== 'planned' && f.outcome !== 'review')) continue;
-        const old = existing.get(f.id);
-        if (old && old.kind !== 'live') continue;
-        const query = target(f, updates[f.id] ?? [], Date.now());
-        if (!old && !query) continue;
-        const saved = get.get(f.id);
-        const currentFlight = store.flight(f.id);
-        if (
-          old?.token !== saved?.token ||
-          !currentFlight ||
-          f.outcome !== currentFlight.outcome ||
-          signature(currentFlight, 'archive') !== signature(f, 'archive')
-        )
-          continue;
-        const data: RecordData = saved ? JSON.parse(saved.data) : { kind: 'live', info: { state: 'recording' } };
-        const track = data.info.track;
-        if (!query) {
-          if (!old) continue;
-          if (!track) remove(old);
-          else if (data.info.state === 'recording') {
-            data.info = { state: 'ready', track, message: 'Recording stopped. Last observed positions shown.' };
-            publish(old, data);
-          }
-          continue;
+    const updates = live.reports();
+    for (const f of flights.values()) {
+      if (f.source === 'flightaware' || (f.outcome !== 'planned' && f.outcome !== 'review')) continue;
+      const old = existing.get(f.id);
+      if (old && old.kind !== 'live') continue;
+      const query = target(f, updates[f.id] ?? [], Date.now());
+      if (!old && !query) continue;
+      const saved = get.get(account, f.id);
+      const currentFlight = store.flight(f.id);
+      if (
+        old?.token !== saved?.token ||
+        !currentFlight ||
+        f.source !== currentFlight.source ||
+        f.outcome !== currentFlight.outcome ||
+        signature(currentFlight, 'archive') !== signature(f, 'archive')
+      )
+        continue;
+      const data: RecordData = saved ? JSON.parse(saved.data) : { kind: 'live', info: { state: 'recording' } };
+      const track = data.info.track;
+      if (!query) {
+        if (!old) continue;
+        if (!track) remove(old);
+        else if (data.info.state === 'recording') {
+          data.info = { state: 'ready', track, message: 'Recording stopped. Last observed positions shown.' };
+          publish(old, data);
         }
-        const ref = old ?? replace(f, data);
-        if (typeof query === 'string') {
-          if (query !== data.info.message) {
-            data.info = { state: track ? 'recording' : 'missing', track, message: query };
-            publish(ref, data);
-          }
-          continue;
-        }
-        const last = track?.paths.at(-1)?.at(-1);
-        const previous: Fix | undefined = last?.[2] != null ? [last[0], last[1], last[2]] : undefined;
-        const result = await live.poll(f, query, previous, data.aircraft);
-        const fresh = store.flight(f.id);
-        if (!result || !valid(ref, fresh) || fresh.outcome !== 'planned' || current.get(f.id)?.token !== ref.token)
-          continue;
-        const latest = target(fresh, live.reports()[f.id] ?? [], Date.now());
-        if (
-          !latest ||
-          typeof latest === 'string' ||
-          latest.hex !== query.hex ||
-          latest.registration !== query.registration ||
-          latest.callSign !== query.callSign ||
-          latest.start !== query.start ||
-          latest.end !== query.end
-        )
-          continue;
-        if (typeof result === 'string') {
-          data.info = { state: track ? 'recording' : 'missing', message: result, track };
-        } else {
-          const paths = track?.paths ?? [[]];
-          paths[paths.length - 1].push(result.fix);
-          const recording = observed(paths, 'adsb.lol');
-          data.info = { state: 'recording', track: recording };
-          data.aircraft = result.aircraft;
-        }
-        publish(ref, data);
+        continue;
       }
-    } finally {
-      polling = false;
+      const ref = old ?? replace(f, data);
+      if (typeof query === 'string') {
+        if (query !== data.info.message) {
+          data.info = { state: track ? 'recording' : 'missing', track, message: query };
+          publish(ref, data);
+        }
+        continue;
+      }
+      const last = track?.paths.at(-1)?.at(-1);
+      const previous: Fix | undefined = last?.[2] != null ? [last[0], last[1], last[2]] : undefined;
+      const result = await live.poll(signal, f, query, previous, data.aircraft);
+      if (signal.aborted) return;
+      const fresh = store.flight(f.id);
+      if (
+        !result ||
+        !valid(ref, fresh) ||
+        fresh.source !== f.source ||
+        fresh.outcome !== 'planned' ||
+        current.get(account, f.id)?.token !== ref.token
+      )
+        continue;
+      const latest = target(fresh, live.reports()[f.id] ?? [], Date.now());
+      if (
+        !latest ||
+        typeof latest === 'string' ||
+        latest.hex !== query.hex ||
+        latest.registration !== query.registration ||
+        latest.callSign !== query.callSign ||
+        latest.start !== query.start ||
+        latest.end !== query.end
+      )
+        continue;
+      if (typeof result === 'string') {
+        data.info = { state: track ? 'recording' : 'missing', message: result, track };
+      } else {
+        const paths = track?.paths ?? [[]];
+        paths[paths.length - 1].push(result.fix);
+        const recording = observed(paths, 'adsb.lol');
+        data.info = { state: 'recording', track: recording };
+        data.aircraft = result.aircraft;
+      }
+      publish(ref, data);
     }
   }
 
@@ -271,7 +328,7 @@ export function createTracker(
   // token. Upload, skip, restore, or delete can supersede an in-flight fetch.
   function prune(batch: Map<Itinerary, Task>, legs: Map<Itinerary, Matches>) {
     for (const [plan, { ref }] of batch) {
-      if (valid(ref, store.flight(ref.id)) && current.get(ref.id)?.token === ref.token) continue;
+      if (valid(ref, store.flight(ref.id)) && current.get(account, ref.id)?.token === ref.token) continue;
       batch.delete(plan);
       legs.delete(plan);
     }
@@ -286,7 +343,7 @@ export function createTracker(
       if (task.saved !== key) {
         saveJob(ref, job);
         task.saved = key;
-      } else saveProgress.run(payload, ref.id, job.date, ref.token);
+      } else saveProgress.run(payload, account, ref.id, job.date, ref.token);
       publish(ref, {
         kind: 'archive',
         info: {
@@ -331,32 +388,26 @@ export function createTracker(
           all.map((j) => j.matches),
           incomplete,
         );
-        dropDays.run(ref.id);
+        dropDays.run(account, ref.id);
       }
       publish(ref, { kind: 'archive', info });
     }
   });
 
-  async function backfill() {
-    const next = db
-      .query<{ date: string }, [number]>(
-        `
-      SELECT date FROM track_days WHERE due <= ? ORDER BY progress IS NULL, date LIMIT 1
-    `,
-      )
-      .get(Date.now());
-    if (!next) return;
+  const nextDay = db.query<{ date: string }, [string, number]>(`
+    SELECT date FROM track_days WHERE account=? AND due <= ? ORDER BY progress IS NULL, date LIMIT 1
+  `);
+
+  async function backfill(date: string, signal: AbortSignal) {
     const batch = new Map<Itinerary, Task>();
     const legs = new Map<Itinerary, Matches>();
     const work = db
-      .query<Ref & { job: string; progress: string | null }, [string]>(
-        `
-      SELECT p.id, p.token, p.signature, p.kind, d.job, d.progress FROM track_days d
-      JOIN track_paths p ON d.id=p.id AND d.token=p.token WHERE d.date=? AND d.due IS NOT NULL
-    `,
-      )
-      .all(next.date);
-    const tokens = new Set<string>();
+      .query<Ref & { job: string; progress: string | null }, [string, string, number]>(`
+        SELECT p.id, p.token, p.signature, p.kind, d.job, d.progress FROM track_days d
+        JOIN track_paths p ON d.account=p.account AND d.id=p.id AND d.token=p.token
+        WHERE d.account=? AND d.date=? AND d.due <= ?
+      `)
+      .all(account, date, Date.now());
     for (const { job: raw, progress, ...ref } of work) {
       const f = store.flight(ref.id);
       if (!valid(ref, f)) continue;
@@ -368,12 +419,11 @@ export function createTracker(
       tokens.add(ref.token);
     }
     if (!batch.size) return;
-    const cancel = new AbortController();
-    active = { cancel, tokens };
     try {
       let status: 'done' | 'absent' | 'error' = 'absent';
       try {
-        const release = await directory(next.date, cancel.signal);
+        const release = await directory(date, signal);
+        if (signal.aborted) return;
         prune(batch, legs);
         if (!batch.size) return;
         if (release) {
@@ -394,32 +444,43 @@ export function createTracker(
             legs.set(plan, job.matches);
           }
           const save = () => {
+            signal.throwIfAborted();
             prune(batch, legs);
             if (!batch.size) throw new Error('Archive request superseded.');
             checkpoint(batch, cursor);
           };
           save();
-          await scan(parts(release.urls, cursor, cancel.signal), next.date, cursor, legs, save);
+          await scan(parts(release.urls, cursor, signal), date, cursor, legs, save);
           status = 'done';
         }
       } catch (error) {
-        if (cancel.signal.aborted) return;
         if (error instanceof Error && error.name === 'SQLiteError') throw error;
         status = 'error';
       }
+      if (signal.aborted) return;
       prune(batch, legs);
       settle(batch, status);
     } finally {
-      active = undefined;
+      tokens.clear();
     }
   }
 
+  function cancel() {
+    positions.cancel();
+    archives.cancel();
+  }
+
   async function tick() {
+    if (stopped) return;
     const flights = new Map(store.flights().map((f) => [f.id, f]));
     const existing = reconcile(flights);
-    if (!enabled) return;
+    if (!enabled || !flights.size) return;
     prepare(flights, existing);
-    await Promise.all([!polling && record(flights, existing), !active && backfill()]);
+    const next = !archives.busy && nextDay.get(account, Date.now());
+    await Promise.all([
+      live && positions.run((signal) => record(flights, existing, signal)),
+      next && archives.run((signal) => backfill(next.date, signal)),
+    ]);
   }
 
   type Display = TrackInfo & { remoteDisabled?: true };
@@ -442,21 +503,25 @@ export function createTracker(
     return info;
   }
 
-  const detail = db.query<Ref & { summary: string }, [string]>(
-    'SELECT id, token, kind, signature, summary FROM track_paths WHERE id=?',
+  const detail = db.query<Ref & { summary: string }, [string, string]>(
+    'SELECT id, token, kind, signature, summary FROM track_paths WHERE account=? AND id=?',
   );
   function read(id: string) {
     const f = store.flight(id);
     if (!f) throw new Error('Flight not found.');
-    const row = detail.get(id);
+    const row = detail.get(account, id);
     return display(f, row && valid(row, f) ? JSON.parse(row.summary) : undefined);
   }
 
-  function list(): Record<string, TrackInfo> {
-    const flights = new Map(store.flights().map((f) => [f.id, f]));
+  function list(items = store.flights()): Record<string, TrackInfo> {
+    const flights = new Map<string, Flight>();
+    for (const flight of items) flights.set(flight.id, flight);
     reconcile(flights);
     const result: Record<string, TrackInfo> = {};
-    for (const row of db.query<{ id: string; summary: string }, []>('SELECT id, summary FROM track_paths').all()) {
+    const summaries = db.query<{ id: string; summary: string }, [string]>(
+      'SELECT id, summary FROM track_paths WHERE account=?',
+    );
+    for (const row of summaries.all(account)) {
       result[row.id] = JSON.parse(row.summary);
     }
     for (const f of flights.values()) {
@@ -472,7 +537,7 @@ export function createTracker(
     const request = action.safeParse(input);
     if (!request.success) throw new Error('Invalid track action. Choose a GPX or KML file up to 8 MiB.');
     const body = request.data;
-    const previous = get.get(id);
+    const previous = get.get(account, id);
     if (body.action === 'upload') {
       replace(f, { kind: 'owner', info: attachment(f, body.xml) });
     } else if (body.action === 'skip') {
@@ -502,7 +567,9 @@ export function createTracker(
 
   function backup(flights = store.flights()) {
     reconcile(new Map(flights.map((f) => [f.id, f])));
-    const rows = db.query<{ id: string; data: string }, []>('SELECT id, data FROM track_paths').all();
+    const rows = db.query<{ id: string; data: string }, [string]>(
+      'SELECT id, data FROM track_paths WHERE account=?',
+    ).all(account);
     return {
       version: 1,
       records: rows.map((row) => ({ id: row.id, ...JSON.parse(row.data), days: jobs(row.id) })),
@@ -512,16 +579,16 @@ export function createTracker(
   // Use the full observations, not the sampled offline copy. Leave owner choices
   // and unresolved candidate keys intact, and never requeue an archive download.
   const reviewSaved = db.transaction(() => {
-    const reviews = db.query<Ref, []>(`
+    const reviews = db.query<Ref, [string]>(`
       SELECT id, token, kind, signature FROM track_paths
-      WHERE kind='archive' AND json_extract(summary, '$.state')='review'
+      WHERE account=? AND kind='archive' AND json_extract(summary, '$.state')='review'
     `);
-    for (const ref of reviews.all()) {
+    for (const ref of reviews.all(account)) {
       const flight = store.flight(ref.id);
       if (!valid(ref, flight)) continue;
       const plan = itinerary(flight);
       if (!plan) continue;
-      const saved: RecordData = JSON.parse(get.get(ref.id)!.data);
+      const saved: RecordData = JSON.parse(get.get(account, ref.id)!.data);
       const info = reconsider(plan, saved.info);
       if (info) publish(ref, { kind: 'archive', info });
     }
@@ -531,8 +598,9 @@ export function createTracker(
   const restore = db.transaction((input: unknown) => {
     const flights = new Map(store.flights().map((f) => [f.id, f]));
     const records = restored(input, flights);
-    active?.cancel.abort();
-    db.exec('DELETE FROM track_days; DELETE FROM track_paths');
+    cancel();
+    db.query('DELETE FROM track_days WHERE account=?').run(account);
+    db.query('DELETE FROM track_paths WHERE account=?').run(account);
     for (const { id, days, ...data } of records) replace(flights.get(id)!, data, days);
     if (enabled) reviewSaved();
     // The IP's rolling quota belongs to this host and must survive a restore.
@@ -540,6 +608,10 @@ export function createTracker(
 
   return {
     tick,
+    stop() {
+      stopped = true;
+      cancel();
+    },
     list,
     read,
     async change(id: string, input: unknown) {

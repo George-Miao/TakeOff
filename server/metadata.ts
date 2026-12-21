@@ -11,11 +11,11 @@ const previews = new Map<string, typeof app>([
   [paths.trip, { title: 'TakeOff - Shared trip', description: 'Follow a shared itinerary with flight times, connections and live updates.' }],
 ]);
 
-// Only public entry points get distinct previews. Never use a request URL, flight ID or owner data.
-export function renderPage(shell: string, origin: string, path: string) {
+// Only validated profile paths retain their handle. Never include a flight ID or trip token.
+export function renderPage(shell: string, origin: string, path: string, pathname = path) {
   const preview = previews.get(path);
   const { title, description } = preview ?? app;
-  const canonical = Bun.escapeHTML(origin + (preview ? path : '/'));
+  const canonical = Bun.escapeHTML(origin + (path === paths.trip ? paths.trip : preview ? pathname : '/'));
   const image = `${origin}/preview.png`;
   const alt = 'TakeOff above a plane climbing over mountains at sunset.';
   const schema = {

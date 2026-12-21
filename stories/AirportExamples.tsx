@@ -61,7 +61,7 @@ function EditorExamples() {
 
 // Slider changes only affect CSS. Keep the globe, open menus and edits alive while tuning.
 export const AirportExamples = memo(function AirportExamples() {
-  const { flights, conflicts, resolve, sync, save } = useFlights();
+  const { flights, conflicts, resolve, sync, save } = useFlights(overview);
   const [selected, select] = useState<string>();
   const [editing, edit] = useState<Flight>();
   const detail = flights.find((flight) => flight.id === selected);

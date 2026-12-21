@@ -191,6 +191,7 @@ test('manual checks respect the FlightAware window across DST and leave regional
   expect(canRefresh({ ...flight, source: 'aerodatabox' }, 'FlightAware', opens)).toBe(false);
   expect(canRefresh({ ...flight, outcome: 'flown' }, 'FlightAware', opens)).toBe(false);
   expect(canRefresh(unnumbered, 'AeroDataBox', opens - 1)).toBe(true);
+  expect(canRefresh(flight, 'None', opens)).toBe(false);
   expect(board(opens - 1)).not.toContain('FlightAware');
   expect(board(opens)).not.toContain('FlightAware');
 });

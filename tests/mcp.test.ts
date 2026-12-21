@@ -18,7 +18,7 @@ test('MCP requires its own header on every request; only the signed-in owner can
   expect((await handle(request('/mcp', {}, { authorization, origin: 'https://other.invalid' }))).status).toBe(403);
   for (const req of [
     request('/mcp', {}, { cookie }),
-    request('/mcp', {}, { authorization: `Bearer ${config.password}` }),
+    request('/mcp', {}, { authorization: `Bearer ${config.oidc.clientSecret}` }),
     request(`/mcp?token=${token}`, {}),
     request('/mcp', {}, { authorization: `Basic ${token}` }),
   ]) {
@@ -43,7 +43,7 @@ test('MCP requires its own header on every request; only the signed-in owner can
   expect(tools.find((tool) => tool.name === 'list_flights')?.annotations?.readOnlyHint).toBe(true);
   expect(tools.every((tool) => tool.description && tool.inputSchema.type === 'object')).toBe(true);
   await client.close();
-  const changed = createApp(db, { ...config, password: 'changed test password' });
+  const changed = createApp(db, { ...config, oidc: { ...config.oidc, sub: 'another-user' } });
   expect((await changed.handle(request('/mcp', {}, { authorization }))).status).toBe(401);
 });
 
@@ -64,7 +64,8 @@ test('reviewed imports respect choices, detect changes, and reach devices withou
   const input = { csv, choices: [{ row: 3, choice: 'add' }] };
   const initial = review.parse((await call('preview_import', input)).structuredContent);
   expect(initial.included).toBe(2);
-  expect((await call('update_settings', { showTrips: true, delayMinutes: 45 })).structuredContent).toMatchObject({
+  expect((await call('update_settings', { showTrips: true })).isError).toBe(true);
+  expect((await call('update_settings', { handle: 'skies', showTrips: true, delayMinutes: 45 })).structuredContent).toMatchObject({
     settings: { showTrips: true, showStats: false, delayMinutes: 45 },
   });
   expect((await call('import_flights', { ...input, review: initial.review })).isError).toBe(true);
@@ -78,7 +79,7 @@ test('reviewed imports respect choices, detect changes, and reach devices withou
   });
   expect((await call('preview_import', input)).structuredContent).toMatchObject({ included: 0 });
   const view = (await call('get_public_profile')).structuredContent;
-  expect(view).toEqual({ profile: await (await handle(request('/api/profile'))).json() });
+  expect(view).toEqual({ profile: await (await handle(request('/api/profile/skies'))).json() });
   expect(JSON.stringify(view)).not.toMatch(/private booking|personal note|KE84|JL913/);
   const backup = backupSchema.parse(await (await owner('/api/backup')).json());
   const { id } = backup.flights.find((flight) => flight.number === 'JL913')!;
@@ -115,7 +116,7 @@ test('MCP paths and backups round-trip through the app, with private restore and
   const flight: Flight = { id, from: 'SFO', to: 'LAX', number: 'AA123', date: '2024-02-20', outcome: 'flown', source: 'manual', hidden: true };
   const original = backupSchema.parse(await (await owner('/api/backup')).json());
   await owner('/api/restore', { ...original, flights: [flight] });
-  await owner('/api/settings', { showStats: true });
+  await owner('/api/settings', { handle: 'skies', showStats: true });
   const xml = '<kml><LineString><coordinates>-122.38,37.62 -118.41,33.94</coordinates></LineString></kml>';
   expect((await call('change_track', { id, change: { action: 'upload', xml } })).structuredContent).toMatchObject({
     info: { state: 'ready', track: { source: 'KML' } },
@@ -143,7 +144,7 @@ test('MCP paths and backups round-trip through the app, with private restore and
 
 test('one stale flight rolls back all direct edits, including deletions', () => {
   using db = new Database(':memory:', { strict: true });
-  const store = createStore(db);
+  const store = createStore(db, 'test');
   const first: Flight = { id: crypto.randomUUID(), from: 'HND', to: 'ICN', date: '2025-01-01', number: 'KE1', outcome: 'flown', source: 'manual' };
   const second = { ...first, id: crypto.randomUUID(), number: 'KE2' };
   store.replace([first, second]);

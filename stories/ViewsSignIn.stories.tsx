@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
-import { http, HttpResponse } from 'msw';
+import { http } from 'msw';
 import { paths } from '@shared/navigation';
 import { Owner } from '@/pages/Owner';
 import { SignIn } from '@/pages/SignIn';
@@ -16,56 +16,26 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-function methods(password: boolean, oidc: boolean): Story {
-  return { parameters: { msw: { handlers: [http.get('/api/login', () => HttpResponse.json({ password, oidc }))] } } };
-}
-
-async function submit(canvasElement: HTMLElement) {
-  const canvas = within(canvasElement);
-  await userEvent.type(await canvas.findByLabelText('Owner password'), 'demo');
-  await userEvent.click(canvas.getByRole('button', { name: 'Sign in' }));
-}
-
 async function startOidc(canvasElement: HTMLElement) {
   await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Continue with OIDC' }));
 }
 
-const OpenIdOnly = methods(false, true);
-
 const examples = {
-  PasswordAndOpenId: {},
-  PasswordOnly: methods(true, false),
-  OpenIdOnly,
+  OpenIdOnly: {
+    async play({ canvasElement }) {
+      await visible(await within(canvasElement).findByRole('button', { name: 'Continue with OIDC' }));
+    },
+  },
   OnPhone: { globals: phone },
+  OpenIdOnSmallPhone: { globals: narrow },
   UnencryptedConnection: scene({ secure: false }),
-  OpenIdOnSmallPhone: { ...OpenIdOnly, globals: narrow },
-  DiscoveringMethods: { parameters: { msw: { handlers: [http.get('/api/login', pending)] } } },
-  CannotConnect: {
-    parameters: { msw: { handlers: [http.get('/api/login', () => failure('Connection failed.'))] } },
-    async play({ canvasElement }) {
-      await visible(await within(canvasElement).findByRole('button', { name: 'Retry' }));
-    },
-  },
-  SigningIn: {
-    parameters: { msw: { handlers: [http.post('/api/login', pending)] } },
-    play: ({ canvasElement }) => submit(canvasElement),
-  },
-  IncorrectPassword: {
-    parameters: { msw: { handlers: [http.post('/api/login', () => failure('Incorrect password.', 401))] } },
-    async play({ canvasElement }) {
-      await submit(canvasElement);
-      await expect(await within(canvasElement).findByRole('alert')).toHaveTextContent('Incorrect password.');
-    },
-  },
-  SignedIn: {
-    async play({ canvasElement }) {
-      await submit(canvasElement);
-      await visible(await within(canvasElement).findByRole('heading', { name: 'Next trip' }));
-    },
-  },
+  Offline: scene({ online: false }),
   ConnectingToIdentityProvider: {
     parameters: { msw: { handlers: [http.post('/api/oidc/start', pending)] } },
-    play: ({ canvasElement }) => startOidc(canvasElement),
+    async play({ canvasElement }) {
+      await startOidc(canvasElement);
+      await expect(await within(canvasElement).findByRole('button', { name: 'Connecting...' })).toBeDisabled();
+    },
   },
   UnreachableIdentityProvider: {
     async play({ canvasElement }) {
@@ -73,9 +43,14 @@ const examples = {
       await expect(await within(canvasElement).findByRole('alert')).toHaveTextContent('Cannot reach the identity provider.');
     },
   },
-  OpenIdReturned: scene({}, `${paths.logbook}?oidc=success`),
+  OpenIdReturned: {
+    ...scene({ device: 'saved' }, `${paths.logbook}?oidc=success`),
+    async play({ canvasElement }) {
+      await visible(await within(canvasElement).findByRole('region', { name: 'Logbook entries' }));
+    },
+  },
   OpenIdRejected: scene({}, `${paths.flights}?oidc=error`),
-  OpenIdLogbookUnavailable: scene({ sync: 'failed' }, `${paths.flights}?oidc=success`),
+  OpenIdLogbookUnavailable: scene({ device: 'saved', sync: 'failed' }, `${paths.flights}?oidc=success`),
   StorageBlocked: scene({ device: 'blocked' }),
   ExpiredSession: {
     parameters: { session: { device: 'saved' }, msw: { handlers: [http.get('/api/overview', () => failure('Session expired.', 401))] } },

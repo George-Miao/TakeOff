@@ -1,6 +1,15 @@
 import { expect, test } from 'bun:test';
 import { matchPath } from 'react-router';
-import { flightPath, flightRoute, isOwnerPage, publicPage } from '../shared/navigation';
+import { flightPath, flightRoute, isOwnerPage, profilePath, publicPage } from '../shared/navigation';
+
+test('a public profile is handle-specific and never a legacy global or nested private path', () => {
+  expect(profilePath('Air_Miles-1', true)).toBe('/profile/air_miles-1/logbook');
+  expect(publicPage('/profile/Air_Miles-1')).toBe('/profile');
+  expect(publicPage('/profile/sky/logbook')).toBe('/profile/logbook');
+  for (const path of ['/profile', '/profile/logbook', '/profile/LOGBOOK', '/profile/ab', '/profile/fly/settings', '/profile/%2Fme']) {
+    expect(publicPage(path)).toBeUndefined();
+  }
+});
 
 test('a flight notification opens the same record online or from the offline shell', () => {
   const id = '0203bc56-7d56-4211-9cb1-1fb01102b4ef';

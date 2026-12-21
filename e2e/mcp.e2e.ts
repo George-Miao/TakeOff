@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { test } from './fixtures';
+import { signIn, test } from './fixtures';
 
 // Neither the one-time reveal nor the authorization header belongs in test artifacts.
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
@@ -21,7 +21,9 @@ async function checkAccess(url: string, token: string, status: 200 | 401) {
   if (status === 200) expect(/"protocolVersion"\s*:\s*"2025-11-25"/.test(body)).toBe(true);
 }
 
-test('MCP tokens are shown once and rotate or revoke only after confirmation', async ({ owner }) => {
+test('MCP tokens are shown once and rotate or revoke only for the confirming account', async ({
+  owner, identity, page,
+}) => {
   const url = new URL('/mcp', owner.url()).href;
   const settings = owner.getByRole('link', { name: 'Settings' });
   const button = (name: string) => owner.getByRole('button', { name, exact: true });
@@ -61,6 +63,14 @@ test('MCP tokens are shown once and rotate or revoke only after confirmation', a
   const status = await owner.request.get('/api/mcp/token');
   expect(Object.hasOwn(await status.json(), 'token')).toBe(false);
 
+  identity.subject = 'another-traveler';
+  await page.goto('/settings');
+  await signIn(page);
+  await page.getByRole('button', { name: 'Generate token' }).click();
+  const other = await page.getByRole('textbox', { name: 'Bearer token' }).inputValue();
+  await checkAccess(url, other, 200);
+  expect((await (await page.request.get('/api/backup')).json()).flights).toEqual([]);
+
   await button('Rotate token').click();
   await expect(owner.getByRole('alert')).toContainText('immediately');
   await button('Cancel').click();
@@ -80,4 +90,5 @@ test('MCP tokens are shown once and rotate or revoke only after confirmation', a
   await button('Confirm revocation').click();
   await expect(button('Generate token')).toBeVisible();
   await checkAccess(url, replacement, 401);
+  await checkAccess(url, other, 200);
 });

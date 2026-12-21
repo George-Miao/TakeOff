@@ -2,7 +2,8 @@ import type { Database } from 'bun:sqlite';
 import { z } from 'zod';
 import { avatarSize, checkFrequency, defaults, flightSchema, settingsSchema, type Settings } from '../shared/model';
 import type { Overview } from '../shared/http';
-import { createStore } from './store';
+import type { Store } from './store';
+import type { createSources } from './sources';
 import type { Providers } from './provider';
 import { createMonitor } from './monitor';
 import { createTracker } from './tracks';
@@ -29,74 +30,108 @@ export const settingsPatch = settingsInput.extend({ checkFrequency }).partial().
 export const backupSchema = z.object({
   version: z.literal(1),
   flights: z.array(flightSchema),
-  settings: settingsInput,
+  settings: settingsInput.omit({ handle: true }),
   tracks: z.unknown(),
 }).refine(({ flights }) => new Set(flights.map((f) => f.id)).size === flights.length, 'Backup contains duplicate IDs.');
 
-export function createActions(db: Database, providers: Providers, name: string, contact?: string) {
-  db.run('CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY CHECK (id=1), value TEXT NOT NULL)');
-  const saved = db.query<{ value: string }, []>('SELECT value FROM preferences').get();
-  let settings = saved ? settingsSchema.parse(JSON.parse(saved.value)) : defaults;
+export class HandleConflict extends Error {}
+
+export function createActions(
+  db: Database,
+  store: Store,
+  sources: ReturnType<typeof createSources>,
+  legacy: boolean,
+  contact?: string,
+  initial?: Providers,
+) {
+  const { account } = store;
+  const saved = db.query<{ value: string | null; handle: string | null }, [string]>(`
+    SELECT value, handle FROM accounts LEFT JOIN preferences ON account=id WHERE id=?
+  `).get(account)!;
+  let settings: Settings = {
+    ...(saved.value ? settingsSchema.parse(JSON.parse(saved.value)) : defaults),
+    handle: saved.handle ?? undefined,
+  };
   function persist(next: Settings) {
-    db.run('INSERT OR REPLACE INTO preferences VALUES (1, ?)', [JSON.stringify(next)]);
+    const { handle, ...preferences } = next;
+    if ((next.showTrips || next.showStats) && !handle) throw new Error('Choose a handle before publishing.');
+    if (handle && handle !== settings.handle) {
+      const reserved = db.query<{ account: string }, [string]>('SELECT account FROM handles WHERE handle=?').get(handle);
+      if (reserved && reserved.account !== account) throw new HandleConflict('That handle is already taken.');
+      if (!reserved) db.run('INSERT INTO handles VALUES (?, ?)', [handle, account]);
+      db.run('UPDATE accounts SET handle=? WHERE id=?', [handle, account]);
+    }
+    db.run('INSERT OR REPLACE INTO preferences VALUES (?, ?)', [account, JSON.stringify(preferences)]);
     settings = next;
     return settings;
   }
-  const store = createStore(db);
-  const monitor = createMonitor(db, store, providers, () => settings, contact);
   const tracksEnabled = process.env.TRACKS_ENABLED?.trim().toLowerCase() !== 'false';
-  // FlightAware is the sole live feed when configured. Archives don't need live reports.
-  const liveReports = providers.name === 'FlightAware' ? undefined : monitor.reports;
-  const tracker = createTracker(db, store, liveReports, tracksEnabled);
+  function connect(providers: Providers) {
+    const monitor = createMonitor(db, store, providers, () => settings, contact);
+    const reports = providers.name === 'FlightAware' ? undefined : monitor.reports;
+    const tracker = createTracker(db, store, reports, tracksEnabled);
+    return { providers, monitor, tracker };
+  }
+  let { providers, monitor, tracker } = connect(initial ?? sources.current());
   const restore = db.transaction((data: z.infer<typeof backupSchema>) => {
     store.replace(data.flights);
     tracker.restore(data.tracks);
     monitor.clear();
-    // Restore never silently publishes a different person's trip history.
-    persist({ ...data.settings, showTrips: false, showStats: false });
+    // A backup cannot publish data or claim, change or release an account's handle.
+    persist({ ...data.settings, handle: settings.handle, showTrips: false, showStats: false });
   });
 
   return {
     store,
-    monitor,
-    tracker,
+    get monitor() { return monitor; },
+    get tracker() { return tracker; },
     restore,
+    changeSource(input: unknown) {
+      return sources.change(input, {
+        async stop() {
+          tracker.stop();
+          await monitor.stop();
+        },
+        restart() {
+          ({ providers, monitor, tracker } = connect(sources.current()));
+        },
+        setFrequency(checkFrequency) {
+          persist({ ...settings, checkFrequency });
+        },
+      });
+    },
     backup() {
       const flights = store.flights();
-      return { version: 1, settings, flights, tracks: tracker.backup(flights) };
+      const { handle, ...preferences } = settings;
+      return { version: 1, settings: preferences, flights, tracks: tracker.backup(flights) };
     },
     get settings() {
       return settings;
     },
     publicProfile() {
-      return profile(name, settings, store.flights(), monitor.reports());
+      return settings.handle ? profile('', settings, store.flights(), monitor.reports()) : null;
     },
     sharedTrip(token: string) {
       const legs = store.links.read(token);
       return legs && {
-        ...publicIdentity(name, settings),
+        ...publicIdentity('', settings),
         trips: [publicTrip(legs, monitor.reports(), 'link')],
         publicKey: legs.some((leg) => leg.outcome === 'planned') ? monitor.tripPush.publicKey || undefined : undefined,
       };
     },
-    info(): Omit<Overview, 'reports' | 'tracks'> {
+    info(flights = store.flights()): Omit<Overview, 'reports' | 'tracks'> {
+      const usage = providers.primary.usage();
       return {
-        name,
+        account, legacy, name: '', sources: sources.info(flights),
         contact: providers.name === 'AeroDataBox' ? contact : undefined,
         settings,
         health: monitor.health(),
-        usage: {
-          ...providers.primary.usage(),
-          ...(providers.name === 'FlightAware'
-            ? { provider: providers.name }
-            : { provider: providers.name, ...providers.regional.usage() }),
-        },
+        usage: providers.name === 'FlightAware'
+          ? { ...usage, provider: providers.name }
+          : { ...usage, provider: usage.enabled ? providers.name : 'None', ...providers.regional.usage() },
       };
     },
-    updateSettings(patch: Partial<Settings>) {
-      // Changing an alert on a stale device must not re-enable public sharing.
-      return persist({ ...settings, ...patch });
-    },
+    updateSettings: db.transaction((patch: Partial<Settings>) => persist({ ...settings, ...patch })).immediate,
     tick() {
       void monitor.tick().catch(() => console.error('Monitoring cycle failed.'));
       if (tracksEnabled) {

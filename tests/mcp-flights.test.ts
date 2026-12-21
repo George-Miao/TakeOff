@@ -129,9 +129,9 @@ test('MCP merges whole trips, rejects stale disclosure and only unhides the sele
       }))
     }
   });
-  await api('settings', { showTrips: true });
+  await api('settings', { handle: 'skies', showTrips: true });
   await expect(call('edit_trip', { ...ref(pair), hidden: false })).rejects.toThrow('changed');
-  expect(await (await api('profile')).json()).toMatchObject({ trips: [] });
+  expect(await (await api('profile/skies')).json()).toMatchObject({ trips: [] });
   const selected = await call<Saved>('get_flight', { id: middle.flight.id });
   const detached = await call<Saved>('edit_trip', {
     ...ref(selected), detach: true, hidden: false, muted: false,
@@ -150,7 +150,7 @@ test('MCP merges whole trips, rejects stale disclosure and only unhides the sele
   const tail = await call<Saved>('get_flight', { id: last.flight.id });
   expect(tail.flight.tripId).toBeUndefined();
   expect(tail.flight).toMatchObject({ hidden: true, muted: true });
-  expect(await (await api('profile')).json()).toMatchObject({ trips: [[{ from: 'NRT', to: 'LAX' }]] });
+  expect(await (await api('profile/skies')).json()).toMatchObject({ trips: [[{ from: 'NRT', to: 'LAX' }]] });
 });
 
 test('deleting the only hidden leg of a synced trip keeps the remaining flight private', async () => {
@@ -165,9 +165,9 @@ test('deleting the only hidden leg of a synced trip keeps the remaining flight p
     generation, cursor: 0,
     batch: { device: crypto.randomUUID(), sequence: 1, edits: [{ id, mine: first }, { id: last.id, mine: last }] },
   });
-  await api('settings', { showTrips: true });
+  await api('settings', { handle: 'skies', showTrips: true });
   await call('delete_flight', ref(await call<Saved>('get_flight', { id })));
-  expect(await (await api('profile')).json()).toMatchObject({ trips: [] });
+  expect(await (await api('profile/skies')).json()).toMatchObject({ trips: [] });
   expect(await call('get_flight', { id: last.id })).toMatchObject({ flight: { hidden: true } });
 });
 
@@ -185,7 +185,7 @@ test('MCP saves a selected provider match without another lookup and keeps live 
         }]
       });
     },
-  });
+  }, 'test');
   await using session = await connect(db, { name: 'FlightAware', primary });
   const { call, sync } = session;
   await expect(call('search_flights', { query: { date, from: 'TPE' } })).rejects.toThrow();

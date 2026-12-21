@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import webpush from 'web-push';
 import { createAero } from '../server/provider/aerodatabox';
 import { createFlightAware } from '../server/provider/flightaware';
@@ -12,7 +12,7 @@ import { createObservations } from '../server/monitor/observations';
 import { outcome, rank, timing } from '../server/monitor/plan';
 import { createPush } from '../server/monitor/push';
 import { profile } from '../server/profile';
-import { createStore } from '../server/store';
+import { createStore, type Store } from '../server/store';
 import { publishable, resolve } from '../shared/live';
 import { checkFrequency, defaults, type Flight, type Report, type Settings } from '../shared/model';
 import { estimatedRequests } from '../shared/status-checks';
@@ -183,7 +183,7 @@ test('estimates match the actual checks through arrival for each provider and fr
 
 test('a flight override wins over changing defaults without resetting its last check', async () => {
   using db = new Database(':memory:', { strict: true });
-  const store = createStore(db);
+  const store = createStore(db, 'test');
   const departure = iso(now + 36 * hour);
   const leg = { ...flight, departure, arrival: iso(now + 39 * hour), date: localParts(departure, flight.from).date };
   store.replace([leg, { ...leg, id: crypto.randomUUID(), number: 'BR8', checkFrequency: 'high' }]);
@@ -194,7 +194,7 @@ test('a flight override wins over changing defaults without resetting its last c
       calls.push(new URL(url).pathname.split('/').at(-1)!);
       return Response.json({ flights: [] });
     },
-  });
+  }, store.account);
   const preferences: Settings = { ...defaults, checkFrequency: 'low' };
   const monitor = createMonitor(db, store, { name: 'FlightAware', primary }, () => preferences);
   await monitor.tick();
@@ -240,9 +240,9 @@ test('number subscriptions survive restart, authenticate the matching callback a
       callback = JSON.parse(String(init.body)).url;
       return Response.json({ id: remote });
     },
-  });
+  }, 'test');
   const wanted = new Set(['BR7']);
-  const hooks = createHooks(db, aero, host);
+  const hooks = createHooks(db, aero, 'test', host);
   await hooks.reconcile(wanted, 8, now);
   expect(aero.usage().used).toBe(2);
   const secret = callback.slice(`${host}/api/webhook/`.length);
@@ -253,7 +253,7 @@ test('number subscriptions survive restart, authenticate the matching callback a
   expect(
     hooks.authenticate(secret, { subscription: { ...body.subscription, id: crypto.randomUUID() } }),
   ).toBeUndefined();
-  const resumed = createHooks(db, aero, host);
+  const resumed = createHooks(db, aero, 'test', host);
   await resumed.reconcile(wanted, 8, now + minute);
   expect(methods.filter((m) => m.startsWith('POST /subscriptions/webhook'))).toHaveLength(1);
   await resumed.reconcile(new Set(), 0, now + 2 * minute);
@@ -261,9 +261,123 @@ test('number subscriptions survive restart, authenticate the matching callback a
   expect(resumed.authenticate(secret, body)).toBeUndefined();
 });
 
+function alertMonitor(
+  db: Database,
+  store: Store,
+  send: (url: string, init: RequestInit) => Promise<Response>,
+) {
+  let time = now;
+  const primary = createAero(db, {
+    key: 'shared-key',
+    limit: 400,
+    now: () => time,
+    sleep: async (ms) => { time += ms; },
+    send,
+  }, store.account);
+  const regional = {
+    usage: () => ({ china: false, chinaCalls: 0, japan: false }),
+    refresh: async () => [],
+  };
+  const original = process.env.PUBLIC_URL;
+  try {
+    process.env.PUBLIC_URL = 'https://example.invalid';
+    return createMonitor(db, store, { name: 'AeroDataBox', primary, regional }, () => defaults);
+  } finally {
+    if (original === undefined) delete process.env.PUBLIC_URL;
+    else process.env.PUBLIC_URL = original;
+  }
+}
+
+test('identical legs and number alerts stay with their account across delivery, restart and a provider change', async () => {
+  using db = new Database(':memory:', { strict: true });
+  const leg = { ...flight, date: localParts(iso(now), flight.from).date };
+  const retired: string[] = [];
+  const remote = crypto.randomUUID();
+  async function traveler(account: string) {
+    const store = createStore(db, account);
+    store.replace([leg]);
+    let secret = '';
+    const monitor = alertMonitor(db, store, async (url, init) => {
+      if (init.method === 'DELETE') {
+        retired.push(account);
+        return new Response(null, { status: 204 });
+      }
+      if (init.method === 'POST') {
+        secret = new URL(JSON.parse(String(init.body)).url).pathname.split('/').at(-1)!;
+        return Response.json({ id: remote });
+      }
+      if (url.endsWith('/balance')) return Response.json({ creditsRemaining: 10 });
+      return Response.json([]);
+    });
+    await monitor.tick();
+    return { store, monitor, secret };
+  }
+  const a = await traveler('a');
+  const b = await traveler('b');
+  const event = (gate: string) => ({
+    id: crypto.randomUUID(),
+    timestampUtc: iso(now),
+    deliveryAttempt: { seqNo: 1, costCredits: 1, timestampUtc: iso(now) },
+    subscription: { id: remote, subject: { type: 'FlightByNumber', id: 'BR7' } },
+    flights: [{
+      number: 'BR7', status: 'Boarding', lastUpdatedUtc: iso(now),
+      departure: { airport: { iata: flight.from }, scheduledTime: { utc: flight.departure }, gate },
+      arrival: { airport: { iata: flight.to } },
+    }],
+  });
+  expect(await b.monitor.webhook(a.secret, event('A1'))).toBeFalse();
+  expect(await a.monitor.webhook(a.secret, event('A1'))).toBeTrue();
+  expect(b.monitor.reports()).toEqual({});
+  expect(await b.monitor.webhook(b.secret, event('B2'))).toBeTrue();
+  const restored = (store: Store) => createObservations(db, store, () => defaults, 'AeroDataBox').reports();
+  expect(restored(a.store)[flight.id][0].gate).toBe('A1');
+  expect(restored(b.store)[flight.id][0].gate).toBe('B2');
+
+  await a.monitor.stop();
+  expect(retired).toEqual(['a']);
+  expect(restored(a.store)).toEqual({});
+  expect(restored(b.store)[flight.id][0].gate).toBe('B2');
+  expect(await a.monitor.webhook(a.secret, event('A2'))).toBeFalse();
+  expect(await b.monitor.webhook(b.secret, event('B3'))).toBeTrue();
+});
+
+test('a source change drains a pending alert creation and retries failed retirement with the old key', async () => {
+  using db = new Database(':memory:', { strict: true });
+  const store = createStore(db, 'test');
+  store.replace([flight, { ...flight, id: crypto.randomUUID(), number: 'BR8' }]);
+  const remote = crypto.randomUUID();
+  const started = Promise.withResolvers<void>();
+  const response = Promise.withResolvers<Response>();
+  const requests: string[] = [];
+  let fail = true;
+  async function send(url: string, init: RequestInit) {
+    requests.push(`${init.method} ${new URL(url).pathname}`);
+    if (init.method === 'POST') {
+      started.resolve();
+      return response.promise;
+    }
+    return new Response(null, { status: fail ? 503 : 204 });
+  }
+  const monitor = alertMonitor(db, store, send);
+  const tick = monitor.tick();
+  await started.promise;
+  const stopped = monitor.stop();
+  response.resolve(Response.json({ id: remote }));
+  await expect(stopped).rejects.toThrow();
+  await tick;
+  await monitor.tick();
+  await expect(monitor.search({ number: 'BR7', date: flight.date })).rejects.toThrow();
+  await expect(monitor.refresh(flight)).rejects.toThrow();
+  const deletion = `DELETE /subscriptions/webhook/${remote}`;
+  expect(requests).toEqual([expect.stringContaining('POST /subscriptions/webhook/'), deletion]);
+  fail = false;
+  await alertMonitor(db, store, send).stop();
+  expect(requests.slice(1)).toEqual([deletion, deletion]);
+});
+
 test('online-only reports disappear on restart, permitted alerts stay deduplicated, and stale requests cannot undo a correction', () => {
   using db = new Database(':memory:', { strict: true });
-  const store = createStore(db);
+  const store = createStore(db, 'test');
   store.replace([flight]);
   const state = createObservations(db, store, () => defaults, 'AeroDataBox');
   const watch = state.watch(flight);
@@ -290,7 +404,7 @@ test('online-only reports disappear on restart, permitted alerts stay deduplicat
 
 test('a FlightAware arrival counts a byAir booking automatically without publishing the live report', () => {
   using db = new Database(':memory:', { strict: true });
-  const store = createStore(db);
+  const store = createStore(db, 'test');
   const booking: Flight = {
     ...flight,
     source: 'byair',
@@ -315,22 +429,25 @@ test('a FlightAware arrival counts a byAir booking automatically without publish
 
 test('regional reports work without ADB and automatic checks stop once travel is resolved', async () => {
   using db = new Database(':memory:', { strict: true });
-  const store = createStore(db);
+  const store = createStore(db, 'test');
   const old = {
     ...flight,
     id: crypto.randomUUID(),
     departure: iso(now - 36 * hour),
     arrival: iso(now - 24 * hour),
   };
-  store.replace([flight, old]);
+  const imported: Flight = { ...flight, id: crypto.randomUUID(), source: 'flightaware' };
+  store.replace([flight, old, imported]);
+  let requests = 0;
   const aero = createAero(db, {
-    limit: 0,
+    limit: 400,
     now: Date.now,
     sleep: Bun.sleep,
     send: async () => {
+      requests++;
       throw new Error('No network expected');
     },
-  });
+  }, store.account);
   const checked: string[] = [];
   const monitor = createMonitor(
     db,
@@ -348,9 +465,14 @@ test('regional reports work without ADB and automatic checks stop once travel is
     },
     () => defaults,
   );
+  await expect(monitor.search({ number: 'BR7', date: flight.date })).rejects.toThrow();
+  await expect(monitor.refresh(flight)).rejects.toThrow();
   await monitor.tick();
   await monitor.tick();
-  expect(checked).toEqual([flight.id]);
+  expect(requests).toBe(0);
+  expect(monitor.health().message).toBeUndefined();
+  expect(checked.sort()).toEqual([flight.id, imported.id].sort());
+  expect(store.flight(imported.id)?.outcome).toBe('flown');
   expect(store.flight(flight.id)?.outcome).toBe('flown');
   expect(store.flight(old.id)?.outcome).toBe('review');
   expect(monitor.health().alerts).toBeFalse();
@@ -358,7 +480,7 @@ test('regional reports work without ADB and automatic checks stop once travel is
 
 test('confirming a search result preserves its gate without another paid lookup; edited routes do not inherit it', async () => {
   using db = new Database(':memory:', { strict: true });
-  const store = createStore(db);
+  const store = createStore(db, 'test');
   let clock = now;
   const aero = createAero(db, {
     key: 'fixture',
@@ -378,7 +500,7 @@ test('confirming a search result preserves its gate without another paid lookup;
         },
       ]);
     },
-  });
+  }, store.account);
   const monitor = createMonitor(
     db,
     store,
@@ -403,7 +525,7 @@ test('confirming a search result preserves its gate without another paid lookup;
 
 test('switching to FlightAware drops old observations, respects its status window and never backfills AeroDataBox', async () => {
   using db = new Database(':memory:', { strict: true });
-  const store = createStore(db);
+  const store = createStore(db, 'test');
   const upcoming = { ...flight, date: localParts(iso(now), flight.from).date };
   const later = {
     ...flight,
@@ -437,7 +559,7 @@ test('switching to FlightAware drops old observations, respects its status windo
         ],
       });
     },
-  });
+  }, store.account);
   const monitor = createMonitor(db, store, { name: 'FlightAware', primary }, () => defaults);
   expect(monitor.reports()).toEqual({});
   await expect(monitor.refresh(later)).rejects.toThrow('48 hours');
@@ -457,11 +579,11 @@ test('switching to FlightAware drops old observations, respects its status windo
 test('push signing identity survives restart and registrations cannot select arbitrary hosts or bad keys', () => {
   using db = new Database(':memory:', { strict: true });
   const origin = 'https://example.invalid';
-  const push = createPush(db, origin);
+  const push = createPush(db, 'test', origin);
   const endpoint = `https://web.push.apple.com/${crypto.randomUUID()}`;
   const keys = { auth: Buffer.alloc(16, 1).toString('base64url'), p256dh: webpush.generateVAPIDKeys().publicKey };
   push.subscribe({ endpoint, keys });
-  expect(createPush(db, origin).publicKey).toBe(push.publicKey);
+  expect(createPush(db, 'test', origin).publicKey).toBe(push.publicKey);
   for (const host of [
     'web.push.apple.com.evil.invalid',
     'web.push.apple.com@evil.invalid',
@@ -475,4 +597,81 @@ test('push signing identity survives restart and registrations cannot select arb
   expect(() => push.subscribe({ endpoint, keys: { ...keys, p256dh: 'bad' } })).toThrow(
     'Invalid push subscription',
   );
+});
+
+function device() {
+  return {
+    endpoint: `https://web.push.apple.com/${crypto.randomUUID()}`,
+    keys: {
+      auth: Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url'),
+      p256dh: webpush.generateVAPIDKeys().publicKey,
+    },
+  };
+}
+
+test('only the complete browser subscription can move private delivery, including when old deliveries expire', async () => {
+  using db = new Database(':memory:', { strict: true });
+  const origin = 'https://example.invalid';
+  const a = createPush(db, 'a', origin);
+  const b = createPush(db, 'b', origin);
+  const subscription = device();
+  a.subscribe(subscription);
+  expect(b.publicKey).toBe(a.publicKey);
+  b.unsubscribe(subscription.endpoint);
+  expect(() => b.subscribe({ ...subscription, keys: device().keys })).toThrow('Invalid push subscription');
+  const send = spyOn(webpush, 'sendNotification').mockResolvedValue({ statusCode: 201, headers: {}, body: '' });
+  try {
+    send.mockRejectedValueOnce(new webpush.WebPushError('Gone', 410, {}, '', subscription.endpoint));
+    b.notify(flight.id, false);
+    a.notify(flight.id, false);
+    b.subscribe(subscription);
+    a.unsubscribe(subscription.endpoint);
+    await Promise.resolve();
+    a.notify(flight.id, false);
+    b.notify(flight.id, false);
+    const delivered = send.mock.calls.map(([sub, body]) => ({ endpoint: sub.endpoint, ...JSON.parse(String(body)) }));
+    expect(delivered).toEqual([
+      expect.objectContaining({ endpoint: subscription.endpoint, account: 'a', flightId: flight.id }),
+      expect.objectContaining({ endpoint: subscription.endpoint, account: 'b', flightId: flight.id }),
+    ]);
+    expect(delivered[0].tag).not.toBe(delivered[1].tag);
+  } finally {
+    send.mockRestore();
+  }
+});
+
+test('a visitor can follow two owners independently, even when delivery to one link expires', async () => {
+  using db = new Database(':memory:', { strict: true });
+  const origin = 'https://example.invalid';
+  const subscription = device();
+  function share(account: string) {
+    const store = createStore(db, account);
+    store.replace([flight]);
+    store.links.manage(origin, { action: 'create', ids: [flight.id] });
+    const token = store.links.token(flight.id)!;
+    const push = createPush(db, account, origin);
+    const change = (action: 'subscribe' | 'status' | 'unsubscribe', link = token) =>
+      push.tripPush.change({ token: link, action, subscription }, now + hour);
+    return { push, token, change };
+  }
+  const a = share('a');
+  const b = share('b');
+  expect(a.change('subscribe', b.token)).toBeUndefined();
+  expect(a.change('subscribe')).toBeTrue();
+  expect(b.change('subscribe')).toBeTrue();
+  b.change('unsubscribe', a.token);
+  expect(a.change('status')).toBeTrue();
+  const send = spyOn(webpush, 'sendNotification').mockResolvedValue({ statusCode: 201, headers: {}, body: '' });
+  try {
+    send.mockRejectedValueOnce(new webpush.WebPushError('Gone', 410, {}, '', subscription.endpoint));
+    b.push.notifyTrip(a.token);
+    a.push.notifyTrip(a.token);
+    await Promise.resolve();
+    expect(a.change('status')).toBeFalse();
+    expect(b.change('status')).toBeTrue();
+    b.push.notifyTrip(b.token);
+    expect(send.mock.calls.map(([, body]) => JSON.parse(String(body)))).toEqual([{ token: a.token }, { token: b.token }]);
+  } finally {
+    send.mockRestore();
+  }
 });

@@ -5,16 +5,13 @@ export interface OidcConfig {
   issuer: string;
   clientId: string;
   clientSecret: string;
-  sub: string;
+  sub?: string;
 }
 
 export function readOidc(env: Record<string, string | undefined>): OidcConfig | undefined {
   const { OIDC_ISSUER: issuer, OIDC_CLIENT_ID: clientId, OIDC_CLIENT_SECRET: clientSecret, OIDC_SUB: sub } = env;
-  if (!issuer && !clientId && !clientSecret && !sub) return;
-  if (!issuer?.trim() || !clientId?.trim() || !clientSecret?.trim() || !sub?.trim()) {
-    throw new Error('Set OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and OIDC_SUB together.');
-  }
-  return { issuer, clientId, clientSecret, sub };
+  if (!issuer?.trim() || !clientId?.trim() || !clientSecret?.trim()) return;
+  return { issuer, clientId, clientSecret, sub: sub || undefined };
 }
 
 const callback = '/api/oidc/callback';
@@ -33,7 +30,8 @@ function loopback(url: URL) {
   return url.protocol === 'http:' && ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname);
 }
 
-export function createOidc(config: OidcConfig, origin: string | undefined, issue: (headers: Headers) => void) {
+export function createOidc(config: OidcConfig, origin: string, issue: (headers: Headers, subject: string) => void) {
+  if (config.sub && !config.sub.trim()) throw new Error('OIDC_SUB must be an exact subject or unset.');
   const app = origin && URL.parse(origin);
   if (!app || (app.protocol !== 'https:' && !loopback(app))) throw new Error('OIDC requires an HTTPS PUBLIC_URL.');
   const issuer = URL.parse(config.issuer);
@@ -55,7 +53,7 @@ export function createOidc(config: OidcConfig, origin: string | undefined, issue
   const execute = [client.enableNonRepudiationChecks];
   if (loopback(issuer)) execute.push(client.allowInsecureRequests);
 
-  // Keep password login and startup independent of provider availability.
+  // An issuer outage must not prevent startup or invalidate existing sessions.
   let discovery: Promise<client.Configuration> | undefined;
   const provider = () => discovery ??= client.discovery(issuer, config.clientId, undefined, authenticate, {
     execute,
@@ -101,7 +99,7 @@ export function createOidc(config: OidcConfig, origin: string | undefined, issue
       if (id) pending.delete(id);
       const headers = new Headers({ 'Set-Cookie': `${cookie}=; Max-Age=0; ${attrs}` });
       const target = new URL(login?.returnTo ?? paths.flights, app);
-      let allowed = false;
+      let subject: string | undefined;
       if (login && login.expires > Date.now()) {
         // Reconstruct the registered URL, even when the reverse proxy talks HTTP to Bun.
         const response = new URL(redirect);
@@ -109,14 +107,15 @@ export function createOidc(config: OidcConfig, origin: string | undefined, issue
         try {
           const tokens = await client.authorizationCodeGrant(await provider(), response, login);
           const claims = tokens.claims();
-          allowed = claims?.iss === config.issuer && claims.sub === config.sub;
+          if (claims?.iss === config.issuer && typeof claims.sub === 'string' && (!config.sub || config.sub === claims.sub))
+            subject = claims.sub;
         } catch {
           // Neither provider errors nor token contents belong in the browser or logs.
-          allowed = false;
+          subject = undefined;
         }
       }
-      if (allowed) issue(headers);
-      target.searchParams.set('oidc', allowed ? 'success' : 'error');
+      if (subject) issue(headers, subject);
+      target.searchParams.set('oidc', subject ? 'success' : 'error');
       headers.set('Location', target.href);
       return new Response(null, { status: 303, headers });
     },

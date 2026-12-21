@@ -13,7 +13,7 @@ import {
   type SyncRequest,
   type SyncResponse,
 } from '../shared/sync';
-import { createTripLinks } from './trip-links';
+import { createTripLinks, initLinks } from './trip-links';
 
 interface Change {
   version: number;
@@ -26,53 +26,59 @@ interface Receipt {
   accepted: string;
 }
 
-export function createStore(db: Database) {
-  db.run('PRAGMA foreign_keys=ON');
-  // A replacement gets a fresh version, retaining only the latest content or
-  // an ID-only tombstone. Clients can resume at any cursor, even after years.
-  db.run(`CREATE TABLE IF NOT EXISTS flights (
-    version INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, body TEXT
-  )`);
-  db.run(`CREATE TABLE IF NOT EXISTS flight_generation (
-    singleton INTEGER PRIMARY KEY CHECK(singleton = 1), generation TEXT NOT NULL
-  )`);
-  db.run('INSERT OR IGNORE INTO flight_generation VALUES (1, ?)', [crypto.randomUUID()]);
-  db.run(`CREATE TABLE IF NOT EXISTS flight_receipts (
-    device TEXT PRIMARY KEY, sequence INTEGER NOT NULL, digest TEXT NOT NULL, accepted TEXT NOT NULL
-  )`);
+export function initStore(db: Database) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS flights (
+      account TEXT NOT NULL, version INTEGER NOT NULL, id TEXT NOT NULL, body TEXT,
+      PRIMARY KEY (account, version), UNIQUE (account, id)
+    );
+    CREATE TABLE IF NOT EXISTS flight_generation (
+      account TEXT PRIMARY KEY, generation TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS flight_receipts (
+      account TEXT NOT NULL, device TEXT NOT NULL, sequence INTEGER NOT NULL,
+      digest TEXT NOT NULL, accepted TEXT NOT NULL, PRIMARY KEY (account, device)
+    );
+  `);
+  initLinks(db);
+}
 
-  const generation = db.query<{ generation: string }, []>('SELECT generation FROM flight_generation');
-  const list = db.query<{ body: string }, []>('SELECT body FROM flights WHERE body IS NOT NULL');
-  const one = db.query<{ body: string }, [string]>('SELECT body FROM flights WHERE id = ? AND body IS NOT NULL');
-  const page = db.query<Change, [number]>(
-    `SELECT version, id, body FROM flights WHERE version > ? ORDER BY version LIMIT ${maxPage + 1}`,
+export function createStore(db: Database, account: string) {
+  db.run('PRAGMA foreign_keys=ON');
+  initStore(db);
+  db.run('INSERT OR IGNORE INTO flight_generation VALUES (?, ?)', [account, crypto.randomUUID()]);
+  const generation = db.query<{ generation: string }, [string]>('SELECT generation FROM flight_generation WHERE account=?');
+  const list = db.query<{ body: string }, [string]>('SELECT body FROM flights WHERE account=? AND body IS NOT NULL');
+  const one = db.query<{ body: string }, [string, string]>('SELECT body FROM flights WHERE account=? AND id=? AND body IS NOT NULL');
+  const page = db.query<Change, [string, number]>(
+    `SELECT version, id, body FROM flights WHERE account=? AND version > ? ORDER BY version LIMIT ${maxPage + 1}`,
   );
-  const put = db.query<unknown, [string, string | null]>(
-    'INSERT OR REPLACE INTO flights (id, body) VALUES (?, ?)',
+  // Tombstones retain the per-account high-water mark until a restore changes the generation.
+  const put = db.query(`
+    INSERT OR REPLACE INTO flights (account, version, id, body)
+    VALUES (?1, (SELECT coalesce(max(version), 0) + 1 FROM flights WHERE account=?1), ?2, ?3)
+  `);
+  const insert = db.query('INSERT INTO flights VALUES (?, ?, ?, ?)');
+  const receipt = db.query<Receipt, [string, string]>(
+    'SELECT sequence, digest, accepted FROM flight_receipts WHERE account=? AND device=?',
   );
-  const insert = db.query<unknown, [string, string]>('INSERT INTO flights (id, body) VALUES (?, ?)');
-  const receipt = db.query<Receipt, [string]>(
-    'SELECT sequence, digest, accepted FROM flight_receipts WHERE device = ?',
-  );
-  const remember = db.query<unknown, [string, number, string, string]>(
-    'INSERT OR REPLACE INTO flight_receipts VALUES (?, ?, ?, ?)',
-  );
+  const remember = db.query('INSERT OR REPLACE INTO flight_receipts VALUES (?, ?, ?, ?, ?)');
 
   function flights(): Flight[] {
     const result: Flight[] = [];
-    for (const row of list.iterate()) result.push(JSON.parse(row.body));
+    for (const row of list.iterate(account)) result.push(JSON.parse(row.body));
     return result;
   }
 
   function flight(id: string): Flight | undefined {
-    const row = one.get(id);
+    const row = one.get(account, id);
     return row ? JSON.parse(row.body) : undefined;
   }
 
-  const links = createTripLinks(db, flight);
+  const links = createTripLinks(db, account, flight);
   function write(id: string, before?: Flight, after?: Flight) {
     links.changing(before, after);
-    put.run(id, after ? JSON.stringify(after) : null);
+    put.run(account, id, after ? JSON.stringify(after) : null);
   }
 
   const setOutcome = db.transaction((id: string, outcome: Flight['outcome']) => {
@@ -80,7 +86,7 @@ export function createStore(db: Database) {
     const current = flight(id);
     if (current?.outcome !== 'planned' || outcome === 'planned') return;
     current.outcome = flightSchema.shape.outcome.parse(outcome);
-    put.run(id, JSON.stringify(current));
+    put.run(account, id, JSON.stringify(current));
   });
 
   // Direct owner edits share the device change log, but have no outbox or receipt.
@@ -96,7 +102,7 @@ export function createStore(db: Database) {
   });
 
   const exchange = db.transaction((request: SyncRequest, digest: string): SyncResponse => {
-    const epoch = generation.get()!.generation;
+    const epoch = generation.get(account)!.generation;
     const reset = request.generation !== epoch;
     const rows = new Map<string, Remote>();
     let cursor = reset ? 0 : request.cursor;
@@ -106,7 +112,7 @@ export function createStore(db: Database) {
       // Only one durable outbox per device. The most recent receipt suffices:
       // older sequences cannot write again, even after another user edit or
       // deletion. Replays return current rows, not stale private snapshots.
-      const last = receipt.get(batch.device);
+      const last = receipt.get(account, batch.device);
       const replay = last?.sequence === batch.sequence;
       if (replay) {
         if (last.digest !== digest) throw new Error('Conflicting sync batch');
@@ -127,14 +133,14 @@ export function createStore(db: Database) {
         }
         rows.set(edit.id, { id: edit.id, flight: current });
       }
-      if (!replay) remember.run(batch.device, batch.sequence, digest, JSON.stringify(accepted));
+      if (!replay) remember.run(account, batch.device, batch.sequence, digest, JSON.stringify(accepted));
     }
 
     // Include every write result even when it falls beyond this page. Never
     // advance past an undelivered update: later pages may repeat an ID.
     let bytes = 0;
     let more = false;
-    for (const row of page.iterate(cursor)) {
+    for (const row of page.iterate(account, cursor)) {
       if (!rows.has(row.id)) {
         bytes += 80 + (row.body ? Buffer.byteLength(row.body) : 0);
         if (rows.size >= maxPage || bytes > maxBytes) {
@@ -159,16 +165,17 @@ export function createStore(db: Database) {
 
   const replace = db.transaction((items: Flight[]) => {
     links.clear();
-    db.run('DELETE FROM flights');
-    db.run('DELETE FROM flight_receipts');
-    db.run('UPDATE flight_generation SET generation = ?', [crypto.randomUUID()]);
+    db.run('DELETE FROM flights WHERE account=?', [account]);
+    db.run('DELETE FROM flight_receipts WHERE account=?', [account]);
+    db.run('UPDATE flight_generation SET generation=? WHERE account=?', [crypto.randomUUID(), account]);
+    let version = 0;
     for (const item of items) {
       const data = syncedFlight.parse(item);
-      insert.run(data.id, JSON.stringify(data));
+      insert.run(account, ++version, data.id, JSON.stringify(data));
     }
   });
 
-  return { flights, flight, links, save: save.immediate, setOutcome: setOutcome.immediate, sync, replace: replace.immediate };
+  return { account, flights, flight, links, save: save.immediate, setOutcome: setOutcome.immediate, sync, replace: replace.immediate };
 }
 
 export type Store = ReturnType<typeof createStore>;

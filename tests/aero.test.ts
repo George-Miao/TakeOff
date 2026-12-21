@@ -87,7 +87,7 @@ test('local departure date and airline aliases survive an overnight lookup witho
   using db = new Database(':memory:');
   const nextDay = { ...leg, departure: { ...dep, scheduledTime: { utc: '2027-01-01 05:10Z' } } };
   const { connection, sent } = offline([[share, nextDay, leg]]);
-  const aero = createAero(db, connection);
+  const aero = createAero(db, connection, 'test');
   const result = await aero.search({ number: 'aal 0100', date });
   expect(result).toHaveLength(1);
   expect(result[0].flight).toMatchObject({
@@ -118,7 +118,7 @@ test('a schedule-only terminal can be booked without copying live assignments in
   using db = new Database(':memory:');
   const scheduled = { ...leg, status: 'Expected', departure: { ...dep, quality: ['Basic'] } };
   const { connection, sent } = offline([[scheduled]]);
-  const [match] = await createAero(db, connection).search({ number: 'AA100', date });
+  const [match] = await createAero(db, connection, 'test').search({ number: 'AA100', date });
   expect(match.flight.departureTerminal).toBe('8');
   expect(match.flight.arrivalTerminal).toBeUndefined();
   expect(match.report?.terminal).toBeUndefined();
@@ -135,7 +135,7 @@ test('refresh disambiguates repeated legs by scheduled instant and never upgrade
     [later, other, share, uncertain],
     [later, leg],
   ]);
-  const aero = createAero(db, connection);
+  const aero = createAero(db, connection, 'test');
   const report = await aero.refresh(Object.freeze({ ...flight }));
   expect(sent[0].url.pathname).toContain('/number/AA100/');
   expect(report).toMatchObject({ status: 'uncertain', departure: '2027-01-01T04:42:00.000Z', gate: 'A3' });
@@ -153,7 +153,7 @@ test('an explicitly linked marketing leg can supply status without charging for 
     arrival: { ...arr, revisedTime: null, predictedTime: arr.revisedTime },
   };
   const { connection } = offline([[approximate]]);
-  const aero = createAero(db, connection);
+  const aero = createAero(db, connection, 'test');
   const report = await aero.refresh(flight);
   expect(report?.status).toBe('arrived');
   expect(report?.takeoff).toBeUndefined();
@@ -166,7 +166,7 @@ test('FIDS covers local midnight to midnight, fills the implicit origin and dedu
   const boardLeg = { ...leg, departure: { ...dep, airport: undefined } };
   const wrongDay = { ...boardLeg, departure: { scheduledTime: { local: '2027-01-01 00:01-05:00' } } };
   const { connection, sent } = offline([{ departures: [boardLeg] }, { departures: [boardLeg, share, wrongDay] }]);
-  const aero = createAero(db, connection);
+  const aero = createAero(db, connection, 'test');
   const route = { from: 'JFK', to: 'LHR', date };
   const [matches] = await Promise.all([aero.search(route), aero.search(route)]);
   expect(matches.map(({ flight }) => `${flight.number} ${flight.from}`).sort()).toEqual([
@@ -189,9 +189,9 @@ test('a 25-hour departure day is split within plan bounds and preflighted before
     [{ departures: [] }, { departures: null }, new Response(null, { status: 204 })],
     4,
   );
-  await expect(createAero(db, connection).search(route)).rejects.toThrow(/budget/i);
+  await expect(createAero(db, connection, 'test').search(route)).rejects.toThrow(/budget/i);
   expect(sent).toHaveLength(0);
-  expect(await createAero(db, { ...connection, limit: 400 }).search(route)).toEqual([]);
+  expect(await createAero(db, { ...connection, limit: 400 }, 'test').search(route)).toEqual([]);
   expect(sent.map(({ url }) => url.pathname.split('/').at(-1))).toEqual([
     '2026-11-01T06:00',
     '2026-11-01T12:00',
@@ -205,11 +205,11 @@ test('credit billing persists across clients, leaves the last lookup for long ha
     [{ creditsRemaining: 8 }, [leg], { creditsRemaining: 3 }, new Response(null, { status: 204 })],
     10,
   );
-  const aero = createAero(db, connection);
+  const aero = createAero(db, connection, 'test');
   await expect(aero.refill(10)).rejects.toThrow(/reserves/);
   await aero.refill(8);
   expect(sent[0].init.body).toBe('{"credits":8}');
-  const restarted = createAero(db, connection);
+  const restarted = createAero(db, connection, 'test');
   expect(restarted.usage().used).toBe(8);
   await expect(restarted.search({ number: 'AA100', date })).rejects.toThrow(/reserves/);
   expect((await restarted.refresh(flight))?.status).toBe('arrived');
@@ -223,7 +223,7 @@ test('credit billing persists across clients, leaves the last lookup for long ha
 test('webhooks require a notification for the subscribed number and do not trust a bare flight or trigger billing', async () => {
   using db = new Database(':memory:');
   const { connection, sent } = offline([{ id }, new Response(null, { status: 204 })]);
-  const aero = createAero(db, connection);
+  const aero = createAero(db, connection, 'test');
   const url = 'https://example.org/api/webhook/owner-token';
   const sub = await aero.subscribe('AA 100', url);
   const timestampUtc = '2027-01-01T11:35:00Z';
@@ -244,12 +244,27 @@ test('webhooks require a notification for the subscribed number and do not trust
   expect(aero.usage().used).toBe(0);
 });
 
+test('stopping an adapter cancels queued spending but still allows retiring old alerts', async () => {
+  using db = new Database(':memory:');
+  const { connection, sent } = offline([[leg], new Response(null, { status: 204 })]);
+  const aero = createAero(db, connection, 'test');
+  const first = aero.search({ date, number: 'AA100' });
+  await Promise.resolve();
+  const queued = aero.search({ date, number: 'BA1500' });
+  aero.stop();
+  await expect(queued).rejects.toThrow(/source changed/i);
+  await first;
+  await aero.unsubscribe(id);
+  expect(sent.map(({ init }) => init.method)).toEqual(['GET', 'DELETE']);
+  expect(aero.usage().used).toBe(2);
+});
+
 test('missing key, invalid balance and upstream quota errors are not empty results', async () => {
   using db = new Database(':memory:');
   const { connection } = offline([new Response(null, { status: 429 }), new Response(null, { status: 204 })]);
   const q = { number: 'AA100', date };
-  await expect(createAero(db, { ...connection, key: undefined }).search(q)).rejects.toThrow(/not configured/);
-  const aero = createAero(db, connection);
+  await expect(createAero(db, { ...connection, key: undefined }, 'test').search(q)).rejects.toThrow(/not configured/);
+  const aero = createAero(db, connection, 'test');
   await expect(aero.search(q)).rejects.toThrow(/quota/);
   await expect(aero.credits()).rejects.toThrow(/balance/);
 });

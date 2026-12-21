@@ -5,7 +5,8 @@ import { airport } from '../../../shared/airports';
 import type { Flight, Match, Report, Search } from '../../../shared/model';
 import { distinct, flights, reportFor, webhook } from './flights';
 import { flightNumber } from '../../../shared/flight-number';
-import { createRapid, environment } from './rapid';
+import { statusUnits } from '../../../shared/status-checks';
+import { createRapid, type Connection } from './rapid';
 
 const hour = 3_600_000;
 const day = z.iso.date();
@@ -61,8 +62,8 @@ function isLive(flight: Flight, now: number) {
   return now >= start - 72 * hour && now <= end;
 }
 
-export function createAero(db: Database, connection = environment()) {
-  const { request, usage } = createRapid(db, connection);
+export function createAero(db: Database, connection: Connection, account: string) {
+  const { request, usage, stop } = createRapid(db, connection, account);
   const pending = new Map<string, Promise<Match[]>>();
 
   function lookup(key: string, load: () => Promise<Match[]>) {
@@ -80,7 +81,7 @@ export function createAero(db: Database, connection = environment()) {
     const booked = saved?.operatingNumber ? flightNumber(saved.number) : undefined;
     return lookup(`${number}/${booked}/${date}/${from}/${to}/${priority}`, async () => {
       const path = `/flights/number/${number}/${date}?dateLocalRole=Departure&withLocation=true`;
-      const input = await request(path, { units: 2, priority });
+      const input = await request(path, { units: statusUnits.AeroDataBox, priority });
       const now = connection.now();
       const primary = flights(input, { date, number, from, to }, now);
       // Prefer the operator. Accept a marketing row only when the traveler
@@ -171,6 +172,7 @@ export function createAero(db: Database, connection = environment()) {
     refill,
     webhook: (input: unknown) => webhook(input, connection.now()),
     usage,
+    stop,
   };
 }
 

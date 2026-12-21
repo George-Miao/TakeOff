@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
-import { addArrival, addButton, arrival, test } from './fixtures';
+import { addArrival, addButton, arrival, openid, saveHandle, signIn, test } from './fixtures';
 
 async function audit(page: Page, state: string) {
   const { violations } = await new AxeBuilder({ page })
@@ -12,17 +12,15 @@ async function audit(page: Page, state: string) {
 test.describe('Accessibility', { tag: '@a11y' }, () => {
   // Measure the final colors, not an intermediate frame of the page and dialog fades.
   test.use({ reducedMotion: 'reduce' });
-  test('sign in, navigate and share a profile from the keyboard', async ({ page, password }) => {
+  test('sign in, navigate and share a profile from the keyboard', async ({ page }) => {
     await page.goto('/');
-    const input = page.getByLabel('Owner password');
-    await expect(input).toBeVisible();
+    await expect(openid(page)).toBeVisible();
     await audit(page, 'Sign in');
     await page.goto('/profile');
     await expect(page.getByRole('heading', { name: 'Private profile' })).toBeVisible();
     await audit(page, 'Private profile');
     await page.goto('/flights');
-    await input.fill(password);
-    await input.press('Enter');
+    await signIn(page);
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Flights');
     await audit(page, 'Flights');
     await addArrival(page);

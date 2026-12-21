@@ -153,15 +153,3 @@ function OpeningFrame({ children }: { children: ReactNode }) {
     </div>
   );
 }
-
-export function SignInSkeleton() {
-  return (
-    <>
-      <span className="visually-hidden" role="status">Loading sign-in options...</span>
-      <div aria-hidden>
-        <div className="field"><Bar width={114} /><Bar width="100%" height={52} /></div>
-        <Bar width="100%" height={50} />
-      </div>
-    </>
-  );
-}

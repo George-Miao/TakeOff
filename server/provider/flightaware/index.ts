@@ -5,6 +5,7 @@ import { airport } from '../../../shared/airports';
 import type { Flight, Match, Report, Search } from '../../../shared/model';
 import { budgetUnavailable, requestFailure } from '../errors';
 import { flightNumber } from '../../../shared/flight-number';
+import { statusUnits } from '../../../shared/status-checks';
 import { matches, reportFor } from './flights';
 
 interface Connection {
@@ -15,6 +16,7 @@ interface Connection {
 }
 
 export type FlightAware = {
+  stop?(): void;
   usage(): { enabled: boolean; used: number; limit: number };
   search(q: Search): Promise<Match[]>;
   refresh(flight: Flight): Promise<Report | undefined>;
@@ -48,24 +50,32 @@ function iso(ms: number) {
   return new Date(ms).toISOString().replace('.000Z', 'Z');
 }
 
-export function createFlightAware(db: Database, connection: Connection): FlightAware {
+export function initFlightAwareRequests(db: Database) {
+  db.exec(`CREATE TABLE IF NOT EXISTS flightaware_requests (
+    account TEXT NOT NULL, at INTEGER NOT NULL, units INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS flightaware_usage ON flightaware_requests (account, at)`);
+}
+
+export function createFlightAware(db: Database, connection: Connection, account: string): FlightAware {
   const { key, limit } = connection;
   if (!Number.isSafeInteger(limit) || limit < 0)
-    throw new Error('FLIGHTAWARE_UNITS must be a nonnegative integer.');
-  db.run('CREATE TABLE IF NOT EXISTS flightaware_requests (at INTEGER NOT NULL, units INTEGER NOT NULL)');
-  const totals = db.query<{ used: number; calls: number }, [number, number]>(
+    throw new Error('FlightAware monthly limit must be a nonnegative integer.');
+  initFlightAwareRequests(db);
+  const totals = db.query<{ used: number; calls: number }, [number, number, string]>(
     `SELECT coalesce(sum(units) FILTER (WHERE at >= ?), 0) AS used,
-            count(*) FILTER (WHERE at > ?) AS calls FROM flightaware_requests`,
+            count(*) FILTER (WHERE at > ?) AS calls FROM flightaware_requests WHERE account = ?`,
   );
-  const prune = db.query('DELETE FROM flightaware_requests WHERE at < ?');
-  const record = db.query('INSERT INTO flightaware_requests (at, units) VALUES (?, ?)');
+  const prune = db.query('DELETE FROM flightaware_requests WHERE account = ? AND at < ?');
+  const record = db.query('INSERT INTO flightaware_requests (account, at, units) VALUES (?, ?, ?)');
+  let stopped = false;
 
   function spending() {
     const now = connection.now();
     const today = new Date(now);
     const month = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1);
     const minute = now - 60_000;
-    return { ...totals.get(month, minute)!, now, before: Math.min(month, minute) };
+    return { ...totals.get(month, minute, account)!, now, before: Math.min(month, minute) };
   }
 
   function usage() {
@@ -74,12 +84,13 @@ export function createFlightAware(db: Database, connection: Connection): FlightA
 
   // Reserve each page before dispatch. A failed response may still be billable.
   const charge = db.transaction((units: number) => {
+    if (stopped) throw new Error('Flight source changed.');
     if (!key) throw new Error('Flight search is not configured. See Settings for setup.');
     const { used, calls, now, before } = spending();
     if (used + units > limit) throw new Error(budgetUnavailable(used, limit));
     if (calls >= pagesPerMinute) throw new Error('Rate limit reached. Try again in a minute.');
-    prune.run(before);
-    record.run(now, units);
+    prune.run(account, before);
+    record.run(account, now, units);
   });
 
   async function page(url: URL, units: number) {
@@ -110,7 +121,7 @@ export function createFlightAware(db: Database, connection: Connection): FlightA
     const cursors = new Set<string>();
     let rows: unknown[] | undefined;
     for (; ;) {
-      const data = await page(url, scheduled ? 4 : 1);
+      const data = await page(url, scheduled ? 4 : statusUnits.FlightAware);
       const batch = data[scheduled ? 'scheduled' : 'flights'];
       if (!Array.isArray(batch)) throw new Error('Search returned an invalid flight list.');
       if (rows) rows.push(...batch);
@@ -195,5 +206,5 @@ export function createFlightAware(db: Database, connection: Connection): FlightA
     return reportFor(await byNumber({ date: flight.date, number }, flight), flight);
   }
 
-  return { usage, search, refresh };
+  return { usage, search, refresh, stop: () => { stopped = true; } };
 }

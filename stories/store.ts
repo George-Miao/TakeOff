@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Overview } from '@shared/http';
+import type { useFlights as useStoredFlights } from '@/hooks/useFlights';
 import { defaults, type Flight } from '@shared/model';
 import type { Conflict } from '@shared/sync';
 import { connection, history, id, onward, report, tracks } from './fixtures';
@@ -13,7 +14,14 @@ export const traveler = {
 };
 
 export const overview: Overview = {
-  name: '', settings: defaults,
+  account: id(500), legacy: false, name: '', settings: defaults,
+  sources: {
+    writable: true,
+    providers: {
+      FlightAware: { used: 112, limit: 500, affected: 0 },
+      AeroDataBox: { used: 0, limit: 400, affected: 2 },
+    },
+  },
   usage: { provider: 'FlightAware', enabled: true, limit: 500, used: 112 },
   health: { alerts: true, publicKey: 'storybook' },
   reports: { [id(1)]: [report({ gate: '14', terminal: '8', arrivalTerminal: '5', aircraft: 'Boeing 777-300ER' })] },
@@ -42,12 +50,16 @@ export interface Scenario {
 // dashboard effects, navigation, editor and API clients on their actual code paths.
 function createSession(scenario: Scenario) {
   const data = { ...overview, ...scenario.data };
-  return { scenario, data, flights: scenario.flights ?? logbook, cached: scenario.device !== 'signed-out' };
+  return { scenario, data, flights: scenario.flights ?? logbook, cached: scenario.device !== 'signed-out', subscribed: scenario.push === 'subscribed' };
 }
 
 export let session = createSession({});
 export function resetSession(scenario: Scenario = {}) {
   session = createSession(scenario);
+}
+
+export async function currentAccount() {
+  return (await readDevice())?.account;
 }
 
 export async function readDevice() {
@@ -66,7 +78,9 @@ export async function forgetDevice() {
   session.cached = false;
 }
 
-export async function clearFlights() {
+export async function clearFlights(account: string, end: () => Promise<void>) {
+  if (session.data.account !== account) throw new Error('Account changed.');
+  await end();
   session.flights = session.scenario.flights ?? logbook;
 }
 
@@ -74,7 +88,8 @@ function sync() {
   return session.scenario.sync === 'busy' ? pending() : Promise.resolve();
 }
 
-export function useFlights(): ReturnType<typeof import('@/hooks/useFlights').useFlights> {
+export function useFlights(initial: Overview): ReturnType<typeof useStoredFlights> {
+  if (initial.account !== session.data.account) throw new Error('Account changed.');
   const { scenario } = session;
   const [flights, setFlights] = useState(session.flights);
   const [conflicts, setConflicts] = useState(scenario.conflicts ?? []);

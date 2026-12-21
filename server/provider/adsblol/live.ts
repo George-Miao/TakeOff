@@ -126,38 +126,45 @@ export function position(f: Flight, query: Target, body: unknown, now: number, l
   return { fix, aircraft: { hex, callSign, registration: registration ?? aircraft?.registration } };
 }
 
-export function createPositionBudget(db: Database) {
-  db.run(
-    'CREATE TABLE IF NOT EXISTS track_calls (at INTEGER NOT NULL, flight TEXT NOT NULL, blocked INTEGER NOT NULL)',
-  );
+export function initPositionBudget(db: Database) {
+  db.run(`CREATE TABLE IF NOT EXISTS track_calls (
+    account TEXT NOT NULL, at INTEGER NOT NULL, flight TEXT NOT NULL, blocked INTEGER NOT NULL
+  )`);
+}
+
+export function createPositionBudget(db: Database, account: string) {
+  initPositionBudget(db);
+  // Only the five-minute sampling interval belongs to a particular leg.
+  // The rolling allowance and Retry-After are shared by the entire IP.
   const reserve = db.transaction((id: string, now: number) => {
     db.query('DELETE FROM track_calls WHERE at <= ? AND blocked <= ?').run(now - day, now);
     const usage = db
-      .query<{ used: number; first: number; blocked: number; last: number | null }, [string]>(
-        `
-      SELECT count(*) used, min(at) first, max(blocked) blocked, max(CASE WHEN flight = ? THEN at END) last FROM track_calls
-    `,
-      )
-      .get(id)!;
+      .query<{ used: number; first: number; blocked: number; last: number | null }, [string, string]>(`
+        SELECT count(*) used, min(at) first, max(blocked) blocked,
+               max(CASE WHEN account = ? AND flight = ? THEN at END) last
+        FROM track_calls
+      `)
+      .get(account, id)!;
     if (usage.last != null && now - usage.last < 5 * minute) return;
     const resume = Math.max(usage.blocked ?? 0, usage.used >= 500 ? usage.first + day : 0);
     if (resume > now)
       return `Position quota reached. Next check after ${new Date(resume).toISOString().slice(0, 16).replace('T', ' ')} UTC.`;
-    db.query('INSERT INTO track_calls VALUES (?, ?, 0)').run(now, id);
+    db.query('INSERT INTO track_calls VALUES (?, ?, ?, 0)').run(account, now, id);
     return true;
   });
   function limited(id: string, at: number, retry: string | null, now: number) {
     const value = retry?.trim() ?? '';
     const until = /^\d+$/.test(value) ? now + Number(value) * 1000 : Date.parse(value);
     const blocked = Number.isFinite(until) && until > now && until < 8.64e15 ? Math.ceil(until) : now + day;
-    db.query('UPDATE track_calls SET blocked = ? WHERE at = ? AND flight = ?').run(blocked, at, id);
+    db.query('UPDATE track_calls SET blocked = ? WHERE account = ? AND at = ? AND flight = ?')
+      .run(blocked, account, at, id);
   }
   return { reserve, limited };
 }
 
-export function createPositions(db: Database) {
-  const { reserve, limited } = createPositionBudget(db);
-  return async (f: Flight, query: Target, last?: Fix, aircraft?: Aircraft) => {
+export function createPositions(db: Database, account: string) {
+  const { reserve, limited } = createPositionBudget(db, account);
+  return async (signal: AbortSignal, f: Flight, query: Target, last?: Fix, aircraft?: Aircraft) => {
     const now = Date.now();
     const permission = reserve(f.id, now);
     if (permission !== true) return permission;
@@ -168,7 +175,7 @@ export function createPositions(db: Database) {
     try {
       response = await fetch(`https://api.adsb.lol/v2/${path}`, {
         redirect: 'error',
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
       });
       if (response.ok) doc = JSON.parse(await smallBody(response));
       else await response.body?.cancel();

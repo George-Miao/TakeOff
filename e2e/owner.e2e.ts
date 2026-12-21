@@ -1,5 +1,5 @@
 import { expect, type CDPSession, type Locator, type Page, type Route } from '@playwright/test';
-import { addArrival, addButton, arrival, privateNote, signIn, test } from './fixtures';
+import { addArrival, addButton, arrival, privateNote, saveHandle, signIn, test } from './fixtures';
 
 async function currentPage(page: Page, name: string) {
   await expect(page).toHaveURL(`/${name.toLowerCase()}`);
@@ -8,11 +8,9 @@ async function currentPage(page: Page, name: string) {
   await expect(main.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
 }
 
-test('sign-in preserves a direct link, and Back and Forward restore the active page', async ({ page, password }) => {
+test('sign-in preserves a direct link, and Back and Forward restore the active page', async ({ page }) => {
   await page.goto('/settings');
-  await signIn(page, 'incorrect password');
-  await expect(page.getByRole('alert')).toHaveText('Incorrect owner password.');
-  await signIn(page, password);
+  await signIn(page);
   await currentPage(page, 'Settings');
   await page.getByRole('link', { name: 'Logbook' }).click();
   await currentPage(page, 'Logbook');
@@ -179,7 +177,7 @@ test('the editor keeps its header while scrolling and dismisses only on an outsi
   await expect(trigger).toBeFocused();
 });
 
-test('a saved flight opens in the Logbook panel and its direct link works on a new device', async ({ owner, page, password }) => {
+test('a saved flight opens in the Logbook panel and its direct link works on a new device', async ({ owner, page }) => {
   await addArrival(owner);
   await owner.getByRole('link', { name: 'Logbook' }).click();
   await arrival(owner).click();
@@ -204,7 +202,7 @@ test('a saved flight opens in the Logbook panel and its direct link works on a n
   const firstSync = Promise.withResolvers<Route>();
   await page.route('**/api/sync', route => firstSync.resolve(route), { times: 1 });
   await page.goto(link);
-  await signIn(page, password);
+  await signIn(page);
   const request = await firstSync.promise;
   await expect(page.getByRole('status')).toContainText('Loading flights');
   await expect(page.getByRole('dialog')).toHaveCount(0);

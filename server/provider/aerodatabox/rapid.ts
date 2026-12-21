@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite';
+import { monthlyUnits } from '../../../shared/status-checks';
 import { budgetUnavailable, requestFailure } from '../errors';
 
 const host = 'aerodatabox.p.rapidapi.com';
@@ -12,14 +13,10 @@ export interface Connection {
   send(url: string, init: RequestInit): Promise<Response>;
 }
 
-export function environment(): Connection {
-  return {
-    key: process.env.AERODATABOX_KEY?.trim(),
-    limit: Number(process.env.AERODATABOX_UNITS ?? 400),
-    now: Date.now,
-    sleep: Bun.sleep,
-    send: fetch,
-  };
+export function initAeroRequests(db: Database) {
+  db.run(`CREATE TABLE IF NOT EXISTS aero_requests (
+    account TEXT NOT NULL, at INTEGER NOT NULL, units INTEGER NOT NULL, PRIMARY KEY (account, at)
+  )`);
 }
 
 interface Charge {
@@ -33,27 +30,32 @@ function monthStart(now: number) {
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
 }
 
-export function createRapid(db: Database, connection: Connection) {
+export function createRapid(db: Database, connection: Connection, account: string) {
   const { key, limit } = connection;
   if (!Number.isSafeInteger(limit) || limit < 0) {
-    throw new Error('AERODATABOX_UNITS must be a nonnegative integer.');
+    throw new Error('AeroDataBox monthly limit must be a nonnegative integer.');
   }
   // https://aerodatabox.com/pricing#compare. Both dated lookup and FIDS are Tier 2.
   // Free endpoints still count against RapidAPI request limits. Never opt into overage.
-  const basic = limit <= 400;
+  const basic = limit <= monthlyUnits.AeroDataBox;
   const maxRefill = limit >= 500_000 ? 60_000 : limit >= 50_000 ? 6_000 : basic ? 40 : 600;
   const reserve = Math.min(100, Math.floor(limit / 10) * 2);
-  db.run('CREATE TABLE IF NOT EXISTS aero_requests (at INTEGER PRIMARY KEY, units INTEGER NOT NULL)');
-  const totals = db.query<{ used: number; calls: number }, [number]>(
-    'SELECT coalesce(sum(units), 0) AS used, count(*) AS calls FROM aero_requests WHERE at >= ?',
+  initAeroRequests(db);
+  const totals = db.query<{ used: number; calls: number }, [string, number]>(
+    'SELECT coalesce(sum(units), 0) AS used, count(*) AS calls FROM aero_requests WHERE account = ? AND at >= ?',
   );
-  const recent = db.query<{ calls: number }, [number]>('SELECT count(*) AS calls FROM aero_requests WHERE at > ?');
-  const last = db.query<{ at: number }, []>('SELECT at FROM aero_requests ORDER BY at DESC LIMIT 1');
-  const record = db.query('INSERT INTO aero_requests (at, units) VALUES (?, ?)');
-  const prune = db.query('DELETE FROM aero_requests WHERE at < ?');
+  const recent = db.query<{ calls: number }, [string, number]>(
+    'SELECT count(*) AS calls FROM aero_requests WHERE account = ? AND at > ?',
+  );
+  const last = db.query<{ at: number }, [string]>(
+    'SELECT at FROM aero_requests WHERE account = ? ORDER BY at DESC LIMIT 1',
+  );
+  const record = db.query('INSERT INTO aero_requests (account, at, units) VALUES (?, ?, ?)');
+  const prune = db.query('DELETE FROM aero_requests WHERE account = ? AND at < ?');
+  let stopped = false;
 
   function usage() {
-    return { enabled: !!key, used: totals.get(monthStart(connection.now()))!.used, limit };
+    return { enabled: !!key, used: totals.get(account, monthStart(connection.now()))!.used, limit };
   }
 
   // Preflight the remaining pages before starting a route search, but only charge
@@ -61,9 +63,9 @@ export function createRapid(db: Database, connection: Connection) {
   const charge = db.transaction(({ units, priority, pages = 1 }: Charge) => {
     const now = connection.now();
     const start = monthStart(now);
-    const { used, calls } = totals.get(start)!;
+    const { used, calls } = totals.get(account, start)!;
     if (calls + pages > (basic ? 1_600 : 20_000)) throw new Error('Monthly request limit reached.');
-    if (basic && recent.get(now - hour)!.calls + pages > 1_000)
+    if (basic && recent.get(account, now - hour)!.calls + pages > 1_000)
       throw new Error('Hourly request limit reached.');
     if (units) {
       const needed = used + pages * units;
@@ -72,13 +74,13 @@ export function createRapid(db: Database, connection: Connection) {
       if (needed > limit - keep)
         throw new Error(`TakeOff reserves the last ${keep} units for upcoming flights.`);
     }
-    const previous = last.get();
+    const previous = last.get(account);
     if (previous) {
       const wait = previous.at + (basic ? 1_050 : 550) - now;
       if (wait > 0) return wait;
     }
-    prune.run(start - hour);
-    record.run(now, units);
+    prune.run(account, start - hour);
+    record.run(account, now, units);
     return 0;
   });
 
@@ -101,8 +103,13 @@ export function createRapid(db: Database, connection: Connection) {
     turn = promise;
     await previous;
     try {
-      let wait: number;
-      while ((wait = charge.immediate(cost)) > 0) await connection.sleep(wait);
+      for (;;) {
+        // Retire old alert subscriptions, but never dispatch queued work with a revoked key.
+        if (stopped && method !== 'DELETE') throw new Error('Flight source changed.');
+        const wait = charge.immediate(cost);
+        if (!wait) break;
+        await connection.sleep(wait);
+      }
       const response = await connection
         .send(`https://${host}${path}`, {
           method,
@@ -132,5 +139,5 @@ export function createRapid(db: Database, connection: Connection) {
       release();
     }
   }
-  return { usage, request };
+  return { usage, request, stop: () => { stopped = true; } };
 }

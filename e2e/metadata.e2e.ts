@@ -5,14 +5,14 @@ test.describe('link previews behind a reverse proxy', () => {
   const origin = 'https://travel.example:8443';
   test.use({
     javaScriptEnabled: false,
-    auth: async ({ password }, use) => use({ OWNER_PASSWORD: password, PUBLIC_URL: origin }),
+    auth: { PUBLIC_URL: origin, OIDC_ISSUER: 'https://issuer.example.org' },
   });
 
   test('metadata is readable without JavaScript and omits private paths and link tokens', async ({ page }) => {
     for (const [path, canonical] of [
       ['/flights/private-id', '/'],
-      ['/profile', '/profile'],
-      ['/profile/logbook', '/profile/logbook'],
+      ['/profile/morgan', '/profile/morgan'],
+      ['/profile/morgan/logbook', '/profile/morgan/logbook'],
       ['/trip', '/trip'],
       ['/trip/20240312-LHR-CDG-2-r7_T-9Lp', '/trip'],
     ]) {

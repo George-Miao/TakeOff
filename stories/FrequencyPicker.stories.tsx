@@ -29,13 +29,17 @@ export default meta;
 
 const examples = {
   Settings: {},
+  PersonalLimit: { args: { monthlyLimit: 350 } },
   Inherited: { args: { flight: flight(), defaultFrequency: 'low' }, globals: narrow },
   Override: { args: { flight: flight({ checkFrequency: 'high' }) }, globals: narrow },
   Connection: {
     args: { flight: connection[0], connections: [{ ...connection[1], checkFrequency: 'low' }] },
     globals: narrow,
   },
-  RegionalPolling: { args: { provider: 'AeroDataBox' } },
+  RegionalPolling: { args: { provider: 'AeroDataBox', monthlyLimit: 400 } },
+  RegionalLimit: { args: { provider: 'AeroDataBox', monthlyLimit: 180 }, globals: narrow },
+  RegionalFlight: { args: { provider: 'AeroDataBox', flight: flight({ source: 'manual' }) } },
+  NoKey: { args: { provider: 'None' } },
   WebhookCoverage: { args: { provider: 'AeroDataBox', alerts: true } },
   DateOnly: { args: { flight: flight({ departure: undefined, arrival: undefined }) } },
   MissingNumber: { args: { flight: flight({ number: '' }) } },
@@ -51,6 +55,6 @@ export const Playground = {
     ...playground.argTypes,
     field_defaultFrequency: { name: 'DefaultFrequency', control: 'radio', options: checkFrequency.options },
     field_flight_checkFrequency: { name: 'flight.checkFrequency', control: 'radio', options: checkFrequency.options },
-    field_provider: { name: 'Provider', control: 'radio', options: ['FlightAware', 'AeroDataBox'] },
+    field_provider: { name: 'Provider', control: 'radio', options: ['None', 'FlightAware', 'AeroDataBox'] },
   },
 };

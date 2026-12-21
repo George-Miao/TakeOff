@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPObjectStore } from 'idb';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { v4 as uuid } from 'uuid';
+import type { Overview } from '@shared/http';
 import { flightSchema, type Flight } from '@shared/model';
 import {
   maxBytes,
@@ -27,10 +28,18 @@ interface Device extends SyncRequest {
   more: boolean;
 }
 interface FlightsDB extends DBSchema {
+  // Version 1 stores stay quarantined until the server identifies their owner.
   meta: { key: string; value: Device };
-  flights: { key: string; value: LocalRow; indexes: { state: LocalRow['state'] } };
+  flights: { key: string; value: LocalRow };
+  devices: { key: string; value: Device };
+  records: {
+    key: [string, string];
+    value: LocalRow & { account: string };
+    indexes: { state: [string, LocalRow['state']] };
+  };
 }
-type Rows = IDBPObjectStore<FlightsDB, ['meta', 'flights'], 'flights', 'readwrite'>;
+type Store = 'devices' | 'records' | 'meta' | 'flights';
+type Records = IDBPObjectStore<FlightsDB, Store[], 'records', 'readwrite'>;
 interface Delta {
   updates: Map<string, LocalRow | undefined>;
   reset: boolean;
@@ -44,6 +53,7 @@ interface View {
   error?: string;
 }
 interface Replica {
+  account: string;
   snapshot(): View;
   subscribe(listener: () => void): () => void;
   sync(): Promise<void>;
@@ -53,17 +63,17 @@ interface Replica {
 }
 
 const dbName = mockPreview ? 'take-off-mock-flights' : 'take-off-flights';
-const stores: ['meta', 'flights'] = ['meta', 'flights'];
+const stores: Store[] = ['devices', 'records'];
+const withLegacy: Store[] = [...stores, 'meta', 'flights'];
 const empty: View = { flights: [], conflicts: [], pending: 0, ready: false };
 let connection: Promise<IDBPDatabase<FlightsDB>> | undefined;
 let active: Replica | undefined;
-let clearing: Promise<void> | undefined;
 
 function database() {
-  connection ??= openDB<FlightsDB>(dbName, 1, {
+  connection ??= openDB<FlightsDB>(dbName, 2, {
     upgrade(db) {
-      db.createObjectStore('meta');
-      db.createObjectStore('flights', { keyPath: 'id' }).createIndex('state', 'state');
+      db.createObjectStore('devices');
+      db.createObjectStore('records', { keyPath: ['account', 'id'] }).createIndex('state', ['account', 'state']);
     },
     blocking() {
       void connection?.then((db) => db.close());
@@ -79,12 +89,51 @@ function database() {
   return connection;
 }
 
+class Rows {
+  constructor(private readonly store: Records, private readonly account: string) {}
+
+  // IndexedDB orders arrays after strings, including every possible flight ID.
+  private get range() {
+    return IDBKeyRange.bound([this.account], [this.account, []]);
+  }
+  private get dirtyRange() {
+    return IDBKeyRange.bound([this.account, 'clean'], [this.account, []], true);
+  }
+  all() {
+    return this.store.getAll(this.range);
+  }
+  get(id: string) {
+    return this.store.get([this.account, id]);
+  }
+  put(row: LocalRow) {
+    return this.store.put({ ...row, account: this.account });
+  }
+  delete(id: string) {
+    return this.store.delete([this.account, id]);
+  }
+  clear() {
+    return this.store.delete(this.range);
+  }
+  queued() {
+    return this.store.index('state').getAll([this.account, 'queued'], maxEdits);
+  }
+  restoring() {
+    return this.store.index('state').getAll([this.account, 'restoring']);
+  }
+  dirty() {
+    return this.store.index('state').getAll(this.dirtyRange);
+  }
+  pending() {
+    return this.store.index('state').getKey(this.dirtyRange);
+  }
+}
+
 // Persist the exact outbox before POST. Any tab can resend it after a lost
 // response or browser shutdown, while newer edits remain in the flight rows.
 async function prepare(device: Device, rows: Rows, delta: Delta): Promise<SyncRequest | undefined> {
   if (navigator.onLine === false) return;
   if (device.generation && !device.more && !device.batch) {
-    const queued = await rows.index('state').getAll('queued', maxEdits);
+    const queued = await rows.queued();
     if (queued.length) {
       const edits: Edit[] = [];
       const encoder = new TextEncoder();
@@ -118,7 +167,7 @@ async function integrate(device: Device, rows: Rows, delta: Delta, sent: SyncReq
     // for comparison, including a local addition and an unsent deletion.
     delta.reset = true;
     device.sequence = 0;
-    const dirty = await rows.index('state').getAll(IDBKeyRange.lowerBound('clean', true));
+    const dirty = await rows.dirty();
     for (const row of dirty) delta.updates.set(row.id, { id: row.id, mine: row.mine, state: 'restoring' });
   } else if (sent.batch) {
     device.sequence = sent.batch.sequence;
@@ -133,7 +182,7 @@ async function integrate(device: Device, rows: Rows, delta: Delta, sent: SyncReq
     delta.updates.set(row.id, receive(current, row, accepted.get(row.id)));
   }
   if (!reply.more && (reset || device.more)) {
-    const remaining = reset ? delta.updates.values() : await rows.index('state').getAll('restoring');
+    const remaining = reset ? delta.updates.values() : await rows.restoring();
     for (const row of remaining) {
       if (row?.state === 'restoring' && (reset || !delta.updates.has(row.id))) {
         delta.updates.set(row.id, receive(row, { id: row.id }));
@@ -155,7 +204,8 @@ async function integrate(device: Device, rows: Rows, delta: Delta, sent: SyncReq
   return reply.more;
 }
 
-function createReplica(): Replica {
+function createReplica({ account, legacy }: Overview): Replica {
+  const name = `${dbName}:${account}`;
   const records = new Map<string, LocalRow>();
   const listeners = new Set<() => void>();
   let view = empty;
@@ -173,6 +223,7 @@ function createReplica(): Replica {
   }
 
   function dispose() {
+    if (disposed) return;
     disposed = true;
     channel?.close();
     records.clear();
@@ -183,24 +234,37 @@ function createReplica(): Replica {
   // The device ID fences off delayed responses (including in other tabs)
   // after clear. Network work never holds an IndexedDB transaction open.
   async function transact<T>(work: (device: Device, rows: Rows, delta: Delta) => Promise<T>): Promise<T> {
-    if (clearing) await clearing;
     const db = await database();
     if (disposed) throw new Error('This device was cleared.');
-    const tx = db.transaction(stores, 'readwrite', { durability: 'strict' });
-    const meta = tx.objectStore('meta');
-    const rows = tx.objectStore('flights');
+    const recover = legacy && !id && db.objectStoreNames.contains('meta');
+    const tx = db.transaction(recover ? withLegacy : stores, 'readwrite', { durability: 'strict' });
+    const meta = tx.objectStore('devices');
+    const rows = new Rows(tx.objectStore('records'), account);
     const delta: Delta = { updates: new Map(), reset: false, writeMeta: false };
     let device: Device;
     let reload: LocalRow[] | undefined;
     let result: T;
     try {
-      const stored = await meta.get('device');
+      let stored = await meta.get(account);
+      if (recover && !stored) {
+        // Move the device, exact in-flight batch and rows together. A lost
+        // response replays the same receipt, and no tab can claim them twice.
+        const old = tx.objectStore('meta');
+        stored = await old.get('device');
+        if (stored) {
+          const flights = tx.objectStore('flights');
+          reload = await flights.getAll();
+          await Promise.all(reload.map((row) => rows.put(row)));
+          await Promise.all([flights.clear(), old.clear()]);
+          delta.writeMeta = true;
+        }
+      }
       if (id && id !== stored?.id) {
         dispose();
         throw new Error('This device was cleared.');
       }
       device = stored ?? { id: uuid(), revision: 0, cursor: 0, sequence: 0, more: false };
-      if (revision !== device.revision) reload = await rows.getAll();
+      if (!reload && revision !== device.revision) reload = await rows.all();
       result = await work(device, rows, delta);
       if (delta.reset) await rows.clear();
       if (delta.reset || delta.updates.size) {
@@ -210,7 +274,7 @@ function createReplica(): Replica {
         for (const [key, row] of delta.updates) writes.push(row ? rows.put(row) : rows.delete(key));
         await Promise.all(writes);
       }
-      if (!stored || delta.writeMeta) await meta.put(device, 'device');
+      if (!stored || delta.writeMeta) await meta.put(device, account);
       await tx.done;
     } catch (error) {
       // Aborted requests may have already rolled the transaction back.
@@ -226,7 +290,7 @@ function createReplica(): Replica {
     if (!id) {
       id = device.id;
       if (typeof BroadcastChannel !== 'undefined') {
-        channel = new BroadcastChannel(dbName);
+        channel = new BroadcastChannel(name);
         channel.onmessage = (event) => {
           if (event.data.device !== id) return;
           if (event.data.clear) dispose();
@@ -259,13 +323,21 @@ function createReplica(): Replica {
   }
 
   async function drain() {
+    let verified = false;
     try {
       do {
         again = false;
         try {
           const sent = await transact(prepare);
           if (sent && !disposed) {
-            const result = await api<unknown>('/api/sync', sent);
+            // Never send an offline batch based on the cookie alone. The
+            // server also checks the account header on every page and write.
+            if (sent.batch && !verified) {
+              await api('/api/session', undefined, account);
+              verified = true;
+            }
+            if (disposed) return;
+            const result = await api<unknown>('/api/sync', sent, account);
             if (disposed) return;
             const reply = readReply(sent, result);
             const more = await transact((device, rows, delta) => integrate(device, rows, delta, sent, reply));
@@ -331,7 +403,14 @@ function createReplica(): Replica {
     void sync();
   }
 
+  // An explicit sign-out holds this account's lock through its last sync and
+  // clear. A save waiting in another tab must recheck the device ID afterwards.
+  async function edit(work: () => Promise<void>) {
+    return navigator.locks ? navigator.locks.request(name, { mode: 'shared' }, work) : work();
+  }
+
   const replica: Replica = {
+    account,
     snapshot: () => view,
     subscribe(listener) {
       listeners.add(listener);
@@ -339,17 +418,19 @@ function createReplica(): Replica {
     },
     dispose,
     sync,
-    save,
-    resolve,
+    save: (shown, flights, remove) => edit(() => save(shown, flights, remove)),
+    resolve: (shown, key, choice) => edit(() => resolve(shown, key, choice)),
   };
   return replica;
 }
 
-export function useFlights() {
-  const [client] = useState(() => (active ??= createReplica()));
+export function useFlights(initial: Overview) {
+  const [client] = useState(() => createReplica(initial));
   const view = useSyncExternalStore(client.subscribe, client.snapshot);
   useEffect(() => {
+    active = client;
     void client.sync();
+    return client.dispose;
   }, [client]);
   const save = useCallback(
     (flights: Flight[], remove?: string[]) => client.save(view, flights, remove),
@@ -362,24 +443,31 @@ export function useFlights() {
   return { ...view, sync: client.sync, save, resolve };
 }
 
-export async function clearFlights(): Promise<void> {
-  active?.dispose();
-  if (clearing) return clearing;
-  clearing = (async () => {
+export async function clearFlights(account: string, end: () => Promise<void>): Promise<void> {
+  const name = `${dbName}:${account}`;
+  async function clear() {
+    const client = active;
+    if (!client || client.account !== account || !navigator.onLine) throw new Error('Reconnect to sign out.');
+    await client.sync();
+    const { ready, pending, error } = client.snapshot();
+    if (active !== client || !ready || pending || error || !navigator.onLine) {
+      throw new Error(error || 'Finish syncing changes before signing out.');
+    }
+    await end();
+    client.dispose();
     const db = await database();
     const tx = db.transaction(stores, 'readwrite', { durability: 'strict' });
-    const meta = tx.objectStore('meta');
-    const device = await meta.get('device');
-    await Promise.all([meta.clear(), tx.objectStore('flights').clear(), tx.done]);
-    if (device && typeof BroadcastChannel !== 'undefined') {
-      const channel = new BroadcastChannel(dbName);
+    const meta = tx.objectStore('devices');
+    const rows = new Rows(tx.objectStore('records'), account);
+    const device = await meta.get(account);
+    // Never discard a racing edit, including on browsers without Web Locks.
+    if (!device || device.batch || await rows.pending()) return;
+    await Promise.all([meta.delete(account), rows.clear(), tx.done]);
+    if (typeof BroadcastChannel !== 'undefined') {
+      const channel = new BroadcastChannel(name);
       channel.postMessage({ device: device.id, clear: true });
       channel.close();
     }
-  })();
-  try {
-    await clearing;
-  } finally {
-    clearing = undefined;
   }
+  return navigator.locks ? navigator.locks.request(name, clear) : clear();
 }

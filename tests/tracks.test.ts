@@ -299,7 +299,7 @@ test('a discarded overnight continuation can still identify a rival after checkp
 
 test('only complete saved searches upgrade on restart and restore, even with few remaining candidates', () => {
   using db = new Database(':memory:', { strict: true });
-  const store = createStore(db);
+  const store = createStore(db, 'test');
   store.replace([jetBlue]);
   const old = createTracker(db, store, undefined, false);
   const legacy = itinerary({ ...jetBlue, number: 'ZZ7' })!;
@@ -327,15 +327,18 @@ test('only complete saved searches upgrade on restart and restore, even with few
 test('a provider cooldown and the rolling IP allowance survive midnight and tracker restarts', () => {
   const db = new Database(':memory:');
   try {
-    const budget = createPositionBudget(db);
+    const budget = createPositionBudget(db, 'test');
     const now = Date.parse('2025-01-01T23:58:00Z');
     expect(budget.reserve('first', now)).toBe(true);
     expect(budget.reserve('first', now + minute)).toBeUndefined();
+    const other = createPositionBudget(db, 'other');
+    expect(other.reserve('first', now)).toBe(true);
     budget.limited('first', now, '600', now);
-    const restarted = createPositionBudget(db);
-    expect(typeof restarted.reserve('second', now + 5 * minute)).toBe('string');
-    for (let i = 0; i < 499; i++) expect(restarted.reserve(`leg-${i}`, now + 10 * minute)).toBe(true);
-    expect(typeof restarted.reserve('next', now + 1439 * minute)).toBe('string');
+    const restarted = createPositionBudget(db, 'test');
+    expect(restarted.reserve('first', now + minute)).toBeUndefined();
+    expect(typeof other.reserve('second', now + 5 * minute)).toBe('string');
+    for (let i = 0; i < 498; i++) expect(restarted.reserve(`leg-${i}`, now + 10 * minute)).toBe(true);
+    expect(typeof other.reserve('next', now + 1439 * minute)).toBe('string');
     expect(restarted.reserve('next', now + 1440 * minute)).toBe(true);
   } finally {
     db.close();
@@ -422,7 +425,7 @@ test('offline samples break at the antimeridian without changing the stored obse
 
 test('every arrived source queues for the archive without a live feed and survives a provider switch', async () => {
   using db = new Database(':memory:', { strict: true });
-  const store = createStore(db);
+  const store = createStore(db, 'test');
   // A just-landed flight is inside the three-hour wait for its daily archive, even across UTC midnight.
   const now = Date.now();
   const takeoff = new Date(now - 70 * minute).toISOString();
@@ -438,6 +441,7 @@ test('every arrived source queues for the archive without a live feed and surviv
   for (const flight of flights) expect(tracks[flight.id].state).toBe('queued');
   expect(tracks[planned.id]).toMatchObject({ state: 'missing', remoteDisabled: true });
   const saved = flights.find((f) => f.source === 'flightaware')!;
+  tracker.stop();
   const switched = createTracker(db, store, () => ({}), true);
   expect(switched.read(saved.id)?.state).toBe('queued');
   await switched.change(saved.id, { action: 'skip' });
@@ -447,9 +451,72 @@ test('every arrived source queues for the archive without a live feed and surviv
   expect(switched.read(saved.id)?.state).toBe('queued');
 });
 
+test('same-ID uploads, archive schedules and restores stay with their own account', async () => {
+  using db = new Database(':memory:', { strict: true });
+  const first = createStore(db, 'first');
+  const second = createStore(db, 'second');
+  first.replace([trip]);
+  second.replace([trip]);
+  const a = createTracker(db, first, undefined, true);
+  const b = createTracker(db, second, undefined, true);
+  await a.change(trip.id, { action: 'retry' });
+  const queued = a.backup();
+  expect(queued.records[0].days).toMatchObject([{ date: '2025-12-31' }, { date: '2026-01-01' }]);
+  expect(b.read(trip.id)).toBeUndefined();
+  const xml = '<kml><LineString><coordinates>-122.38,37.62 -118.41,33.94</coordinates></LineString></kml>';
+  await b.change(trip.id, { action: 'upload', xml });
+  await b.tick();
+  const uploaded = b.backup();
+  expect(uploaded.records[0].days).toEqual([]);
+  expect(a.backup()).toEqual(queued);
+  a.restore({ version: 1, records: [] });
+  expect(b.list()[trip.id].track?.source).toBe('KML');
+  a.restore(queued);
+  b.restore(uploaded);
+  expect(a.backup()).toEqual(queued);
+  second.replace([]);
+  expect(b.list()).toEqual({});
+  expect(a.backup()).toEqual(queued);
+});
+
+test('a stopped tracker cannot start a queued recording or erase a saved track on provider switch', async () => {
+  using db = new Database(':memory:', { strict: true });
+  const store = createStore(db, 'test');
+  const planned: Flight = {
+    ...trip,
+    outcome: 'planned',
+    source: 'aerodatabox',
+    takeoff: new Date(Date.now() - minute).toISOString(),
+    landing: undefined,
+  };
+  store.replace([planned]);
+  const old = createTracker(db, store, () => ({}), true);
+  const queued = old.tick();
+  old.stop();
+  await queued;
+  await old.tick();
+  expect(old.backup().records).toEqual([]);
+  const current = createTracker(db, store, undefined, true);
+  current.restore({
+    version: 1,
+    records: [
+      {
+        id: trip.id,
+        kind: 'live',
+        aircraft: { hex: 'ab12cd', callSign: 'AAL123' },
+        info: { state: 'recording', track: { source: 'adsb.lol', partial: true, paths: [outbound] } },
+        days: [],
+      },
+    ],
+  });
+  store.replace([{ ...planned, source: 'flightaware' }]);
+  await current.tick();
+  expect(current.read(trip.id)).toMatchObject({ state: 'ready', track: { source: 'adsb.lol' } });
+});
+
 test('the host can still disable downloads without blocking owner uploads', async () => {
   using db = new Database(':memory:', { strict: true });
-  const store = createStore(db);
+  const store = createStore(db, 'test');
   store.replace([{ ...trip, source: 'flightaware' }]);
   const tracker = createTracker(db, store, () => ({}), false);
   await tracker.tick();
@@ -463,7 +530,7 @@ test('the host can still disable downloads without blocking owner uploads', asyn
 test('an owner choice is bound to that candidate; backups keep full tracks and reject invalid restores atomically', async () => {
   const db = new Database(':memory:');
   try {
-    const store = createStore(db);
+    const store = createStore(db, 'test');
     store.replace([trip]);
     const tracker = createTracker(db, store, () => ({}), true);
     const coords = Array.from({ length: 1200 }, (_, i) => `${i / 1200},1`).join(' ');

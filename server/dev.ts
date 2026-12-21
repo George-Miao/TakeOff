@@ -1,11 +1,12 @@
 import { Database } from 'bun:sqlite';
 import { repository } from '../package.json';
 import { localParts } from '../shared/airports';
-import type { Overview } from '../shared/http';
+import { monthlyUnits, statusUnits } from '../shared/status-checks';
+import type { Overview, SourceChange } from '../shared/http';
 import { defaults, settingsSchema, type Flight } from '../shared/model';
 import { searchSchema } from './actions';
 import { tripPushResponse } from './app';
-import { createPush } from './monitor/push';
+import { createPush, tripPushRequest } from './monitor/push';
 import { profile, publicIdentity, publicTrip } from './profile';
 import { createStore } from './store';
 import { tripLinkRequest } from './trip-links';
@@ -43,23 +44,34 @@ function sampleFlights(): Flight[] {
 
 export function createMockApp() {
   const db = new Database(':memory:', { strict: true });
-  const store = createStore(db);
+  const account = 'demo';
+  const store = createStore(db, account);
   // Web Push requires an HTTPS contact even when the demo runs on loopback.
-  const push = createPush(db, repository.url);
+  const push = createPush(db, account, repository.url);
   const samples = sampleFlights();
   store.replace(samples);
   const overview: Overview = {
-    name: 'Demo', settings: { ...defaults, showTrips: true, showStats: true }, reports: {}, tracks: {},
+    account, legacy: false, name: 'Demo', settings: { ...defaults, handle: 'demo', showTrips: true, showStats: true },
+    reports: {}, tracks: {},
+    sources: {
+      writable: true,
+      providers: {
+        FlightAware: { limit: monthlyUnits.FlightAware, used: 0, affected: 0 },
+        AeroDataBox: { limit: monthlyUnits.AeroDataBox, used: 0, affected: 0 },
+      },
+    },
     health: { publicKey: '', alerts: false },
-    usage: { provider: 'FlightAware', enabled: true, used: 0, limit: 1000 },
+    usage: { provider: 'FlightAware', enabled: true, used: 0, limit: monthlyUnits.FlightAware },
   };
 
   async function handle(req: Request) {
     const { origin, pathname } = new URL(req.url);
     switch (`${req.method} ${pathname}`) {
+      case 'GET /api/session':
+        return Response.json({ account });
       case 'GET /api/overview':
         return Response.json(overview);
-      case 'GET /api/profile': {
+      case `GET /api/profile/${overview.settings.handle}`: {
         const view = profile(overview.name, overview.settings, store.flights(), overview.reports);
         if (view) return Response.json(view);
         return Response.json({ error: 'This page is not shared.' }, { status: 404 });
@@ -79,13 +91,29 @@ export function createMockApp() {
         });
       }
       case 'POST /api/trip/push':
-        return tripPushResponse(await req.json(), store, push.tripPush);
+        return tripPushResponse(tripPushRequest.parse(await req.json()), store, push.tripPush);
       case 'POST /api/sync':
         return Response.json(store.sync(await req.json()));
       case 'POST /api/settings':
         overview.settings = settingsSchema.parse({ ...overview.settings, ...await req.json() });
         return Response.json(overview.settings);
+      case 'POST /api/source': {
+        // This preview has only manual samples. Never retain or send a supplied key.
+        const { provider, limit, checkFrequency } = await req.json() as SourceChange;
+        if (provider === 'None') {
+          overview.usage = { provider, enabled: false, used: 0, limit: 0, china: false, chinaCalls: 0, japan: false };
+        } else {
+          if (checkFrequency) overview.settings = settingsSchema.parse({ ...overview.settings, checkFrequency });
+          const meter = overview.sources.providers[provider];
+          meter.limit = limit ?? meter.limit;
+          const usage = { enabled: true, used: meter.used, limit: meter.limit };
+          overview.usage = provider === 'FlightAware' ? { ...usage, provider } : { ...usage, provider, china: false, chinaCalls: 0, japan: false };
+        }
+        overview.reports = {};
+        return Response.json({ matched: 0, missing: 0, ambiguous: 0, failed: 0 });
+      }
       case 'POST /api/refresh': {
+        if (overview.usage.provider === 'None') return Response.json({ error: 'Updates are off.' }, { status: 400 });
         const { id } = await req.json();
         const flight = store.flight(id);
         if (!flight) return Response.json({ error: 'Sync this flight before refreshing.' }, { status: 404 });
@@ -97,7 +125,8 @@ export function createMockApp() {
           validUntil: new Date(now + 3_600_000).toISOString(),
           gate: flight.departureGate, terminal: flight.departureTerminal,
         }];
-        overview.usage.used++;
+        overview.usage.used += statusUnits[overview.usage.provider];
+        overview.sources.providers[overview.usage.provider].used = overview.usage.used;
         if (flight.outcome === 'planned' && flight.departureGate && previous?.gate !== flight.departureGate) {
           const token = store.links.token(flight.tripId ?? flight.id);
           if (token) push.notifyTrip(token);
@@ -105,6 +134,7 @@ export function createMockApp() {
         return Response.json({ ok: true });
       }
       case 'POST /api/search': {
+        if (overview.usage.provider === 'None') return Response.json({ error: 'Search is off.' }, { status: 400 });
         const query = searchSchema.parse(await req.json());
         const matches = samples.filter((flight) => flight.date === query.date && ('number' in query
           ? flight.number === query.number.replaceAll(' ', '').toUpperCase()

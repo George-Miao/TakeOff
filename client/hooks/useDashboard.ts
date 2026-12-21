@@ -1,17 +1,17 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Overview } from '@shared/http';
 import type { Settings } from '@shared/model';
 import { clearFlights, useFlights } from '@/hooks/useFlights';
 import { api, RequestError } from '@/utils/api';
 import { forgetDevice, saveDevice } from '@/utils/device';
 
-export function useDashboard(initial: Overview, exit: () => void, onFlight: (id?: string) => void) {
-  const store = useFlights();
+export function useDashboard(initial: Overview, exit: () => void) {
+  const { account } = initial;
+  const store = useFlights(initial);
   const [data, setData] = useState(initial);
   const [connection, setConnection] = useState<'online' | 'offline' | 'failed'>(navigator.onLine ? 'online' : 'offline');
   const [cached, setCached] = useState(true);
   const [error, setError] = useState('');
-  const openNotification = useEffectEvent(onFlight);
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
   const active = useRef(true);
@@ -24,8 +24,9 @@ export function useDashboard(initial: Overview, exit: () => void, onFlight: (id?
     const n = ++generation.current;
     setBusy(true);
     try {
+      const result = await api<Overview>('/api/overview', undefined, account);
+      if (n !== generation.current || !active.current) return;
       await syncStore();
-      const result = await api<Overview>('/api/overview');
       if (n !== generation.current || !active.current) return;
       setData(result);
       setConnection(navigator.onLine ? 'online' : 'offline');
@@ -49,7 +50,7 @@ export function useDashboard(initial: Overview, exit: () => void, onFlight: (id?
     } finally {
       if (n === generation.current) setBusy(false);
     }
-  }, [syncStore]);
+  }, [account, syncStore]);
 
   useEffect(() => {
     active.current = true;
@@ -66,28 +67,22 @@ export function useDashboard(initial: Overview, exit: () => void, onFlight: (id?
       setConnection('offline');
       setBusy(false);
     }
-    function openFlight(event: MessageEvent) {
-      if (event.data?.type !== 'flight') return;
-      openNotification(event.data.id);
-      void sync();
-    }
     refreshVisible();
     const interval = window.setInterval(refreshVisible, 60_000);
     window.addEventListener('offline', offline);
     window.addEventListener('online', refreshVisible);
     document.addEventListener('visibilitychange', refreshVisible);
-    navigator.serviceWorker?.addEventListener('message', openFlight);
     return () => {
       clearInterval(interval);
       window.removeEventListener('offline', offline);
       window.removeEventListener('online', refreshVisible);
       document.removeEventListener('visibilitychange', refreshVisible);
-      navigator.serviceWorker?.removeEventListener('message', openFlight);
     };
   }, [store.ready, sync]);
 
   async function onChange(value: Partial<Settings>) {
-    const next = await api<Settings>('/api/settings', value);
+    const next = await api<Settings>('/api/settings', value, account);
+    if (!active.current) return;
     generation.current++;
     setBusy(false);
     const changed = { ...data, settings: next };
@@ -96,18 +91,21 @@ export function useDashboard(initial: Overview, exit: () => void, onFlight: (id?
   }
   async function logout() {
     active.current = false;
+    generation.current++;
+    setBusy(false);
     try {
-      const reg = await navigator.serviceWorker?.getRegistration();
-      const subscription = await reg?.pushManager?.getSubscription();
-      if (subscription) {
-        await api('/api/unsubscribe', { endpoint: subscription.endpoint });
-        await subscription.unsubscribe();
-      }
-      await api('/api/logout', {});
-      const channel = new BroadcastChannel('take-off-owner');
-      channel.postMessage('logout');
-      channel.close();
-      await Promise.all([clearFlights(), forgetDevice()]);
+      await clearFlights(account, async () => {
+        const reg = await navigator.serviceWorker?.getRegistration('/');
+        const subscription = await reg?.pushManager?.getSubscription();
+        if (subscription) {
+          const status = await api<{ subscribed: boolean }>('/api/push/status', subscription, account);
+          if (status.subscribed) {
+            await api('/api/unsubscribe', { endpoint: subscription.endpoint }, account);
+          }
+        }
+        await api('/api/logout', {}, account);
+        await forgetDevice(account);
+      });
       exit();
     } catch (e) {
       active.current = true;

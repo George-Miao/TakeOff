@@ -66,7 +66,7 @@ test('equivalent numbers share pages, keep the original endpoint and filter by l
     { flights: [live], links: { next } },
     { flights: [live, tomorrow], links: null },
   ]);
-  const api = createFlightAware(db, connection);
+  const api = createFlightAware(db, connection, 'test');
   const [items] = await Promise.all([api.search({ number: 'aa 0100', date }), api.search(number)]);
   expect(items.map(({ flight }) => [flight.number, flight.from, flight.date])).toEqual([['AA100', 'JFK', date]]);
   expect(items[0].report?.source).toBe('FlightAware');
@@ -92,7 +92,7 @@ test('route schedules cover the full 25-hour departure day and cost four units p
     { scheduled: [], links: { next: '?cursor=more' } },
     { scheduled: [schedule] },
   ]);
-  const api = createFlightAware(db, connection);
+  const api = createFlightAware(db, connection, 'test');
   const items = await api.search({ ...route, from: ' jfk ' });
   expect(items[0].flight).toMatchObject(route);
   expect(sent[1].url.pathname).toBe('/aeroapi/schedules/2026-11-01T04:00:00Z/2026-11-02T05:00:00Z');
@@ -104,7 +104,7 @@ test('route schedules cover the full 25-hour departure day and cost four units p
 test('number search fills an uncovered future window and preserves digits in carrier codes', async () => {
   using db = new Database(':memory:');
   const { connection, sent } = offline([{ flights: [] }, { flights: [] }, { scheduled: [] }, { scheduled: [] }]);
-  const api = createFlightAware(db, connection);
+  const api = createFlightAware(db, connection, 'test');
   await api.search(number);
   await api.search({ date: '2026-11-04', number: 'U2 0007' });
   await api.search({ date: '2026-09-10', number: 'AAL0100' });
@@ -127,7 +127,7 @@ test('a departure just beyond ten days can still be found by number without inve
     scheduled_in: '2026-11-01T12:30:00Z',
   };
   const { connection, sent } = offline([{ flights: [] }, { scheduled: [schedule] }], '2026-11-11T12:00:00Z');
-  const [item] = await createFlightAware(db, connection).search(number);
+  const [item] = await createFlightAware(db, connection, 'test').search(number);
   expect(sent[0].url.searchParams.get('start')).toBe('2026-11-01T12:00:00Z');
   expect(item.flight.departure).toBe('2026-11-01T05:15:00.000Z');
   expect(item.report).toBeUndefined();
@@ -136,7 +136,7 @@ test('a departure just beyond ten days can still be found by number without inve
 test('refresh uses only operator or booked status, skipping departures outside the live window', async () => {
   using db = new Database(':memory:');
   const { connection, sent } = offline([{ flights: [live] }, { flights: [] }]);
-  const api = createFlightAware(db, connection);
+  const api = createFlightAware(db, connection, 'test');
   expect(await api.refresh(saved)).toMatchObject({ source: 'FlightAware', gate: 'A3' });
   expect(sent[0].url.pathname).toBe('/aeroapi/flights/AA100');
   expect(sent[0].url.searchParams.get('start')).toBe('2026-11-01T04:00:00Z');
@@ -152,7 +152,7 @@ test('refresh uses only operator or booked status, skipping departures outside t
 test('invalid searches and dates outside the calendar schedule horizon cost nothing', async () => {
   using db = new Database(':memory:');
   const { connection, sent } = offline([{ scheduled: [] }], '2028-05-31T12:00:00Z');
-  const api = createFlightAware(db, connection);
+  const api = createFlightAware(db, connection, 'test');
   await expect(api.search({ ...route, date: '2028-02-28' })).rejects.toThrow(/3 months/);
   await expect(api.search({ ...route, date: '2029-06-01' })).rejects.toThrow(/year/);
   await expect(api.search({ ...route, to: 'KJFK' })).rejects.toThrow(/different/);
@@ -169,8 +169,8 @@ test('the monthly cap stops pagination before dispatch, survives a restart and r
     '2026-11-30T23:59:59Z',
     5,
   );
-  await expect(createFlightAware(db, connection).search(route)).rejects.toThrow(/budget/);
-  const restarted = createFlightAware(db, connection);
+  await expect(createFlightAware(db, connection, 'test').search(route)).rejects.toThrow(/budget/);
+  const restarted = createFlightAware(db, connection, 'test');
   expect(restarted.usage()).toEqual({ enabled: true, used: 4, limit: 5 });
   const today = { ...number, date: '2026-11-30' };
   await restarted.search(today);
@@ -185,13 +185,24 @@ test('broad results are never silently truncated and the rolling minute survives
   const pages = Array.from({ length: 10 }, (_, i) => ({ flights: [], links: { next: `?cursor=${i}` } }));
   const { connection, sent, advance } = offline([...pages, { flights: [] }], '2026-11-30T23:59:30Z');
   const today = { ...number, date: '2026-11-30' };
-  await expect(createFlightAware(db, connection).search(today)).rejects.toThrow(/too broad/);
+  await expect(createFlightAware(db, connection, 'test').search(today)).rejects.toThrow(/too broad/);
   advance(30_000);
-  const api = createFlightAware(db, connection);
+  const api = createFlightAware(db, connection, 'test');
   await expect(api.search(today)).rejects.toThrow(/minute/);
   expect(sent).toHaveLength(10);
   advance(30_000);
   expect(await api.search(today)).toEqual([]);
+  expect(api.usage().used).toBe(1);
+});
+
+test('stopping a pending search prevents billing a second page with the old key', async () => {
+  using db = new Database(':memory:');
+  const { connection, sent } = offline([{ flights: [], links: { next: '?cursor=more' } }]);
+  const api = createFlightAware(db, connection, 'test');
+  const search = api.search(number);
+  api.stop?.();
+  await expect(search).rejects.toThrow(/source changed/i);
+  expect(sent).toHaveLength(1);
   expect(api.usage().used).toBe(1);
 });
 
@@ -203,7 +214,7 @@ test('unsafe pagination, quota errors, malformed data and transport failures do 
     { scheduled: [] },
     new Error('private transport detail'),
   ]);
-  const api = createFlightAware(db, connection);
+  const api = createFlightAware(db, connection, 'test');
   await expect(api.search(number)).rejects.toThrow(/page link/);
   await expect(api.search(number)).rejects.toThrow(/quota/);
   await expect(api.search(number)).rejects.toThrow(/invalid flight list/);

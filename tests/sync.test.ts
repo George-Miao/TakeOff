@@ -17,7 +17,7 @@ const flight: Flight = {
 };
 
 function open(db: Database) {
-  const store = createStore(db);
+  const store = createStore(db, 'test');
   store.replace([flight]);
   const { generation, cursor } = store.sync({ cursor: 0 });
   return { store, generation, cursor };
@@ -56,7 +56,7 @@ test('link access follows schedule edits but not hiding, regrouping or reusing f
 
 test('same-day links count issued trips per route, not saved flights or currently active links', () => {
   using db = new Database(':memory:');
-  const store = createStore(db);
+  const store = createStore(db, 'test');
   const second = { ...flight, id: crypto.randomUUID(), number: 'BA5' };
   const third = { ...flight, id: crypto.randomUUID(), number: 'BA9' };
   const reverse = { ...flight, id: crypto.randomUUID(), from: 'HND', to: 'LHR' };
@@ -77,7 +77,7 @@ test('same-day links count issued trips per route, not saved flights or currentl
   expect(issue(reverse)).toMatch(/^20260506-HND-LHR-[A-Za-z0-9_-]{8}$/);
   expect(issue(tomorrow)).toMatch(/^20260507-LHR-HND-[A-Za-z0-9_-]{8}$/);
   store.links.manage(origin, { action: 'revoke', ids: [flight.id] });
-  const reopened = createStore(db);
+  const reopened = createStore(db, 'test');
   expect(issue(second, reopened)).toBe(firstLink);
   const thirdLink = issue(third, reopened);
   expect(thirdLink).toMatch(/^20260506-LHR-HND-3-[A-Za-z0-9_-]{8}$/);
@@ -276,7 +276,7 @@ test('retry after a lost response cannot overwrite a later change back to the or
       edits: [{ id, base: changed, mine: flight }],
     },
   });
-  const replay = createStore(db).sync(request);
+  const replay = createStore(db, 'test').sync(request);
   expect(replay.accepted).toEqual([true]);
   expect(replay.rows[0].flight).toEqual(flight);
   expect(replay.cursor).toBe(later.cursor);
@@ -372,7 +372,7 @@ test('a malformed batch or duplicate backup rolls back all flights and leaves th
 
 test('paged reconnect catches updates to already delivered rows without skipping later flights', () => {
   using db = new Database(':memory:');
-  const store = createStore(db);
+  const store = createStore(db, 'test');
   const items = Array.from({ length: maxPage + 2 }, () => ({ ...flight, id: crypto.randomUUID() }));
   store.replace(items);
   const first = store.sync({ cursor: 0 });

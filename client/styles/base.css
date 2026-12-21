@@ -1197,32 +1197,26 @@ footer.app-about {
   margin-bottom: var(--space-125);
   letter-spacing: var(--font-tracking-display);
 }
-.login-form .field {
-  margin: var(--space-400) 0 var(--space-225);
-}
-.login-form input[type='password'] {
-  height: 52px;
-  padding: var(--space-175);
-}
-.login-form button {
+.login-oidc {
+  display: grid;
+  place-items: center;
+  margin-top: var(--space-300);
   width: 100%;
   min-height: 50px;
   font-size: var(--font-size-body);
 }
-.login-oidc {
-  margin-top: var(--space-300);
+.login-oidc > span {
+  grid-area: 1 / 1;
+  transition: opacity var(--duration-feedback) var(--ease-fade);
 }
-.login-form form + .login-oidc {
-  margin-top: var(--space-150);
+.login-oidc > span[aria-hidden='true'] {
+  opacity: 0;
 }
-.login-form button svg {
+.login-oidc svg {
   transition: transform var(--duration-feedback) var(--ease-standard);
 }
-.login-form button:enabled:hover svg {
+.login-oidc:enabled:hover svg {
   transform: translateX(3px);
-}
-.login-form .error {
-  margin: var(--space-150) 0;
 }
 /* 360px minimum panel, 320px globe and 40px for gutters. */
 .safe-viewport {
@@ -1436,9 +1430,6 @@ footer.app-about {
   }
   .login-form h1 {
     font-size: var(--font-size-display);
-  }
-  .login-form .field {
-    margin: var(--space-300) 0 var(--space-200);
   }
 }
 @media (max-width: 580px) {

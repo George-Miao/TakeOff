@@ -1,40 +1,27 @@
-import { useEffect, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
-import type { LoginMethods } from '@shared/http';
+import { useState } from 'react';
+import { ArrowRight, LoaderCircle } from 'lucide-react';
+import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { Globe } from '@/components/Globe';
 import { Brand } from '@/components/Shell';
-import { SignInSkeleton } from '@/components/Skeleton';
 import { api } from '@/utils/api';
 
-export function SignIn({ onLogin, reason }: { onLogin: () => Promise<void>; reason?: string }) {
-  const [methods, setMethods] = useState<LoginMethods>();
+export function SignIn({ reason }: { reason?: string }) {
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState<keyof LoginMethods>();
+  const [busy, setBusy] = useState(false);
 
-  function loadMethods() {
-    setError('');
-    void api<LoginMethods>('/api/login').then(setMethods, () => setError('Connect to your server to sign in.'));
-  }
-  useEffect(loadMethods, []);
-
-  async function signIn(method: keyof LoginMethods, password?: FormDataEntryValue | null) {
-    setBusy(method);
+  async function signIn() {
+    setBusy(true);
     setError('');
     try {
-      if (method === 'oidc') {
-        const { url } = await api<{ url: string }>('/api/oidc/start', { returnTo: location.pathname });
-        location.assign(url);
-      } else {
-        await api('/api/login', { password });
-        await onLogin();
-      }
+      const { url } = await api<{ url: string }>('/api/oidc/start', { returnTo: location.pathname });
+      location.assign(url);
     } catch (err) {
       setError(navigator.onLine && err instanceof Error ? err.message : 'Connect to your server to sign in.');
-    } finally {
-      setBusy(undefined);
+      setBusy(false);
     }
   }
+
   return (
     <main className="login">
       <div className="login-stage">
@@ -48,41 +35,16 @@ export function SignIn({ onLogin, reason }: { onLogin: () => Promise<void>; reas
       <div className="login-right">
         <div className="login-form">
           <h1>Welcome aboard</h1>
-          {!window.isSecureContext && <p className="error" role="alert">Unencrypted connection</p>}
-          {(error || reason) && <p className={error ? 'error' : 'muted'} role="alert">{error || reason}</p>}
-          {!methods && (error
-            ? <Button onClick={loadMethods}>Retry</Button>
-            : <SignInSkeleton />)}
-          {methods?.password && (
-            <form onSubmit={(e) => {
-              e.preventDefault();
-              void signIn('password', new FormData(e.currentTarget).get('password'));
-            }}>
-              <label className="field">
-                Owner password
-                <input
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="Enter your password"
-                  name="password"
-                  required
-                  disabled={!!busy}
-                />
-              </label>
-              <Button type="submit" variant="primary" disabled={!!busy}>
-                {busy === 'password' ? 'Connecting...' : 'Sign in'} <ArrowRight size={18} aria-hidden />
-              </Button>
-            </form>
-          )}
-          {methods?.oidc && (
-            <Button
-              variant={methods.password ? 'default' : 'primary'} className="login-oidc"
-              disabled={!!busy}
-              onClick={() => signIn('oidc')}
-            >
-              {busy === 'oidc' ? 'Connecting...' : 'Continue with OIDC'} <ArrowRight size={18} aria-hidden />
-            </Button>
-          )}
+          <Banner message={!window.isSecureContext ? 'Unencrypted connection' : undefined} error />
+          <Banner message={error || reason} error />
+          <Button variant="primary" className="login-oidc" disabled={busy} aria-busy={busy} onClick={signIn}>
+            <span className="btn-content" aria-hidden={busy}>
+              Continue with OIDC <ArrowRight size={18} aria-hidden />
+            </span>
+            <span className="btn-content" aria-hidden={!busy}>
+              Connecting... <LoaderCircle size={18} aria-hidden className={busy ? 'spin' : undefined} />
+            </span>
+          </Button>
         </div>
       </div>
     </main>

@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempDisposable } from 'node:fs/promises';
@@ -6,24 +6,73 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { expect, test as base, type Page } from '@playwright/test';
+import { Events, OAuth2Server, type MutableResponse, type MutableToken } from 'oauth2-mock-server';
 
-export const test = base.extend<{ password: string; auth: Record<string, string>; owner: Page }>({
-  password: async ({ }, use) => use(randomUUID()),
-  auth: async ({ password }, use) => use({ OWNER_PASSWORD: password }),
-  baseURL: async ({ auth }, use) => {
+export const subject = 'TakeOff-owner';
+
+export const test = base.extend<{
+  identity: { subject: string };
+  issuer: OAuth2Server;
+  auth: Record<string, string>;
+  legacy: boolean;
+  owner: Page;
+}>({
+  identity: async ({ }, use) => use({ subject }),
+  issuer: async ({ identity }, use) => {
+    const server = new OAuth2Server();
+    await server.issuer.keys.generate('RS256');
+    server.service.on(Events.BeforeWellKnownOpenIdConfiguration, ({ body }: MutableResponse) => {
+      if (body) body.token_endpoint_auth_methods_supported = ['client_secret_basic'];
+    });
+    server.service.on(Events.BeforeTokenSigning, ({ payload }: MutableToken) => {
+      payload.sub = identity.subject;
+      // Different subjects deliberately share these claims.
+      payload.email = 'traveler@example.org';
+      payload.email_verified = true;
+      payload.name = 'Traveler';
+    });
+    await server.start(0, '127.0.0.1');
+    // Chromium's isolated resolver allows loopback IPs but not localhost.
+    server.issuer.url = `http://127.0.0.1:${server.address().port}`;
+    try {
+      await use(server);
+    } finally {
+      await server.stop();
+    }
+  },
+  auth: [{}, { option: true }],
+  legacy: [false, { option: true }],
+  baseURL: async ({ auth, issuer, legacy }, use) => {
     await using data = await mkdtempDisposable(join(tmpdir(), 'takeoff-'));
+    const env = {
+      PATH: process.env.PATH,
+      HOST: '127.0.0.1',
+      PORT: '0',
+      DATA_DIR: data.path,
+      OIDC_ISSUER: issuer.issuer.url!,
+      OIDC_CLIENT_ID: 'takeoff',
+      OIDC_CLIENT_SECRET: randomUUID(),
+      TAKEOFF_KEY_SECRET: randomUUID(),
+      ...auth,
+      TRACKS_ENABLED: 'false',
+      DO_NOT_TRACK: '1',
+    };
+    if (legacy) {
+      // Bootstrap the old fingerprint, not a new account or a session.
+      execFileSync('bun', ['--no-env-file', '-e', `
+        import { Database } from 'bun:sqlite';
+        const { DATA_DIR, OWNER_PASSWORD = '', OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_SUB } = process.env;
+        const db = new Database(DATA_DIR + '/TakeOff.sqlite', { create: true });
+        db.run('CREATE TABLE owner (id INTEGER PRIMARY KEY CHECK (id = 1), password_hash TEXT NOT NULL)');
+        const identity = JSON.stringify([OWNER_PASSWORD, OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_SUB]);
+        db.run('INSERT INTO owner VALUES (1, ?)', [Bun.password.hashSync(identity)]);
+        db.close();
+      `], { env });
+    }
     const server = spawn('bun', ['--no-env-file', '--no-install', 'server/index.ts'], {
       cwd: new URL('../', import.meta.url),
       stdio: ['ignore', 'pipe', 'inherit'],
-      env: {
-        PATH: process.env.PATH,
-        HOST: '127.0.0.1',
-        PORT: '0',
-        DATA_DIR: data.path,
-        ...auth,
-        TRACKS_ENABLED: 'false',
-        DO_NOT_TRACK: '1',
-      },
+      env,
     });
     const closed = once(server, 'close');
     try {
@@ -38,12 +87,12 @@ export const test = base.extend<{ password: string; auth: Record<string, string>
     }
   },
   // Keep Playwright's page fixture independent of the owner's cookies and offline copy.
-  owner: async ({ browser, baseURL, password, reducedMotion }, use) => {
+  owner: async ({ browser, baseURL, reducedMotion }, use) => {
     const context = await browser.newContext({ baseURL, reducedMotion });
     try {
       const owner = await context.newPage();
       await owner.goto('/');
-      await signIn(owner, password);
+      await signIn(owner);
       await expect(owner.getByRole('button', { name: /^Synced/ })).toBeVisible();
       await use(owner);
     } finally {
@@ -52,9 +101,21 @@ export const test = base.extend<{ password: string; auth: Record<string, string>
   },
 });
 
-export async function signIn(page: Page, password: string) {
-  await page.getByLabel('Owner password').fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+export const openid = (page: Page) => page.getByRole('button', { name: 'Continue with OIDC' });
+
+export async function signIn(page: Page) {
+  await expect(openid(page)).toBeEnabled();
+  await openid(page).press('Enter');
+}
+
+export async function saveHandle(page: Page, handle: string) {
+  const field = page.getByRole('textbox', { name: 'Profile handle' });
+  await field.fill(handle);
+  const saved = page.waitForResponse('**/api/settings');
+  await field.press('Enter');
+  expect((await saved).status()).toBe(200);
+  await expect(field).toBeEnabled();
+  await expect(field).toHaveValue(handle.toLowerCase());
 }
 
 export const addButton = (page: Page) =>
@@ -66,8 +127,7 @@ export async function addArrival(page: Page) {
   await addButton(page).click();
   const dialog = page.getByRole('dialog', { name: 'Add flight' });
   await dialog.getByRole('textbox', { name: 'Flight number' }).fill('BA304');
-  await dialog.getByLabel(/^Departure date/).fill('2024-03-12');
-  await dialog.getByRole('button', { name: 'Manual' }).click();
+  await dialog.getByLabel(/^Departure date/).filter({ visible: true }).fill('2024-03-12');
   for (const [name, code] of [['From', 'LHR'], ['To', 'CDG']]) {
     const airport = dialog.getByRole('combobox', { name, exact: true });
     await airport.fill(code);

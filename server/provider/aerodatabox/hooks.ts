@@ -15,14 +15,21 @@ const envelope = z.object({
 
 type Hook = { number: string; remote: string; origin: string };
 
-export function createHooks(db: Database, aero: Aero, publicUrl?: string) {
+export function initHooks(db: Database) {
   db.exec(`CREATE TABLE IF NOT EXISTS monitor_hooks (
-    number TEXT PRIMARY KEY, remote TEXT NOT NULL, origin TEXT NOT NULL, digest TEXT UNIQUE
-  )`);
-  const all = db.query<Hook, []>('SELECT number, remote, origin FROM monitor_hooks');
-  const find = db.query<Hook, [string]>('SELECT number, remote, origin FROM monitor_hooks WHERE digest = ?');
-  const save = db.query('INSERT INTO monitor_hooks (number, remote, origin, digest) VALUES (?, ?, ?, ?)');
-  const remove = db.query('DELETE FROM monitor_hooks WHERE remote = ?');
+    account TEXT NOT NULL, number TEXT NOT NULL, remote TEXT NOT NULL, origin TEXT NOT NULL,
+    digest TEXT UNIQUE, PRIMARY KEY (account, number)
+  ) WITHOUT ROWID`);
+}
+
+export function createHooks(db: Database, aero: Aero, account: string, publicUrl?: string) {
+  initHooks(db);
+  const all = db.query<Hook, [string]>('SELECT number, remote, origin FROM monitor_hooks WHERE account = ?');
+  const find = db.query<Hook, [string, string]>(
+    'SELECT number, remote, origin FROM monitor_hooks WHERE account = ? AND digest = ?',
+  );
+  const save = db.query('INSERT INTO monitor_hooks VALUES (?, ?, ?, ?, ?)');
+  const remove = db.query('DELETE FROM monitor_hooks WHERE account = ? AND number = ? AND remote = ?');
   const retryAfter = new Map<string, number>();
   let checkAt = 0;
   let balance: number | undefined;
@@ -31,7 +38,7 @@ export function createHooks(db: Database, aero: Aero, publicUrl?: string) {
 
   function authenticate(secret: string, input: unknown): string | undefined {
     if (!publicUrl || !/^[\w-]{43}$/.test(secret)) return;
-    const hook = find.get(createHash('sha256').update(secret).digest('hex'));
+    const hook = find.get(account, createHash('sha256').update(secret).digest('hex'));
     if (!hook || hook.origin !== publicUrl || !aero.usage().enabled) return;
     const parsed = envelope.safeParse(input);
     if (!parsed.success) return;
@@ -68,6 +75,11 @@ export function createHooks(db: Database, aero: Aero, publicUrl?: string) {
     }
   }
 
+  async function retire(hook: Hook) {
+    await aero.unsubscribe(hook.remote);
+    remove.run(account, hook.number, hook.remote);
+  }
+
   async function reconcile(wanted: Set<string>, reserve: number, now: number) {
     const active = new Set<string>();
     if (!aero.usage().enabled) return active;
@@ -78,7 +90,8 @@ export function createHooks(db: Database, aero: Aero, publicUrl?: string) {
     let retiring = false;
     // Remove obsolete permanent subscriptions before funding new ones. Do
     // not lose the remote ID on failure, including across a backup restore.
-    for (const hook of all.all()) {
+    for (const hook of all.all(account)) {
+      if (generation !== before) return active;
       pending.delete(hook.number);
       if (hook.origin === publicUrl && wanted.has(hook.number)) {
         active.add(hook.number);
@@ -90,17 +103,17 @@ export function createHooks(db: Database, aero: Aero, publicUrl?: string) {
       }
       budget--;
       try {
-        await aero.unsubscribe(hook.remote);
+        await retire(hook);
       } catch {
         retryAfter.set(hook.number, now + 10 * minute);
         retiring = true;
         continue;
       }
-      remove.run(hook.remote);
       retryAfter.delete(hook.number);
     }
     if (!publicUrl || generation !== before) return active;
     for (const number of pending) {
+      if (generation !== before) return active;
       if (!budget) break;
       if (now < (retryAfter.get(number) ?? 0)) continue;
       budget--;
@@ -114,6 +127,7 @@ export function createHooks(db: Database, aero: Aero, publicUrl?: string) {
       }
       const valid = generation === before;
       save.run(
+        account,
         number,
         remote,
         valid ? publicUrl : '',
@@ -124,6 +138,7 @@ export function createHooks(db: Database, aero: Aero, publicUrl?: string) {
       checkAt = 0;
       active.add(number);
     }
+    if (generation !== before) return active;
     if (active.size && !retiring) await credits(reserve, now);
     else if (!active.size) {
       balance = undefined;
@@ -136,12 +151,18 @@ export function createHooks(db: Database, aero: Aero, publicUrl?: string) {
   return {
     authenticate,
     reconcile,
+    // Called after reconciliation has drained. Never discard a remote ID or
+    // allow a key replacement until the old key has retired every alert.
+    async retireAll() {
+      if (!aero.usage().enabled) return;
+      for (const hook of all.all(account)) await retire(hook);
+    },
     get interrupted() {
       return creditFailure || balance === 0 || retryAfter.size > 0;
     },
     clear() {
       generation++;
-      db.run("UPDATE monitor_hooks SET origin = '', digest = NULL");
+      db.run("UPDATE monitor_hooks SET origin = '', digest = NULL WHERE account = ?", [account]);
       retryAfter.clear();
       creditFailure = false;
       balance = undefined;

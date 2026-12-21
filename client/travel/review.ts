@@ -1,11 +1,11 @@
-import type { PublicLeg } from '@shared/http';
+import type { PublicLeg, Source } from '@shared/http';
 import { start } from '@shared/journeys';
 import { resolve, statusHours, supportsUpdates } from '@shared/live';
-import type { Flight, FlightData, Provider, Report, Route } from '@shared/model';
+import type { Flight, FlightData, Report, Route } from '@shared/model';
 import { parts, type Schedule } from '@/travel/timing';
 
-export function canRefresh(flight: Flight, provider: Provider, now: number) {
-  if (flight.outcome !== 'planned' || !supportsUpdates(flight, provider)) return false;
+export function canRefresh(flight: Flight, provider: Source, now: number) {
+  if (provider === 'None' || flight.outcome !== 'planned' || !supportsUpdates(flight, provider)) return false;
   // Regional feeds remain available independently of AeroDataBox.
   if (provider !== 'FlightAware') return true;
   return !!(flight.operatingNumber?.trim() || flight.number.trim()) &&

@@ -34,11 +34,7 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
   const from: string | undefined = flightId && location.state?.from;
   const page = flightId ? from ?? paths.flights : location.pathname;
   const [overlay, setOverlay] = useState<Overlay | null>(null);
-  const { store, data, online, cached, error, setError, busy, failed, sync, onChange, logout } = useDashboard(
-    initial,
-    exit,
-    (id) => navigate(flightPath(id)),
-  );
+  const { store, data, online, cached, error, setError, busy, failed, sync, onChange, logout } = useDashboard(initial, exit);
 
   // Drop nested editors before rendering the new route, not after its first paint.
   const [overlayKey, setOverlayKey] = useState(location.key);

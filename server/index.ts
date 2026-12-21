@@ -5,7 +5,7 @@ import { createApp } from './app';
 import { createMockApp } from './dev';
 import { readOidc } from './oidc';
 import { renderPage } from './metadata';
-import { isOwnerPage, paths, publicPage, publicPages } from '../shared/navigation';
+import { isOwnerPage, paths, publicPage } from '../shared/navigation';
 
 const development = Bun.argv.includes('--dev');
 const {
@@ -30,7 +30,8 @@ function liveApp() {
   const app = createApp(db, {
     password: OWNER_PASSWORD,
     oidc,
-    origin: url?.origin ?? (oidc ? address : undefined),
+    origin: url?.origin ?? address,
+    secret: process.env.TAKEOFF_KEY_SECRET,
     name: PROFILE_NAME?.trim() ?? '',
     contact: CONTACT_EMAIL || undefined,
   });
@@ -58,7 +59,7 @@ const server = Bun.serve({
     let res: Response;
     if (path.startsWith('/api/') || path === '/mcp') {
       try {
-        res = await app.handle(req, server.requestIP(req)?.address);
+        res = await app.handle(req);
       } catch (err) {
         if (err instanceof z.ZodError) {
           const issue = err.issues[0];
@@ -68,7 +69,7 @@ const server = Bun.serve({
           );
         } else {
           const ownerRequest = path !== '/mcp' && !path.startsWith('/api/webhook/') && !path.startsWith('/api/oidc/') &&
-            path !== '/api/profile' && path !== '/api/trip' && path !== '/api/trip/push';
+            !path.startsWith('/api/profile/') && path !== '/api/trip' && path !== '/api/trip/push';
           const detail =
             ownerRequest && err instanceof Error && !('code' in err) ? err.message : 'Request failed.';
           res = Response.json({ error: detail }, { status: 400 });
@@ -83,9 +84,9 @@ const server = Bun.serve({
         const nonce = crypto.randomUUID();
         csp += `; script-src 'self' 'nonce-${nonce}'`;
         const shell = previewShell(await bundle.text()).replaceAll('<script>', `<script nonce="${nonce}">`);
-        res = documentResponse(renderPage(shell, origin, page ?? '/'));
+        res = documentResponse(renderPage(shell, origin, page ?? '/', path));
       } else if (resource === '/index.html') {
-        res = documentResponse(page ? documents.get(page)! : home);
+        res = documentResponse(page === paths.trip ? trip : page ? renderPage(shell, origin, page, path) : home);
       } else if (development && resource === '/sw.js') {
         res = new Response(`self.development = true;\n${await Bun.file('dist/sw.js').text()}`, {
           headers: { 'Content-Type': 'text/javascript' },
@@ -121,7 +122,7 @@ function previewShell(html: string) {
 }
 const shell = previewShell(readFileSync('dist/index.html', 'utf8'));
 const home = renderPage(shell, origin, '/');
-const documents = new Map(publicPages.map((path) => [path, renderPage(shell, origin, path)]));
+const trip = renderPage(shell, origin, paths.trip);
 
 function documentResponse(html: string, status = 200) {
   return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });

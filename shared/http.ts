@@ -1,17 +1,34 @@
-import type { Flight, FlightData, Report, Settings } from './model';
+import type { CheckFrequency, Flight, FlightData, Provider, Report, Settings } from './model';
 import type { Stats } from './stats';
 
-export interface LoginMethods {
-  password: boolean;
-  oidc: boolean;
+export type Source = Provider | 'None';
+export interface Sources {
+  writable: boolean;
+  providers: Record<Provider, { limit: number; used: number; affected: number }>;
+}
+export interface SourceChange {
+  provider: Source;
+  key?: string;
+  limit?: number;
+  checkFrequency?: CheckFrequency;
+  match?: boolean;
+}
+export interface SourceResult {
+  matched: number;
+  missing: number;
+  ambiguous: number;
+  failed: number;
 }
 
 export interface Overview extends Omit<FlightData, 'flights'> {
+  account: string;
+  legacy: boolean;
+  sources: Sources;
   settings: Settings;
   health: { publicKey: string; alerts: boolean; message?: string };
   usage: { enabled: boolean; used: number; limit: number } & (
     | { provider: 'FlightAware' }
-    | { provider: 'AeroDataBox'; china: boolean; chinaCalls: number; japan: boolean }
+    | { provider: 'AeroDataBox' | 'None'; china: boolean; chinaCalls: number; japan: boolean }
   );
   contact?: string;
   name: string;

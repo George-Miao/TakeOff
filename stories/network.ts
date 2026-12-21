@@ -1,6 +1,6 @@
 import { FetchInterceptor } from '@mswjs/interceptors/fetch';
 import { getResponse, http, HttpResponse, type RequestHandler } from 'msw';
-import type { LoginMethods } from '@shared/http';
+import type { SourceChange } from '@shared/http';
 import { start } from '@shared/journeys';
 import { paths, tripRoute } from '@shared/navigation';
 import { settingsSchema, type Match, type Search, type Settings } from '@shared/model';
@@ -65,25 +65,44 @@ function mcpHandlers() {
 }
 
 const defaults = [
-  http.get('/api/login', () => HttpResponse.json({ password: true, oidc: true } satisfies LoginMethods)),
-  http.post('/api/login', ok),
   http.post('/api/oidc/start', () => failure('Cannot reach the identity provider.')),
   http.post('/api/logout', ok),
-  http.get('/api/overview', () => session.scenario.sync === 'failed'
-    ? failure('Could not retrieve the latest flight updates.')
-    : HttpResponse.json(session.data)),
-  http.get('/api/profile', () => {
+  http.get('/api/session', () => session.cached ? HttpResponse.json({ account: session.data.account }) : failure('Sign in first.', 401)),
+  http.get('/api/overview', () => {
+    if (!session.cached) return failure('Sign in to reconnect this device.', 401);
+    if (session.scenario.sync === 'failed') return failure('Could not retrieve the latest flight updates.');
+    return HttpResponse.json(session.data);
+  }),
+  http.get('/api/profile/:handle', () => {
     const view = publicView();
     return view ? HttpResponse.json(view) : failure('Not shared.', 404);
   }),
   http.post('/api/settings', async ({ request }) => {
     const changes = await request.json() as Partial<Settings>;
-    const settings = settingsSchema.parse({ ...session.data.settings, ...changes });
+    const settings = { ...session.data.settings, ...settingsSchema.partial().parse(changes) };
     session.data = { ...session.data, settings };
     return HttpResponse.json(settings);
   }),
-  http.post('/api/push', ok),
-  http.post('/api/unsubscribe', ok),
+  http.post('/api/source', async ({ request }) => {
+    const { provider, limit, match, checkFrequency } = await request.json() as SourceChange;
+    const { sources } = session.data;
+    const choice = provider === 'None' ? undefined : sources.providers[provider];
+    const matched = match && choice ? choice.affected : 0;
+    const used = (choice?.used ?? 0) + matched * (provider === 'FlightAware' ? 1 : 2);
+    const usage = { enabled: provider !== 'None', used, limit: limit ?? choice?.limit ?? 0 };
+    session.data = {
+      ...session.data, reports: {},
+      settings: checkFrequency ? { ...session.data.settings, checkFrequency } : session.data.settings,
+      usage: provider === 'FlightAware' ? { ...usage, provider } : { ...usage, provider, china: false, chinaCalls: 0, japan: false },
+      sources: choice ? { ...sources, providers: {
+        ...sources.providers, [provider]: { ...choice, used, limit: usage.limit, affected: choice.affected - matched },
+      } } : sources,
+    };
+    return HttpResponse.json({ matched, missing: 0, ambiguous: 0, failed: 0 });
+  }),
+  http.post('/api/push/status', () => HttpResponse.json({ subscribed: session.subscribed })),
+  http.post('/api/push', () => { session.subscribed = true; return ok(); }),
+  http.post('/api/unsubscribe', () => { session.subscribed = false; return ok(); }),
   http.post('/api/search', async ({ request }) => {
     const query = await request.json() as Search;
     const match = flight({ id: id(501), source: 'flightaware', ...query });
@@ -92,6 +111,7 @@ const defaults = [
   http.post('/api/refresh', async ({ request }) => {
     const { id } = await request.json() as { id: string };
     const { data } = session;
+    if (data.usage.provider === 'None') return failure('Choose a source first.', 400);
     const update = report({ source: data.usage.provider, gate: '22', terminal: '8' });
     session.data = { ...data, reports: { ...data.reports, [id]: [update] }, usage: { ...data.usage, used: data.usage.used + 1 } };
     return ok();

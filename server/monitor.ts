@@ -1,13 +1,14 @@
 import type { Database } from 'bun:sqlite';
 import { resolve, statusHours, supportsUpdates } from '../shared/live';
 import type { Flight, Match, Report, Search, Settings } from '../shared/model';
+import { statusUnits } from '../shared/status-checks';
 import type { Remote } from '../shared/sync';
 import type { Providers } from './provider';
 import { matchingReport } from './provider/aerodatabox/flights';
-import { createHooks } from './provider/aerodatabox/hooks';
-import { createObservations, type Watch } from './monitor/observations';
+import { createHooks, initHooks } from './provider/aerodatabox/hooks';
+import { createObservations, initObservations, type Watch } from './monitor/observations';
 import { rank, timing, type Window } from './monitor/plan';
-import { createPush } from './monitor/push';
+import { createPush, initPush } from './monitor/push';
 import type { Store } from './store';
 
 const minute = 60_000;
@@ -17,7 +18,14 @@ interface Job {
   f: Flight;
   watch: Watch;
   window: Window;
+  paid: boolean;
   priority: number;
+}
+
+export function initMonitoring(db: Database) {
+  initObservations(db);
+  initHooks(db);
+  initPush(db);
 }
 
 export function createMonitor(
@@ -30,7 +38,7 @@ export function createMonitor(
   const { primary, name } = providers;
   const exclusive = name === 'FlightAware';
   const regional = exclusive ? undefined : providers.regional;
-  const cost = exclusive ? 1 : 2;
+  const cost = statusUnits[name];
   const horizon = statusHours[name] * 60 * minute;
   const quotaMessage = exclusive
     ? 'FlightAware monthly budget exhausted.'
@@ -42,11 +50,12 @@ export function createMonitor(
       ? url.href.replace(/\/$/, '')
       : undefined;
   const observations = createObservations(db, store, settings, name);
-  const hooks = exclusive ? undefined : createHooks(db, providers.primary, publicUrl);
-  const push = createPush(db, publicUrl, contact);
+  const hooks = exclusive ? undefined : createHooks(db, providers.primary, store.account, publicUrl);
+  const push = createPush(db, store.account, publicUrl, contact);
   const pending = new Map<Watch, Promise<string | undefined>>();
   const offers = new Map<string, Match>();
   let ticking: Promise<void> | undefined;
+  let stopping: Promise<void> | undefined;
   let generation = 0;
   let reserved = 0;
   let primaryFailed = 0;
@@ -61,7 +70,10 @@ export function createMonitor(
 
   // Keep a short, host-only handoff from the lookup to confirmation, not a second billable lookup.
   async function search(query: Search) {
+    if (stopping || !primary.usage().enabled) throw new Error('Flight search is not configured.');
+    const before = generation;
     const matches = await primary.search(query);
+    if (before !== generation) throw new Error('Flight search changed. Try again.');
     for (const match of matches) {
       if (match.report) offers.set(match.flight.id, match);
     }
@@ -138,6 +150,7 @@ export function createMonitor(
   async function refresh(flight: Flight) {
     const f = store.flight(flight.id);
     if (!f || f.outcome !== 'planned') return;
+    if (stopping || !primary.usage().enabled) throw new Error('Flight refresh is not configured.');
     if (!supportsUpdates(f, name)) throw new Error('Switch back to the original provider to refresh this flight.');
     const watch = observations.watch(f);
     const now = Date.now();
@@ -157,6 +170,7 @@ export function createMonitor(
     }
     const jobs: Job[] = [];
     const wanted = new Set<string>();
+    const { enabled } = primary.usage();
     reserved = 0;
     for (const f of store.flights()) {
       if (f.outcome !== 'planned') continue;
@@ -168,22 +182,25 @@ export function createMonitor(
         store.setOutcome(f.id, 'review');
         continue;
       }
-      if (!supportsUpdates(f, name)) continue;
-      if (hooks && window.webhook && window.number) wanted.add(window.number);
-      reserved += window.reserve * cost;
-      jobs.push({ f, watch, window, priority: 0 });
+      const paid = enabled && supportsUpdates(f, name) && !!window.number;
+      if (paid) {
+        if (hooks && window.webhook && window.number) wanted.add(window.number);
+        reserved += window.reserve * cost;
+      }
+      if (paid || regional) jobs.push({ f, watch, window, paid, priority: 0 });
     }
 
-    const covered = await hooks?.reconcile(wanted, reserved, now);
+    const covered = enabled ? await hooks?.reconcile(wanted, reserved, now) : undefined;
     if (generation !== before) return;
     const { checkFrequency } = settings();
     for (const job of jobs) {
+      if (!job.paid) continue;
       const mode = covered?.has(job.window.number ?? '') ? 'webhook' : name;
       job.priority = rank(job.window, job.watch.checked, now, mode, job.f.checkFrequency ?? checkFrequency);
     }
     jobs.sort((a, b) => b.priority - a.priority || a.window.arrival - b.window.arrival);
-    const { enabled, used, limit } = primary.usage();
-    let remaining = enabled ? limit - used : 0;
+    const { used, limit } = primary.usage();
+    let remaining = limit - used;
     let requests = 0;
     await Promise.all(
       jobs.map(({ f, watch, priority }) => {
@@ -201,6 +218,7 @@ export function createMonitor(
   }
 
   function tick() {
+    if (stopping) return Promise.resolve();
     ticking ??= run().finally(() => {
       ticking = undefined;
     });
@@ -208,7 +226,7 @@ export function createMonitor(
   }
 
   async function webhook(secret: string, input: unknown): Promise<boolean> {
-    if (!hooks || providers.name !== 'AeroDataBox') return false;
+    if (stopping || !hooks || providers.name !== 'AeroDataBox') return false;
     const number = hooks.authenticate(secret, input);
     if (!number) return false;
     let items: Match[];
@@ -236,15 +254,16 @@ export function createMonitor(
     const recent = Date.now() - 30 * minute;
     const alerts = enabled && !!hooks && !!publicUrl && !hooks.interrupted && remaining >= cost;
     let message: string | undefined;
-    if (!enabled) message = 'Worldwide updates are off. See Settings for setup.';
-    else if (remaining < cost) message = quotaMessage;
-    else if (hooks?.interrupted)
-      message = 'AeroDataBox alerts interrupted. Using recovery checks where quota allows.';
-    else if (hooks && !publicUrl)
-      message = 'Set an HTTPS public URL for AeroDataBox alerts. Recovery checks still run.';
-    else if (remaining < reserved + cost) message = `${name} quota is low. Prioritizing arrival checks.`;
-    else if (primaryFailed > recent) message = statusMessage;
-    else if (regionalFailed > recent) message = regionalMessage;
+    if (enabled) {
+      if (remaining < cost) message = quotaMessage;
+      else if (hooks?.interrupted)
+        message = 'AeroDataBox alerts interrupted. Using recovery checks where quota allows.';
+      else if (hooks && !publicUrl)
+        message = 'Set an HTTPS public URL for AeroDataBox alerts. Recovery checks still run.';
+      else if (remaining < reserved + cost) message = `${name} quota is low. Prioritizing arrival checks.`;
+      else if (primaryFailed > recent) message = statusMessage;
+    }
+    if (!message && regionalFailed > recent) message = regionalMessage;
     if (push.interrupted) message = 'Some device notifications could not be delivered.';
     return { publicKey: push.publicKey, alerts, message };
   }
@@ -257,8 +276,20 @@ export function createMonitor(
     reserved = primaryFailed = regionalFailed = 0;
   }
 
+  async function drain() {
+    primary.stop?.();
+    clear();
+    // A pending subscribe can still return a remote ID after clear(). Wait
+    // for it to be recorded before retiring subscriptions with the old key.
+    await ticking;
+    await hooks?.retireAll();
+  }
+
   return {
     tick,
+    stop() {
+      return stopping ??= drain();
+    },
     search,
     confirmed,
     refresh,

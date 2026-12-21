@@ -207,7 +207,9 @@ export function Preferences({
             <h2>
               <BellRing /> Flight alerts
             </h2>
-            <p className="muted">Updates start up to {statusHours[usage.provider]} hours before departure.</p>
+            {usage.provider !== 'None' && (
+              <p className="muted">Updates start up to {statusHours[usage.provider]} hours before departure.</p>
+            )}
             {pushCapable ? (
               <Button
                 disabled={locked || (!push && !health.publicKey)}

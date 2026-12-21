@@ -4,7 +4,8 @@ import type { CheckFrequency, Provider } from './model';
 export type CheckMode = Provider | 'webhook';
 export const cruiseStart = 6 * 60;
 export const approach = 45;
-export const flightAwareUnits = 1000;
+export const monthlyUnits = { FlightAware: 1000, AeroDataBox: 400 };
+export const statusUnits = { FlightAware: 1, AeroDataBox: 2 };
 export const monthlyFlights = { low: 20, mid: 10, high: 5 };
 
 // Count slots reached in [start, end), at most one per minute. Anchoring them
@@ -17,7 +18,7 @@ function slots(elapsed: number, start: number, end: number, budget: number) {
 }
 
 export function flightAwareChecks(frequency: CheckFrequency, duration: number, elapsed = duration) {
-  const budget = flightAwareUnits / monthlyFlights[frequency];
+  const budget = monthlyUnits.FlightAware / statusUnits.FlightAware / monthlyFlights[frequency];
   const dayBefore = -24 * 60;
   // FlightAware's lookup window excludes its upper endpoint.
   const start = frequency === 'low' ? dayBefore : 1 - statusHours.FlightAware * 60;

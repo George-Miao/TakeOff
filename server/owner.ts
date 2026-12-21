@@ -1,79 +1,56 @@
 import type { Database } from 'bun:sqlite';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
-import type { LoginMethods } from '../shared/http';
+import { randomBytes } from 'node:crypto';
+import { accountFor, admitted, enforceAdmission, migrate } from './accounts';
 import { createOidc, type OidcConfig } from './oidc';
 import { createMcpToken } from './mcp/token';
 
-const sessionDays = 90;
+const lifetime = 90 * 86400;
 const cookieName = 'take_off_owner';
 
 export interface OwnerConfig {
-  password?: string;
-  origin?: string;
+  origin: string;
   oidc?: OidcConfig;
+  password?: string; // Legacy fingerprint verification only.
+  name?: string;
 }
 
-export function createOwner(db: Database, { password = '', origin, oidc }: OwnerConfig) {
-  if (!password && !oidc) throw new Error('Set OWNER_PASSWORD or configure OpenID Connect.');
-  if (password && password.length < 12) throw new Error('Set OWNER_PASSWORD to at least 12 characters.');
-  const openid = oidc && createOidc(oidc, origin, issue);
-  const mcp = createMcpToken(db);
-  // Changing either sign-in method revokes old devices. Keep existing password-only sessions on upgrade.
-  const identity = oidc ? JSON.stringify([password, oidc.issuer, oidc.clientId, oidc.clientSecret, oidc.sub]) : password;
-  db.run('CREATE TABLE IF NOT EXISTS devices (digest TEXT PRIMARY KEY, expires INTEGER NOT NULL)');
-  db.run('CREATE TABLE IF NOT EXISTS owner (id INTEGER PRIMARY KEY CHECK (id = 1), password_hash TEXT NOT NULL)');
-  const row = db.query<{ password_hash: string }, []>('SELECT password_hash FROM owner').get();
-  if (!row || !Bun.password.verifySync(identity, row.password_hash)) {
-    const hash = Bun.password.hashSync(identity);
-    db.transaction(() => {
-      db.run('DELETE FROM devices');
-      mcp.revoke();
-      db.run('INSERT OR REPLACE INTO owner VALUES (1, ?)', [hash]);
-    })();
-  }
-  const expected = password ? Bun.SHA256.hash(password) : undefined;
-  const sessions = db.query<{ expires: number }, [string]>('SELECT expires FROM devices WHERE digest=?');
-  const attrs = `Path=/; SameSite=Strict; HttpOnly${origin?.startsWith('https:') ? '; Secure' : ''}`;
-  const failures = new Map<string, { count: number; until: number }>();
-
-  function issue(headers: Headers) {
+export function createOwner(db: Database, config: OwnerConfig) {
+  migrate(db, config);
+  const { oidc, origin } = config;
+  if (!oidc) throw new Error('Set OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET. Password sign-in is no longer supported.');
+  const attrs = `Path=/; SameSite=Strict; HttpOnly${origin.startsWith('https:') ? '; Secure' : ''}`;
+  const openid = createOidc(oidc, origin, (headers, subject) => {
+    const account = accountFor(db, { issuer: oidc.issuer, subject });
     const now = Date.now();
     const token = randomBytes(32).toString('base64url');
-    const lifetime = sessionDays * 86400;
     db.run('DELETE FROM devices WHERE expires <= ?', [now]);
-    db.run('INSERT INTO devices VALUES (?, ?)', [Bun.SHA256.hash(token, 'hex'), now + lifetime * 1000]);
+    db.run('INSERT INTO devices VALUES (?, ?, ?)', [account, Bun.SHA256.hash(token, 'hex'), now + lifetime * 1000]);
     headers.append('Set-Cookie', `${cookieName}=${token}; Max-Age=${lifetime}; ${attrs}`);
-  }
+  });
+  enforceAdmission(db, oidc);
+  const sessions = db.query<{ account: string }, [string, number]>('SELECT account FROM devices WHERE digest=? AND expires>?');
+  const users = db.query<{ id: string; issuer: string; subject: string }, []>('SELECT id, issuer, subject FROM accounts WHERE issuer IS NOT NULL');
+  const identity = db.query<{ issuer: string; subject: string }, [string]>('SELECT issuer, subject FROM accounts WHERE id=? AND issuer IS NOT NULL');
+  const allowed = (id: string) => {
+    const user = identity.get(id);
+    return !!user && admitted(oidc, user.issuer, user.subject);
+  };
 
   return {
     oidc: openid,
-    mcp,
-    methods: { password: !!expected, oidc: !!openid } satisfies LoginMethods,
-    session(req: Request): string | undefined {
+    mcp: createMcpToken(db),
+    allowed,
+    *active() {
+      for (const { id, issuer, subject } of users.iterate()) if (admitted(oidc, issuer, subject)) yield id;
+    },
+    session(req: Request) {
       const token = new Bun.CookieMap(req.headers.get('cookie') ?? '').get(cookieName);
       if (!token) return;
       const digest = Bun.SHA256.hash(token, 'hex');
-      const record = sessions.get(digest);
-      if (record && record.expires > Date.now()) return digest;
+      const record = sessions.get(digest, Date.now());
+      if (record && allowed(record.account)) return { account: record.account, digest };
     },
-    login(input: unknown, address: string): Response {
-      if (!expected) return Response.json({ error: 'Password sign-in is disabled.' }, { status: 403 });
-      const now = Date.now();
-      for (const [ip, state] of failures) if (state.until <= now) failures.delete(ip);
-      const failed = failures.get(address) ?? { count: 0, until: now + 60_000 };
-      if (failed.count >= 10)
-        return Response.json({ error: 'Wait one minute before trying again.' }, { status: 429 });
-      if (typeof input !== 'string' || !timingSafeEqual(expected, Bun.SHA256.hash(input))) {
-        failed.count++;
-        failures.set(address, failed);
-        return Response.json({ error: 'Incorrect owner password.' }, { status: 401 });
-      }
-      failures.delete(address);
-      const headers = new Headers();
-      issue(headers);
-      return Response.json({ ok: true }, { headers });
-    },
-    logout(digest: string): Response {
+    logout(digest: string) {
       db.run('DELETE FROM devices WHERE digest=?', [digest]);
       return Response.json({ ok: true }, { headers: { 'Set-Cookie': `${cookieName}=; Max-Age=0; ${attrs}` } });
     },
