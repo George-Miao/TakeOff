@@ -149,6 +149,14 @@ test('tracking loss, cancellation and diversion have different meanings even aft
   expect(status({ status: null })).toBe('unknown');
 });
 
+test('coincident legs with distinct service IDs remain ambiguous rather than choosing the first gate', () => {
+  const first = { ...live, fa_flight_id: 'AAL100-one', gate_origin: 'A1' };
+  const second = { ...live, fa_flight_id: 'AAL100-two', gate_origin: 'A2' };
+  const items = matches([first, second, first], { date, number: 'AA100' }, now, false);
+  expect(items.map(({ report }) => report?.gate)).toEqual(['A1', 'A2']);
+  expect(() => reportFor(items, items[0].flight)).toThrow(/multiple/i);
+});
+
 test('refresh requires the saved operator, route and day and resolves repeated legs by scheduled instant', () => {
   const [booked] = matches([live], query, now, false);
   const saved = { ...booked.flight, from: 'KJFK', departure: '2026-11-01T23:55:00-05:00' };

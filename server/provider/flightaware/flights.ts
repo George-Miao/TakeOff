@@ -145,7 +145,8 @@ export function matches(rows: unknown[], query: Search, now: number, scheduled: 
     const start = departure ?? scheduledTakeoff;
     if (!start || serviceDay(start, from, row.origin) !== query.date) continue;
     const arrival = instant(row.scheduled_in);
-    const key = `${designators.number}/${designators.operatingNumber ?? ''}/${from}/${to}/${start}/${arrival}`;
+    // Preserve distinct provider legs even if their published times coincide.
+    const key = `${designators.number}/${designators.operatingNumber ?? ''}/${from}/${to}/${start}/${arrival}/${text(row.fa_flight_id) ?? ''}`;
     if (legs.has(key)) continue;
     const flight: Flight = {
       id: crypto.randomUUID(),

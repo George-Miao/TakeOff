@@ -282,7 +282,7 @@ export function distinct(candidates: Match[]) {
   const legs = new Map<string, Match>();
   for (const match of candidates) {
     const f = match.flight;
-    const key = `${f.date}/${f.from}/${f.to}/${f.number}/${f.departure ?? f.arrival}`;
+    const key = `${f.date}/${f.from}/${f.to}/${f.number}/${f.departure}/${f.arrival}`;
     const prior = legs.get(key);
     if (!prior || (prior.report?.at ?? '') <= (match.report?.at ?? '')) legs.set(key, match);
   }
