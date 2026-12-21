@@ -249,6 +249,20 @@ async function importItinerary(owner: Page) {
   await owner.getByRole('link', { name: 'Flights' }).click();
 }
 
+async function connectAero(owner: Page) {
+  const sources = owner.getByRole('region', { name: 'Sources' });
+  await expect(sources.getByRole('radio', { name: 'None' })).toBeChecked();
+  await sources.getByRole('radio', { name: 'AeroDataBox' }).check();
+  await sources.getByLabel('API key').fill('test-aerodatabox-key');
+  await expect(sources.getByRole('spinbutton', { name: 'Monthly limit' })).toHaveValue('400');
+  const updated = owner.waitForResponse('**/api/source');
+  await sources.getByRole('button', { name: 'Save source' }).click();
+  expect((await updated).status()).toBe(200);
+  await expect(sources.getByLabel('API key')).toBeEnabled();
+  await expect(sources.getByLabel('API key')).toHaveValue('');
+  await expect(owner.getByRole('button', { name: /^Synced/ })).toBeVisible();
+}
+
 test('a flight keeps its status check override until it rejoins the current default', async ({ owner }) => {
   await importItinerary(owner);
   const picker = owner.getByRole('radiogroup', { name: 'Status check frequency' });
@@ -260,6 +274,7 @@ test('a flight keeps its status check override until it rejoins the current defa
   const save = owner.getByRole('button', { name: 'Save changes' });
 
   await owner.getByRole('link', { name: 'Settings' }).click();
+  await connectAero(owner);
   const sources = owner.getByRole('region', { name: 'Sources' });
   await expect(sources.getByRole('radio', { name: 'Mid' })).toBeChecked();
   await expect(picker).toHaveAccessibleDescription(/About \d+ requests per trip/);

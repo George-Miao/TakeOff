@@ -169,6 +169,7 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
                     pending={store.pending > 0}
                     offlineReady={worker && cached}
                     onChange={onChange}
+                    sync={sync}
                     onImport={() => setOverlay({ type: 'import' })}
                     onLogout={logout}
                   />

@@ -41,6 +41,10 @@ const disconnected = {
 const RegionalProviders = scene({
   data: {
     contact: 'operations@example.test',
+    sources: { ...overview.sources, providers: {
+      ...overview.sources.providers,
+      AeroDataBox: { limit: 200, used: 30, affected: 0 },
+    } },
     usage: { provider: 'AeroDataBox', enabled: true, used: 30, limit: 200, china: true, chinaCalls: 14, japan: true },
   }
 });
@@ -133,23 +137,30 @@ const examples = {
     ...scene({ data: {
       settings: { ...defaults, checkFrequency: 'low' },
       usage: { ...overview.usage, limit: 1000, used: 0 },
+      sources: { ...overview.sources, providers: {
+        ...overview.sources.providers,
+        FlightAware: { limit: 1000, used: 0, affected: 0 },
+      } },
     } }),
     async play({ canvasElement }) {
       const sources = await within(canvasElement).findByRole('region', { name: 'Sources' });
       await visible(within(sources).getByRole('radiogroup', { name: 'Status check frequency' }));
     },
   },
-  NoProviderKeys: scene({
-    data: {
-      usage: { provider: 'AeroDataBox', enabled: false, used: 0, limit: 200, china: false, chinaCalls: 0, japan: false },
-    }
-  }),
-  AllowanceExhausted: scene({ data: { usage: { ...overview.usage, used: overview.usage.limit } } }),
+  NoProviderKeys: scene({ data: { usage: disconnected } }),
+  NoKeyStorage: scene({ data: { usage: disconnected, sources: { ...overview.sources, writable: false } } }),
+  AllowanceExhausted: scene({ data: {
+    usage: { ...overview.usage, used: overview.usage.limit },
+    sources: { ...overview.sources, providers: {
+      ...overview.sources.providers,
+      FlightAware: { ...overview.sources.providers.FlightAware, used: overview.usage.limit },
+    } },
+  } }),
   CoverageAndLicenses: {
     ...RegionalProviders,
     async play({ canvasElement }) {
       const canvas = within(canvasElement);
-      await userEvent.click(await canvas.findByText('Coverage and setup'));
+      await userEvent.click(await canvas.findByText('Usage, keys and coverage'));
       await userEvent.click(canvas.getByText('Licenses'));
       await visible(canvas.getByText('operations@example.test'));
     },

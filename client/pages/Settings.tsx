@@ -19,13 +19,13 @@ import {
   Signal,
 } from 'lucide-react';
 import { alertEvents, type AlertEvent, type Settings } from '@shared/model';
-import type { Overview } from '@shared/http';
+import type { Overview, SourceChange, SourceResult } from '@shared/http';
 import { Button } from '@/components/Button';
-import { FrequencyPicker } from '@/components/FrequencyPicker';
 import { McpSettings } from '@/components/McpSettings';
 import { ProfileEditor } from '@/components/ProfileEditor';
 import { ProfileHandle } from '@/components/ProfileHandle';
 import { Brand } from '@/components/Shell';
+import { SourceEditor } from '@/components/SourceEditor';
 import { api } from '@/utils/api';
 
 const events: Record<AlertEvent, string> = {
@@ -71,13 +71,14 @@ interface Props {
   online: boolean;
   pending: boolean;
   offlineReady: boolean;
+  sync: () => Promise<void>;
   onChange: (value: Partial<Settings>) => Promise<void>;
   onImport: () => void;
   onLogout: () => Promise<void>;
 }
 
 export function Preferences({
-  mobile, data, online, pending, offlineReady, onChange, onImport, onLogout,
+  mobile, data, online, pending, offlineReady, sync, onChange, onImport, onLogout,
 }: Props) {
   const [status, setStatus] = useState('');
   const [working, setWorking] = useState(false);
@@ -87,7 +88,6 @@ export function Preferences({
   const [copied, setCopied] = useState<string>();
   const { settings, health, usage } = data;
   const flightAware = usage.provider === 'FlightAware';
-  const allowance = `${usage.used.toLocaleString()} / ${usage.limit.toLocaleString()} units`;
   const locked = !online || working;
   const pushCapable = 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator;
   const sharing = settings.showTrips || settings.showStats;
@@ -143,6 +143,15 @@ export function Preferences({
       setStatus((e as Error).message);
       return false;
     }
+  }
+  function saveSource(value: SourceChange) {
+    return perform(async () => {
+      try {
+        return await api<SourceResult>('/api/source', value);
+      } finally {
+        await sync();
+      }
+    });
   }
   function change(delta: Partial<Settings>) {
     return request(() => onChange(delta));
@@ -338,44 +347,32 @@ export function Preferences({
           <section className="panel pref stack" aria-labelledby="settings-sources">
             <h2 id="settings-sources">
               <Signal /> Sources
+              <span className="pref-state" data-active={usage.enabled} aria-hidden>
+                {usage.enabled ? usage.provider : 'Manual'}
+              </span>
             </h2>
-            <dl className="source-grid">
-              <dt><a href="https://www.flightaware.com/commercial/aeroapi/">FlightAware</a></dt>
-              <dd>{flightAware ? allowance : 'Off'}</dd>
+            <SourceEditor active={usage.provider} sources={data.sources}
+              disabled={locked} pending={pending} save={saveSource}
+              defaultFrequency={settings.checkFrequency} alerts={health.alerts}
+              onFrequencyChange={(checkFrequency) => change({ checkFrequency })} />
+            <details className="source-info">
+              <summary>Usage, keys and coverage</summary>
+              <p>TakeOff tracks monthly usage per provider. Counts may differ from your bill and don’t reset when you change keys or restore a backup.</p>
+              <p>TakeOff encrypts keys on the server for background checks and excludes them from backups.</p>
+              <p>FlightAware uses 1 unit per live page or 4 per schedule page and replaces regional feeds. AeroDataBox uses 2 units per flight number lookup.</p>
               {!flightAware && (
                 <>
-                  <dt><a href="https://aerodatabox.com/">AeroDataBox</a></dt>
-                  <dd>{usage.enabled ? allowance : 'Off'}</dd>
-                  <dt>VariFlight · China</dt>
-                  <dd>{usage.china ? `${usage.chinaCalls} / 20 checks` : 'Off'}</dd>
-                  <dt>ODPT · ANA and JAL</dt>
-                  <dd>{usage.japan ? 'Configured' : 'Off'}</dd>
-                  <dt>US, Taipei</dt>
-                  <dd>Regional updates</dd>
-                  <dt>Norway</dt>
-                  <dd>Flight details only</dd>
-                </>
-              )}
-            </dl>
-            <FrequencyPicker
-              defaultFrequency={settings.checkFrequency}
-              provider={usage.provider}
-              alerts={health.alerts}
-              disabled={locked}
-              onChange={(checkFrequency) => change({ checkFrequency })}
-            />
-            <details className="source-info">
-              <summary>Coverage and setup</summary>
-              {flightAware ? (
-                <p>Live updates use FlightAware. Each status page uses 1 unit, each schedule page 4. Resets monthly.</p>
-              ) : (
-                <>
-                  <p>
-                    Set AERODATABOX_KEY or use a{' '}
-                    <a href="https://www.flightaware.com/aeroapi/signup/personal">FlightAware AeroAPI key</a>{' '}
-                    (FLIGHTAWARE_KEY) on the server. FlightAware replaces other live feeds.
-                  </p>
-                  <p>FAA reports cover airports. VariFlight and ODPT require a connection.</p>
+                  <p>Regional updates and aircraft tracking can make external requests even without a key. Coverage and server limits apply.</p>
+                  <dl className="source-grid">
+                    <dt>VariFlight · China</dt>
+                    <dd>{usage.china ? `${usage.chinaCalls} / 20 checks` : 'Off'}</dd>
+                    <dt>ODPT · ANA and JAL</dt>
+                    <dd>{usage.japan ? 'Configured' : 'Off'}</dd>
+                    <dt>US, Taipei</dt>
+                    <dd>Regional updates</dd>
+                    <dt>Norway</dt>
+                    <dd>Flight details only</dd>
+                  </dl>
                 </>
               )}
             </details>
