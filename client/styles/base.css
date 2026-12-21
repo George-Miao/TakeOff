@@ -233,7 +233,7 @@ svg {
   padding: var(--space-125) var(--space-200);
   border: var(--border-width) solid var(--color-border);
   background: var(--surface-panel);
-  transition: var(--transition-control);
+  transition: var(--transition-control), opacity var(--duration-feedback);
 }
 .icon-btn {
   width: var(--size-control-compact);
@@ -275,6 +275,9 @@ svg {
   background: var(--surface-panel);
   border-color: var(--surface-panel);
   box-shadow: var(--shadow-overlay);
+}
+.btn.primary:disabled {
+  box-shadow: none;
 }
 .btn.danger {
   background: var(--color-background-danger);
@@ -318,7 +321,6 @@ svg {
 }
 button[data-confirmed] {
   position: relative;
-  transition: var(--transition-control), opacity var(--duration-feedback);
 }
 button[data-confirmed='true']:disabled {
   background-color: var(--color-background-positive);

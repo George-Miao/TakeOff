@@ -149,8 +149,8 @@
   --shadow-inset: inset 0 1px 2px #102a460d;
   --shadow-focus: 0 0 0 4px #304e8e1c;
   --shadow-control: 0 1px 2px #102a460d, 0 3px 8px #102a4610;
-  --shadow-primary: inset 0 1px #ffffff26, 0 2px 3px #152c5614, 0 6px 14px -6px #1a3f824d;
-  --shadow-primary-hovered: inset 0 1px #ffffff26, 0 5px 14px #19306236;
+  --shadow-primary: inset 0 1px #ffffff26, 0 1px 2px #152c5614, 0 3px 6px -2px #1a3f8226;
+  --shadow-primary-hovered: inset 0 1px #ffffff26, 0 2px 3px #152c5614, 0 5px 10px -3px #1a3f8233;
   --shadow-panel: 0 2px 4px -1px #102a4609, 0 10px 24px -14px #163b6926;
   --shadow-raised: 0 3px 7px -3px #0e2b4a1a, 0 16px 30px -16px #10335740;
   --shadow-floating: 0 0 0 1px #102a4612, 0 2px 5px #102a4612, 0 8px 24px -5px #102a4633;
