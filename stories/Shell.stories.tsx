@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useLocation } from 'react-router';
-import { paths } from '@shared/navigation';
+import { paths, profilePath } from '@shared/navigation';
 import { Globe } from '@/components/Globe';
 import { Shell } from '@/components/Shell';
 import { phone } from './scenes';
@@ -21,13 +21,13 @@ const examples = {
   Owner: {},
   MobileTabs: { args: { mobile: true, page: paths.settings }, globals: phone },
   PublicTabs: {
-    args: { profile: { name: 'Morgan Lee', showTabs: true }, page: paths.profile },
+    args: { profile: { name: 'Morgan Lee', handle: 'morgan', showTabs: true }, page: profilePath('morgan') },
   },
   SharedPageOnly: {
-    args: { profile: { name: 'Morgan Lee', showTabs: false }, page: paths.profile },
+    args: { profile: { name: 'Morgan Lee', showTabs: false }, page: paths.trip },
   },
   SharedMobile: {
-    args: { profile: { name: 'Morgan Lee', showTabs: true }, mobile: true, page: paths.profileLogbook }, globals: phone,
+    args: { profile: { name: 'Morgan Lee', handle: 'morgan', showTabs: true }, mobile: true, page: profilePath('morgan', true) }, globals: phone,
   },
 } satisfies Record<string, Story>;
 

@@ -461,7 +461,7 @@ button[data-confirmed='true']:disabled {
   color: var(--color-text-inverse);
   font-size: var(--font-size-label);
 }
-.tg-globe > .profile-link:is(:hover, :focus-visible) {
+.tg-globe > a.profile-link:is(:hover, :focus-visible) {
   background: var(--color-background-brand);
   outline-color: var(--color-border-focused-inverse);
 }

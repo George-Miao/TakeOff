@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { useSplitView } from '@/hooks/useSplitView';
 import type { PublicProfile } from '@shared/http';
-import { paths } from '@shared/navigation';
+import { paths, profilePath, publicPage } from '@shared/navigation';
 import { Button } from '@/components/Button';
 import { Shell, StatusPage } from '@/components/Shell';
 import { PageSkeleton } from '@/components/Skeleton';
@@ -12,12 +12,14 @@ import { api, RequestError } from '@/utils/api';
 
 export function Profile() {
   const { pathname } = useLocation();
-  const trip = pathname.startsWith(paths.trip);
-  const token = trip ? pathname.slice(paths.trip.length + 1) : undefined;
-  return <PublicPage key={token} pathname={trip ? paths.trip : pathname} token={token} />;
+  const page = publicPage(pathname);
+  if (!page) return <StatusPage variant="missing" />;
+  const token = page === paths.trip ? pathname.slice(paths.trip.length + 1) : undefined;
+  const handle = token === undefined ? pathname.split('/')[2].toLowerCase() : undefined;
+  return <PublicPage key={token ?? handle} pathname={page} handle={handle} token={token} />;
 }
 
-function PublicPage({ pathname, token }: { pathname: string; token?: string }) {
+function PublicPage({ pathname, handle, token }: { pathname: string; handle?: string; token?: string }) {
   const mobile = !useSplitView();
   const [result, setResult] = useState<PublicProfile | 'offline' | 'unshared' | 'unreachable' | 'retrying'>();
   const [attempt, setAttempt] = useState(0);
@@ -33,7 +35,7 @@ function PublicPage({ pathname, token }: { pathname: string; token?: string }) {
       }
       try {
         const data = token === undefined
-          ? await api<PublicProfile>('/api/profile')
+          ? await api<PublicProfile>(`/api/profile/${handle}`)
           : await api<PublicProfile>('/api/trip', { token });
         if (!current || request !== serial) return;
         setResult(data);
@@ -68,7 +70,7 @@ function PublicPage({ pathname, token }: { pathname: string; token?: string }) {
       document.removeEventListener('visibilitychange', update);
       for (const event of ['pageshow', 'offline', 'online']) window.removeEventListener(event, update);
     };
-  }, [token, attempt]);
+  }, [handle, token, attempt]);
 
   const trip = token !== undefined;
   if (result === 'unshared') {
@@ -106,12 +108,12 @@ function PublicPage({ pathname, token }: { pathname: string; token?: string }) {
   }
 
   const logbook = pathname === paths.profileLogbook;
-  if (result && logbook && !result.years) return <Navigate replace to={paths.profile} />;
+  if (handle && result && logbook && !result.years) return <Navigate replace to={profilePath(handle)} />;
   return (
     <Shell
       mobile={mobile}
       page={pathname}
-      profile={{ name: result?.name, avatar: result?.avatar, showTabs: !!(result?.trips && result.years) }}
+      profile={{ handle, name: result?.name, avatar: result?.avatar, showTabs: !!(result?.trips && result.years) }}
     >
       {!result ? (
         <PageSkeleton page={pathname} />

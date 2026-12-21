@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { defaults, type Settings } from '@shared/model';
-import { paths, tripRoute } from '@shared/navigation';
+import { paths, profilePath, tripRoute } from '@shared/navigation';
 import { Profile } from '@/pages/Profile';
 import { publicIdentity, publicTrip } from '../server/profile';
 import { connection, history, id, instant, now, onward, report } from './fixtures';
@@ -13,7 +13,7 @@ import { scenarios } from './scenarios';
 
 const meta = {
   title: 'Views/Public profile', component: Profile,
-  parameters: { path: paths.profile, session: {} },
+  parameters: { path: profilePath('morgan'), session: {} },
 } satisfies Meta<typeof Profile>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -39,7 +39,7 @@ const FlightsAndStatistics: Story = {
   },
 };
 
-const LogbookTab = scene({ data: { settings: both } }, paths.profileLogbook);
+const LogbookTab = scene({ data: { settings: both } }, profilePath('morgan', true));
 
 const SharedTrip: Story = {
   parameters: {
@@ -62,7 +62,7 @@ const SharedTrip: Story = {
   },
 };
 
-const Loading: Story = { parameters: { msw: { handlers: [http.get('/api/profile', pending)] } } };
+const Loading: Story = { parameters: { msw: { handlers: [http.get('/api/profile/:handle', pending)] } } };
 
 const examples = {
   FlightsAndStatistics,
@@ -118,8 +118,8 @@ const examples = {
     },
   },
   Loading,
-  LoadingLogbook: { parameters: { ...Loading.parameters, path: paths.profileLogbook } },
-  Unavailable: { parameters: { msw: { handlers: [http.get('/api/profile', () => failure('Unavailable.'))] } } },
+  LoadingLogbook: { parameters: { ...Loading.parameters, path: profilePath('morgan', true) } },
+  Unavailable: { parameters: { msw: { handlers: [http.get('/api/profile/:handle', () => failure('Unavailable.'))] } } },
   OnPhone: { ...FlightsAndStatistics, globals: phone },
   LogbookOnPhone: { ...LogbookTab, globals: phone },
 } satisfies Record<string, Story>;

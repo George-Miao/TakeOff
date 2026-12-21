@@ -331,6 +331,7 @@ test('public tabs show all shared trips and an aggregate logbook without owner c
   await expect(detail).toContainText('Trip · 2 flights');
   await owner.keyboard.press('Escape');
   await owner.getByRole('link', { name: 'Settings' }).click();
+  await saveHandle(owner, 'morgan');
   const trips = owner.getByRole('switch', { name: /^Show trips/ });
   const stats = owner.getByRole('switch', { name: /^Show statistics/ });
   await trips.click();
@@ -338,8 +339,8 @@ test('public tabs show all shared trips and an aggregate logbook without owner c
   await stats.click();
   await expect(stats).toBeChecked();
 
-  const response = page.waitForResponse('**/api/profile');
-  await page.goto('/profile');
+  const response = page.waitForResponse('**/api/profile/morgan');
+  await page.goto('/profile/morgan');
   expect(await (await response).text()).not.toMatch(/KE84|KE717|NH109|BA304|tripId/);
   const routes = page.getByRole('region', { name: 'Routes', exact: true });
   await expect(routes).toContainText('3 flights');
@@ -355,7 +356,7 @@ test('public tabs show all shared trips and an aggregate logbook without owner c
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('link', { name: 'Logbook' }).click();
-  await expect(page).toHaveURL(/\/profile\/logbook$/);
+  await expect(page).toHaveURL('/profile/morgan/logbook');
   const period = page.getByRole('combobox', { name: 'Statistics period' });
   await expect(period).toHaveText('Lifetime');
   expect((await page.reload())?.headers()['cache-control']).toContain('no-store');
@@ -371,8 +372,8 @@ test('public tabs show all shared trips and an aggregate logbook without owner c
 
   await stats.click();
   await expect(stats).not.toBeChecked();
-  await page.goto('/profile/logbook');
-  await expect(page).toHaveURL(/\/profile$/);
+  await page.goto('/profile/morgan/logbook');
+  await expect(page).toHaveURL('/profile/morgan');
   await expect(page.getByRole('navigation')).toHaveCount(0);
   await expect(page.getByRole('article')).toContainText('Seoul');
 });

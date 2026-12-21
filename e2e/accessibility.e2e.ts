@@ -16,7 +16,7 @@ test.describe('Accessibility', { tag: '@a11y' }, () => {
     await page.goto('/');
     await expect(openid(page)).toBeVisible();
     await audit(page, 'Sign in');
-    await page.goto('/profile');
+    await page.goto('/profile/morgan');
     await expect(page.getByRole('heading', { name: 'Private profile' })).toBeVisible();
     await audit(page, 'Private profile');
     await page.goto('/flights');
@@ -28,9 +28,10 @@ test.describe('Accessibility', { tag: '@a11y' }, () => {
     const sharing = page.getByRole('switch', { name: /^Show statistics/ });
     await expect(sharing).toBeVisible();
     await audit(page, 'Settings');
+    await saveHandle(page, 'morgan');
     await sharing.press('Space');
     await expect(sharing).toBeChecked();
-    await page.goto('/profile');
+    await page.goto('/profile/morgan');
     await expect(page.getByRole('region', { name: 'Flight map and totals' })).toContainText('Lifetime');
     await audit(page, 'Public profile');
   });

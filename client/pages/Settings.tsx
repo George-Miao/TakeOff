@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { Collapsible } from '@base-ui/react/collapsible';
 import { Switch } from '@base-ui/react/switch';
 import { statusHours } from '@shared/live';
-import { paths } from '@shared/navigation';
+import { profilePath } from '@shared/navigation';
 import {
   BellRing,
   Check,
@@ -23,6 +24,7 @@ import { Button } from '@/components/Button';
 import { FrequencyPicker } from '@/components/FrequencyPicker';
 import { McpSettings } from '@/components/McpSettings';
 import { ProfileEditor } from '@/components/ProfileEditor';
+import { ProfileHandle } from '@/components/ProfileHandle';
 import { Brand } from '@/components/Shell';
 import { api } from '@/utils/api';
 
@@ -37,6 +39,10 @@ const events: Record<AlertEvent, string> = {
   landing: 'Landing',
   baggage: 'Baggage claim',
 };
+
+async function subscribed(subscription: PushSubscription) {
+  return (await api<{ subscribed: boolean }>('/api/push/status', subscription)).subscribed;
+}
 
 function Toggle({
   children,
@@ -75,17 +81,17 @@ export function Preferences({
 }: Props) {
   const [status, setStatus] = useState('');
   const [working, setWorking] = useState(false);
-  const [push, setPush] = useState<PushSubscription | null>(null);
+  const [push, setPush] = useState<PushSubscription | null>();
   const [backup, setBackup] = useState<File>();
   const [confirmLogout, setConfirmLogout] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string>();
   const { settings, health, usage } = data;
   const flightAware = usage.provider === 'FlightAware';
   const allowance = `${usage.used.toLocaleString()} / ${usage.limit.toLocaleString()} units`;
   const locked = !online || working;
   const pushCapable = 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator;
-  const profileUrl = new URL(paths.profile, location.origin).href;
   const sharing = settings.showTrips || settings.showStats;
+  const profile = settings.handle && profilePath(settings.handle);
   const history = (
     <section className="panel pref stack">
       <h2>
@@ -98,24 +104,44 @@ export function Preferences({
   );
 
   useEffect(() => {
-    if (pushCapable)
-      navigator.serviceWorker.ready
-        .then((reg) => reg.pushManager.getSubscription())
-        .then(setPush)
-        .catch(() => setStatus('Cannot read notification permissions on this device.'));
-  }, [pushCapable]);
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(undefined), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
 
-  async function request(fn: () => Promise<void>) {
+  useEffect(() => {
+    if (!pushCapable || !online) return;
+    let current = true;
+    navigator.serviceWorker.ready
+      .then((reg) => reg.pushManager.getSubscription())
+      .then(async (subscription) => {
+        const own = subscription && await subscribed(subscription);
+        if (current) setPush(own ? subscription : null);
+      })
+      .catch(() => {
+        if (!current) return;
+        setPush(null);
+        setStatus('Cannot read notification permissions on this device.');
+      });
+    return () => { current = false; };
+  }, [pushCapable, online, data.account]);
+
+  async function perform<T,>(fn: () => Promise<T>) {
     setWorking(true);
     setStatus('');
     try {
-      await fn();
+      return await fn();
+    } finally {
+      setWorking(false);
+    }
+  }
+  async function request(fn: () => Promise<void>) {
+    try {
+      await perform(fn);
       return true;
     } catch (e) {
       setStatus((e as Error).message);
       return false;
-    } finally {
-      setWorking(false);
     }
   }
   function change(delta: Partial<Settings>) {
@@ -124,23 +150,19 @@ export function Preferences({
   async function togglePush() {
     if (push) {
       await api('/api/unsubscribe', { endpoint: push.endpoint });
-      await push.unsubscribe();
       setPush(null);
       return;
     }
     if ((await Notification.requestPermission()) !== 'granted')
       throw new Error('Allow notifications for this site in your device settings.');
     const reg = await navigator.serviceWorker.ready;
+    // The browser has one private subscription. Transfer it on explicit
+    // opt-in, without invalidating a different account on a failed save.
     const subscription = await reg.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: health.publicKey,
     });
-    try {
-      await api('/api/push', subscription);
-    } catch (err) {
-      await subscription.unsubscribe();
-      throw err;
-    }
+    await api('/api/push', subscription);
     setPush(subscription);
   }
 
@@ -169,38 +191,53 @@ export function Preferences({
               disabled={locked}
               save={change}
             />
+            <ProfileHandle
+              handle={settings.handle}
+              disabled={locked}
+              save={(handle) => perform(() => onChange({ handle }))}
+            />
             <div>
-              <Toggle checked={settings.showTrips} disabled={locked} change={(showTrips) => change({ showTrips })}>
+              <Toggle checked={settings.showTrips} disabled={locked || !settings.handle} change={(showTrips) => change({ showTrips })}>
                 Show trips
                 <small>
                   {flightAware ? 'Upcoming trips and local times.' : 'Upcoming trips, local times and flight status.'} Hidden trips stay private.
                 </small>
               </Toggle>
-              <Toggle checked={settings.showStats} disabled={locked} change={(showStats) => change({ showStats })}>
+              <Toggle checked={settings.showStats} disabled={locked || !settings.handle} change={(showStats) => change({ showStats })}>
                 Show statistics
                 <small>Logbook totals, routes and rankings without individual entries.</small>
               </Toggle>
+              {profile && (
+                <Collapsible.Root open={sharing}>
+                  <Collapsible.Panel className="collapsible-panel" inert={!sharing}>
+                    <div className="row pref-actions profile-links">
+                      <a className="btn" href={profile} target="_blank" rel="noopener">
+                        <ExternalLink size={17} /> Preview
+                      </a>
+                      {settings.showStats && settings.handle && (
+                        <a className="btn" href={profilePath(settings.handle, true)} target="_blank" rel="noopener">
+                          <ExternalLink size={17} /> Public logbook
+                        </a>
+                      )}
+                      {navigator.clipboard && (
+                        <Button
+                          confirmed={copied === profile}
+                          aria-label={copied === profile ? 'Copied' : 'Copy link'}
+                          onClick={() =>
+                            request(async () => {
+                              await navigator.clipboard.writeText(new URL(profile, location.origin).href);
+                              setCopied(profile);
+                            })
+                          }
+                        >
+                          <Copy size={17} /> Copy link
+                        </Button>
+                      )}
+                    </div>
+                  </Collapsible.Panel>
+                </Collapsible.Root>
+              )}
             </div>
-            {sharing && (
-              <div className="row pref-actions">
-                <a className="btn" href={paths.profile} target="_blank" rel="noopener">
-                  <ExternalLink size={17} /> Preview
-                </a>
-                {navigator.clipboard && (
-                  <Button
-                    onClick={() =>
-                      request(async () => {
-                        await navigator.clipboard.writeText(profileUrl);
-                        setCopied(true);
-                      })
-                    }
-                  >
-                    {copied ? <Check size={17} /> : <Copy size={17} />}
-                    {copied ? 'Copied' : 'Copy link'}
-                  </Button>
-                )}
-              </div>
-            )}
           </section>
           {mobile && history}
           <section className="panel pref stack">
@@ -212,10 +249,10 @@ export function Preferences({
             )}
             {pushCapable ? (
               <Button
-                disabled={locked || (!push && !health.publicKey)}
+                disabled={locked || push === undefined || (!push && !health.publicKey)}
                 onClick={() => request(togglePush)}
               >
-                {push ? 'Turn off on this device' : 'Enable on this device'}
+                {push ? 'Turn off on this device' : push === undefined && online ? 'Checking notifications…' : 'Enable on this device'}
               </Button>
             ) : (
               <p className="notice">
@@ -223,7 +260,7 @@ export function Preferences({
               </p>
             )}
             {pushCapable && !health.publicKey && (
-              <small className="muted">Configure PUBLIC_URL or CONTACT_EMAIL on your server to enable push.</small>
+              <small className="muted">Push notifications are unavailable on this server.</small>
             )}
             {health.message && <small className="muted">{health.message}</small>}
             <div className="alert-events">
@@ -379,7 +416,7 @@ export function Preferences({
               <Database /> Backup and restore
             </h2>
             <p className="muted">
-              Save your logbook, settings and tracks without passwords or provider keys.
+              Save your logbook, settings and tracks without your profile handle or provider key.
             </p>
             {pending && (
               <p className="notice">Finish syncing changes before backing up, restoring or signing out.</p>
@@ -389,10 +426,9 @@ export function Preferences({
                 disabled={locked || pending}
                 onClick={() =>
                   request(async () => {
-                    const response = await fetch('/api/backup', { cache: 'no-store' });
-                    if (!response.ok) throw new Error('Could not download the latest backup.');
+                    const backup = await api<Blob>('/api/backup');
                     const a = document.createElement('a');
-                    a.href = URL.createObjectURL(await response.blob());
+                    a.href = URL.createObjectURL(backup);
                     a.download = `TakeOff-${new Date().toISOString().slice(0, 10)}.json`;
                     a.click();
                     setTimeout(() => URL.revokeObjectURL(a.href), 30000);

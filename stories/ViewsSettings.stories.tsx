@@ -32,7 +32,11 @@ async function chooseBackup(canvas: HTMLElement) {
   await userEvent.upload(await within(canvas).findByLabelText(/Choose backup/), file);
 }
 
-const FullyShared = scene({ data: { settings: { ...defaults, ...traveler, showTrips: true, showStats: true } } });
+const reserved = { ...defaults, handle: 'northbound' };
+const FullyShared = scene({ data: { settings: { ...reserved, ...traveler, showTrips: true, showStats: true } } });
+const disconnected = {
+  provider: 'None', enabled: false, used: 0, limit: 0, china: false, chinaCalls: 0, japan: false,
+} as const;
 
 const RegionalProviders = scene({
   data: {
@@ -44,8 +48,18 @@ const RegionalProviders = scene({
 const examples = {
   Private: {},
   OnPhone: { globals: phone },
-  SharingTrips: scene({ data: { settings: { ...defaults, showTrips: true } } }),
-  SharingStatistics: scene({ data: { settings: { ...defaults, showStats: true } } }),
+  Publish: {
+    async play({ canvasElement }) {
+      const canvas = within(canvasElement);
+      await userEvent.type(await canvas.findByRole('textbox', { name: 'Profile handle' }), 'northbound{Enter}');
+      await canvas.findByText('/profile/northbound');
+      await toggleTrips(canvasElement);
+      await expect(await canvas.findByRole('link', { name: 'Preview' })).toHaveAttribute('href', '/profile/northbound');
+    },
+  },
+  PrivateWithHandle: scene({ data: { settings: reserved } }),
+  SharingTrips: scene({ data: { settings: { ...reserved, showTrips: true } } }),
+  SharingStatistics: scene({ data: { settings: { ...reserved, showStats: true } } }),
   FullyShared,
   ProfileOnPhone: { ...FullyShared, globals: phone },
   CopiedProfile: {
@@ -56,11 +70,12 @@ const examples = {
     },
   },
   Saving: {
-    parameters: { msw: { handlers: [http.post('/api/settings', pending)] } },
+    parameters: { session: { data: { settings: reserved } }, msw: { handlers: [http.post('/api/settings', pending)] } },
     play: ({ canvasElement }) => toggleTrips(canvasElement),
   },
   SaveFailed: {
-    parameters: { msw: { handlers: [http.post('/api/settings', () => failure('Could not save sharing preferences.'))] } },
+    parameters: { session: { data: { settings: reserved } },
+      msw: { handlers: [http.post('/api/settings', () => failure('Could not save sharing preferences.'))] } },
     async play({ canvasElement }) {
       await toggleTrips(canvasElement);
       await expect(await within(canvasElement).findByRole('alert')).toHaveTextContent('Could not save sharing preferences.');
@@ -153,7 +168,7 @@ const examples = {
     },
   },
   ExportFailed: {
-    parameters: { msw: { handlers: [http.get('/api/backup', () => failure('Failed.'))] } },
+    parameters: { msw: { handlers: [http.get('/api/backup', () => failure('Could not download the latest backup.'))] } },
     async play({ canvasElement }) {
       await click(canvasElement, 'Export backup');
       await expect(await within(canvasElement).findByRole('alert')).toHaveTextContent('Could not download');

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { BookOpen, PlaneTakeoff, Settings2 } from 'lucide-react';
-import { paths } from '@shared/navigation';
+import { paths, profilePath } from '@shared/navigation';
 import { GlobeAccessory, MapCameraProvider } from '@/components/Globe';
 import { author, repository } from '../../package.json';
 
@@ -22,12 +22,11 @@ const ownerTabs = [
   [paths.settings, 'Settings', Settings2],
 ] as const;
 
-const publicTabs = [
-  [paths.profile, 'Flights', PlaneTakeoff],
-  [paths.profileLogbook, 'Logbook', BookOpen],
-] as const;
-
-function Tabs({ tabs }: { tabs: typeof publicTabs | typeof ownerTabs }) {
+function Tabs({ handle }: { handle?: string }) {
+  const tabs = handle ? [
+    [profilePath(handle), 'Flights', PlaneTakeoff],
+    [profilePath(handle, true), 'Logbook', BookOpen],
+  ] as const : ownerTabs;
   const location = useLocation();
   const [pending, setPending] = useState<string>();
   useEffect(() => setPending(undefined), [location]);
@@ -38,7 +37,7 @@ function Tabs({ tabs }: { tabs: typeof publicTabs | typeof ownerTabs }) {
         <NavLink
           key={to}
           to={to}
-          end={to === paths.profile}
+          end={!!handle}
           aria-label={label}
           title={label}
           data-pending={pending === to || undefined}
@@ -60,7 +59,7 @@ export function Shell({ mobile, page, detailId, actions, profile, children }: {
   page: string;
   detailId?: string;
   actions?: ReactNode;
-  profile?: { name?: string; avatar?: string; showTabs: boolean };
+  profile?: { name?: string; avatar?: string; handle?: string; showTabs: boolean };
   children: ReactNode;
 }) {
   const shell = useRef<HTMLDivElement>(null);
@@ -83,19 +82,23 @@ export function Shell({ mobile, page, detailId, actions, profile, children }: {
       origin.current = { page, trigger: document.activeElement };
     };
   }, [page, detailId]);
-  const tabs = profile ? publicTabs : ownerTabs;
   const identity = profile && (profile.name || profile.avatar) ? (
+    <>
+      {profile.avatar && <img width="34" height="34" src={profile.avatar} alt="" />}
+      {profile.name && <span dir="auto">{profile.name}</span>}
+    </>
+  ) : null;
+  const accessory = identity && (profile?.handle ? (
     <Link
       className="profile-link"
-      to={paths.profile}
+      to={profilePath(profile.handle)}
       aria-label={profile.name ? `${profile.name} - Public profile` : 'Public profile'}
       title={profile.name || 'Public profile'}
     >
-      {profile.avatar && <img width="34" height="34" src={profile.avatar} alt="" />}
-      {profile.name && <span dir="auto">{profile.name}</span>}
+      {identity}
     </Link>
-  ) : null;
-  const navigation = (!profile || profile.showTabs) && <Tabs tabs={tabs} />;
+  ) : <span className="profile-link">{identity}</span>);
+  const navigation = (!profile || (profile.showTabs && profile.handle)) && <Tabs handle={profile?.handle} />;
   return (
     <div
       ref={shell}
@@ -110,7 +113,7 @@ export function Shell({ mobile, page, detailId, actions, profile, children }: {
         </footer>
       )}
       <main className="wrap main" ref={mobile && page !== paths.settings ? trackMapOverlap : null}>
-        <GlobeAccessory value={identity}>
+        <GlobeAccessory value={accessory}>
           <MapCameraProvider wide={!mobile}>{children}</MapCameraProvider>
         </GlobeAccessory>
       </main>

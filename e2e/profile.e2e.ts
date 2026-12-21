@@ -1,15 +1,19 @@
-import { expect, type Page } from '@playwright/test';
-import { addArrival, arrival, privateNote, test } from './fixtures';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { addArrival, arrival, privateNote, saveHandle, signIn, test } from './fixtures';
 
-async function expectMobileProfile(page: Page) {
-  const link = page.getByRole('main').getByRole('link', { name: /Public profile/ });
-  await expect(link).toHaveAttribute('href', '/profile');
-  const badge = (await link.boundingBox())!;
+async function expectMobileBadge(page: Page, identity: Locator) {
+  await expect(identity).toBeInViewport({ ratio: 1 });
+  const badge = (await identity.boundingBox())!;
   const expand = (await page.getByRole('button', { name: 'Expand globe' }).boundingBox())!;
   expect(badge.x).toBeGreaterThan(0);
   expect(badge.x + badge.width).toBeCloseTo(expand.x + expand.width, 0);
   expect(badge.y + badge.height).toBeLessThan(expand.y);
-  await expect(link).toBeInViewport({ ratio: 1 });
+}
+
+async function expectMobileProfile(page: Page) {
+  const link = page.getByRole('main').getByRole('link', { name: /Public profile/ });
+  await expect(link).toHaveAttribute('href', '/profile/morgan');
+  await expectMobileBadge(page, link);
   await link.click({ trial: true });
   return link;
 }
@@ -51,17 +55,15 @@ test('share a completed trip independently and revoke it from the same detail', 
   await expect(page.getByRole('main')).not.toContainText('BA304');
   await expect(page.getByRole('navigation')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Edit|Share trip|Add flight/ })).toHaveCount(0);
-  const traveler = page.getByRole('region', { name: 'Route map' }).getByRole('link', { name: /Morgan Lee/ });
-  await expect(traveler).toHaveAttribute('href', '/profile');
-  await expect(traveler.locator('img')).toBeVisible();
+  const traveler = page.getByRole('region', { name: 'Route map' }).getByText('Morgan Lee', { exact: true });
+  await expect(traveler).toBeVisible();
+  await expect(traveler.locator('..').locator('img')).toBeVisible();
+  await expect(page.locator('a[href^="/profile"]')).toHaveCount(0);
   await page.setViewportSize({ width: 320, height: 690 });
-  const badge = await expectMobileProfile(page);
+  const badge = page.getByRole('main').getByText('Morgan Lee', { exact: true }).locator('..');
+  await expectMobileBadge(page, badge);
   await expect(badge).toHaveText('Morgan Lee');
-  await badge.click();
-  await expect(page).toHaveURL(/\/profile$/);
-  await expect(page.getByRole('heading', { name: 'Private profile' })).toBeVisible();
-  await page.goto(url);
-  await expect(page.getByRole('article')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Morgan Lee/ })).toHaveCount(0);
   await trigger.click();
   await expect(link).toHaveValue(url);
   await dialog.getByRole('button', { name: 'Revoke link' }).click();
@@ -71,7 +73,7 @@ test('share a completed trip independently and revoke it from the same detail', 
   await expect(page.getByRole('status')).toContainText('Ask the traveler to send you a new link.');
   await expect(page.getByRole('article')).toHaveCount(0);
   await expect(page.getByText('Shared trip')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /Morgan Lee/ })).toHaveCount(0);
+  await expect(page.getByText('Morgan Lee')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Create link' }).click();
   await expect(link).toHaveValue(/\/trip\/20240312-LHR-CDG-2-[A-Za-z0-9_-]{8}$/);
   await page.goto(await link.inputValue());
@@ -101,13 +103,14 @@ test('a shared profile supports a name and avatar independently across reloads a
   await owner.getByLabel('Replace avatar').setInputFiles('public/flights.jpg');
   await saveDetails();
   await expect(preview).not.toHaveAttribute('src', first!);
+  await saveHandle(owner, 'morgan');
   for (const label of [/Show trips/, /Show statistics/]) {
     const toggle = owner.getByRole('switch', { name: label });
     await toggle.click();
     await expect(toggle).toBeChecked();
   }
 
-  await page.goto('/profile');
+  await page.goto('/profile/morgan');
   const identity = page.getByRole('link', { name: /Public profile/ });
   await expect(identity).toHaveText('');
   await expect(identity.locator('img')).toHaveAttribute('src', (await preview.getAttribute('src'))!);
@@ -122,7 +125,7 @@ test('a shared profile supports a name and avatar independently across reloads a
   await page.getByRole('link', { name: 'Logbook' }).click();
   await expect(page.getByRole('region', { name: 'Flight statistics' })).toBeVisible();
   await (await expectMobileProfile(page)).click();
-  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page).toHaveURL('/profile/morgan');
 
   await name.fill('');
   await saveDetails();
@@ -136,14 +139,17 @@ test('a visitor sees only shared statistics and loses access on revocation', asy
   await owner.getByRole('link', { name: 'Settings' }).click();
   const sharing = owner.getByRole('switch', { name: /^Show statistics/ });
   await expect(sharing).not.toBeChecked();
-  await page.goto('/profile');
+  await expect(sharing).toBeDisabled();
+  await page.goto('/profile/morgan');
   const privatePage = page.getByRole('heading', { level: 1, name: 'Private profile' });
   await expect(privatePage).toBeVisible();
   await expect(page.getByRole('navigation')).toHaveCount(0);
 
+  await expect(owner.getByRole('textbox', { name: 'Profile handle' })).toHaveValue('');
+  await saveHandle(owner, 'morgan');
   await sharing.click();
   await expect(sharing).toBeChecked();
-  const response = page.waitForResponse('**/api/profile');
+  const response = page.waitForResponse('**/api/profile/morgan');
   const document = await page.reload();
   const profile = await response;
   expect(document?.headers()['cache-control']).toContain('no-store');
@@ -161,15 +167,66 @@ test('a visitor sees only shared statistics and loses access on revocation', asy
   await page.reload();
   await expect(privatePage).toBeVisible();
   await expect(statistics).toBeHidden();
+  await owner.reload();
+  await expect(owner.getByRole('textbox', { name: 'Profile handle' })).toHaveValue('morgan');
+});
+
+test('renaming a profile retires the previous URL without releasing it to another account', async ({
+  owner, page, identity,
+}) => {
+  await owner.goto('/settings');
+  await saveHandle(owner, 'Morgan');
+  const trips = owner.getByRole('switch', { name: /^Show trips/ });
+  await trips.click();
+  await expect(trips).toBeChecked();
+  const preview = owner.getByRole('link', { name: 'Preview' });
+  await expect(preview).toHaveAttribute('href', '/profile/morgan');
+  await page.goto('/profile/morgan');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Flights');
+  await saveHandle(owner, 'morgan-lee');
+  await expect(preview).toHaveAttribute('href', '/profile/morgan-lee');
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Private profile');
+  await page.goto('/profile/morgan-lee');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Flights');
+  await trips.click();
+  await expect(trips).not.toBeChecked();
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Private profile');
+
+  identity.subject = 'another-traveler';
+  await page.goto('/settings');
+  await signIn(page);
+  const handle = page.getByRole('textbox', { name: 'Profile handle' });
+  for (const taken of ['MORGAN', 'Morgan-Lee']) {
+    await handle.fill(taken);
+    const saved = page.waitForResponse('**/api/settings');
+    await handle.press('Enter');
+    expect((await saved).status()).toBe(409);
+    await expect(page.getByRole('alert')).toContainText('That handle is already taken.');
+  }
+  await saveHandle(page, 'another');
+  await saveHandle(owner, 'morgan');
+  await expect(preview).toHaveCount(0);
+  await trips.click();
+  await expect(preview).toHaveAttribute('href', '/profile/morgan');
+  await page.goto('/profile/morgan');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Flights');
 });
 
 test('a public profile never falls back to the owner offline shell', async ({ owner }) => {
   await owner.waitForFunction(() => !!navigator.serviceWorker.controller);
   await owner.getByRole('link', { name: 'Settings' }).click();
+  await saveHandle(owner, 'morgan');
   const trips = owner.getByRole('switch', { name: /^Show trips/ });
   await trips.click();
   await expect(trips).toBeChecked();
-  await owner.goto('/profile');
+  for (const path of ['/profile', '/profile/logbook']) {
+    expect((await owner.goto(path))?.status()).toBe(404);
+    await expect(owner.getByRole('heading', { level: 1 })).toHaveText('Page not found');
+    await expect(owner.getByRole('navigation')).toHaveCount(0);
+  }
+  await owner.goto('/profile/morgan');
   await expect(owner.getByRole('heading', { level: 1 })).toHaveText('Flights');
   await expect(owner.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
   await owner.context().setOffline(true);
@@ -183,13 +240,13 @@ test('a public profile never falls back to the owner offline shell', async ({ ow
 
 test('retry keeps the original shared page and distinguishes a temporary failure from a private link', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 690 });
-  for (const [url, endpoint, title] of [
-    ['/profile/logbook', 'profile', 'Private profile'],
-    ['/trip/20240312-LHR-CDG-2-r7_T-9Lp', 'trip', 'Trip link unavailable'],
+  for (const [url, endpoint, kind, title] of [
+    ['/profile/morgan/logbook', 'profile/morgan', 'profile', 'Private profile'],
+    ['/trip/20240312-LHR-CDG-2-r7_T-9Lp', 'trip', 'trip', 'Trip link unavailable'],
   ]) {
     await page.route(`**/api/${endpoint}`, (route) => route.abort(), { times: 1 });
     await page.goto(url);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Can’t load this ${endpoint}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Can’t load this ${kind}`);
     await page.getByRole('button', { name: 'Try again' }).press('Enter');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
     await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);

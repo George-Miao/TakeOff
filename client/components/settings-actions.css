@@ -1,0 +1,39 @@
+.settings-action {
+  flex-shrink: 0;
+}
+.settings-action::after {
+  content: '';
+  position: absolute;
+  width: 1em;
+  height: 1em;
+  border-radius: var(--radius-round);
+  border: var(--border-width-selected) solid currentColor;
+  border-top-color: transparent;
+  opacity: 0;
+  transition: opacity var(--duration-feedback);
+}
+.settings-action[aria-busy='true']::after {
+  opacity: 1;
+  animation: spin var(--duration-spin) infinite linear;
+}
+.settings-action[aria-busy='true'] .btn-content {
+  opacity: 0;
+}
+.profile-handle {
+  gap: var(--space-100);
+  padding-top: var(--space-150);
+  overflow-wrap: anywhere;
+}
+.profile-handle .row input {
+  flex: 1;
+}
+.profile-links {
+  padding: var(--space-150) var(--space-075) var(--space-075);
+}
+.profile-links .btn {
+  transition: var(--transition-control), flex-grow var(--duration-move) var(--ease-standard);
+}
+.profile-handle small,
+.source-editor small {
+  animation: fade var(--duration-feedback) var(--ease-fade);
+}
