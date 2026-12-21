@@ -14,18 +14,15 @@ A self-hosted flight tracker and personal logbook. Install it as a web app, take
   - **AeroDataBox** uses its own schedule and skips recovery checks while alerts are active. Regional feeds are separate.
 - **Trip details** - Open a flight from Flights or Logbook. Choose **Refresh** next to **Edit** to check just that flight when updates are available. On wide screens, details replace the list and the globe fits the entire trip. Choose **Close** to return to the list.
 - **Logbook** - Import a byAir or Flighty CSV in Settings. Explore your routes on the globe and compare years by distance, flight time and delays.
-- **Public profile** - Share upcoming trips, logbook statistics or both at `/profile`. Sharing is off by default. An optional display name and avatar in **Settings > Public profile** also appear on individual trip links, even with the profile off. Hidden trips, live FlightAware reports, booking details and individual logbook entries stay private.
+- **Public profile** - Choose a handle in **Settings > Public profile** to share upcoming trips, logbook statistics or both at `/profile/<handle>` and `/profile/<handle>/logbook`. Sharing starts off. Renaming disables the old address and reserves the previous handle for you. Turning off sharing keeps your handle. Your optional display name and avatar also appear on individual trip links. Hidden trips, live FlightAware reports, booking details and individual logbook entries stay private.
 - **Trip links** - Open a flight and choose **Trip > Share > Create link**. Anyone with the link can see that itinerary, live status, delays, gates and terminals, even with your profile off. Revoke the link there, or hide, split or merge the trip to disable it. Each new link ends in 8 random characters. Older links without this suffix no longer work. Create a new link to share the trip again.
 - **Trip alerts** - On a shared itinerary, tap the bell and allow notifications. No sign-in is needed. Tap it again to stop updates for just that trip. Visitors get status changes, gate and terminal updates, and delays in 15-minute increments, independent of your personal alert settings. Revoking the link stops its alerts.
 
 ## Self-host
 
-Create a `.env` file with `PUBLIC_URL` (your HTTPS origin, such as `https://flights.example.com`) and at least one sign-in method:
+Create a `.env` file with `PUBLIC_URL` (your HTTPS origin, such as `https://flights.example.com`). Register a confidential OpenID Connect client with redirect URI `<PUBLIC_URL>/api/oidc/callback`, authorization code with PKCE (S256) and the `openid` scope. Set `OIDC_ISSUER` to the exact issuer URL and supply `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`.
 
-- **Password** - Set `OWNER_PASSWORD` to at least 12 characters.
-- **OpenID Connect** - Register a confidential web client with redirect URI `<PUBLIC_URL>/api/oidc/callback`, authorization code with PKCE (S256) and the `openid` scope. Set `OIDC_ISSUER` to the exact issuer URL and supply `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`. Set `OIDC_SUB` to the owner's exact `sub` claim for this client, not their email.
-
-Set both to offer either method for the same logbook. Omit `OWNER_PASSWORD` for OIDC only. Changing sign-in credentials revokes existing server sessions.
+**Every user of this issuer can sign in by default.** Set `OIDC_SUB` to one exact subject to restrict access. Each issuer and subject pair has its own private logbook, even when emails match. Restart after changing admission. Excluded users lose their sessions, agent tokens, push delivery and background updates. Their logbooks, source settings and public shares remain. Reopening access restores the same logbook, not old credentials.
 
 ```sh
 docker compose up -d --build
@@ -35,7 +32,30 @@ Point your HTTPS reverse proxy at `127.0.0.1:3000`. Compose keeps the SQLite dat
 
 To use a prebuilt image, replace `build: .` in `compose.yaml` with `image: ghcr.io/george-miao/takeoff:<sha>`. Each push uses the first seven characters of the commit SHA as the tag.
 
-Manual entry and imports need no API keys. For flight lookup, set either `FLIGHTAWARE_KEY` or `AERODATABOX_KEY`.
+Manual entry, CSV imports, backups and regional updates need no personal provider key. To let people save their own keys, set `TAKEOFF_KEY_SECRET` to a random secret of at least 32 characters (generate with `openssl rand -hex 32`). Keep it private and back it up separately from the database. Without it, manual features still work, but TakeOff cannot save or use personal keys.
+
+In **Settings > Sources**, choose None, FlightAware or AeroDataBox. Connect a key to choose Low, Mid or High status checks, with an optional override when editing a flight. Estimates use the selected provider, your monthly limit and the flight duration. Extra pages, searches, delays and alert credits can reduce coverage.
+
+- [FlightAware Personal](https://www.flightaware.com/commercial/aeroapi/#pricing-table) includes up to $5 free per month. TakeOff counts that as 1,000 units: one live result page costs 1 unit ($0.005), one schedule page costs 4 ($0.020).
+- [AeroDataBox Basic on RapidAPI](https://aerodatabox.com/pricing#compare) includes 400 free units per billing month, enough for up to 200 standard flight status checks. With alerts, TakeOff uses fewer scheduled checks and pays separately for alert credits. [RapidAPI's billing cycle](https://docs.rapidapi.com/docs/billing) may differ from TakeOff's UTC calendar month.
+
+Your monthly limit defaults to each provider's free allowance. You can raise or lower it in **Settings > Sources**. Higher limits may incur charges. Counts are per account and provider, not a guarantee of remaining credit. Replacing a key, switching sources or restoring a backup does not reset them. A switch keeps existing bookings by default. Matching incompatible upcoming flights costs requests and requires explicit confirmation. Unmatched flights can be retried.
+
+Offline access shows the last signed-in user's logbook on an unlocked device. On a shared device, sync and sign out before handing it over. Signing out clears that user's offline copy.
+
+### Upgrade from a single logbook
+
+Back up the SQLite database before upgrading. For the first start, keep the complete previous OIDC configuration, including `OIDC_SUB` and `OWNER_PASSWORD` if previously set. Only an exact match binds the migrated logbook automatically and preserves existing sessions, push registrations and MCP access. Password sign-in is removed. After migration, remove `OWNER_PASSWORD` and set the desired admission policy. Individual trip links survive. To share a profile again, choose a handle and publish it.
+
+A password-only or unverifiable installation keeps the old logbook unclaimed. **The first login cannot claim it.** Configure OIDC, verify the intended user's exact issuer and subject, stop the server and run:
+
+```sh
+docker compose stop takeoff
+docker compose run --rm takeoff bun server/bind.ts 'https://issuer.example.com' 'exact-subject'
+docker compose up -d
+```
+
+The command refuses a nonempty target. Manual binding revokes old access. Sign in on the original browser to recover pending offline edits. To import the former server key, supply the original `FLIGHTAWARE_KEY` or `AERODATABOX_KEY` and `TAKEOFF_KEY_SECRET` together on startup after binding. Import is deferred if the secret is absent. Remove the old key from the environment after import. It never applies to other accounts and does not override a personal choice.
 
 TakeOff searches the adsb.lol archives for arrived flights from every source, including FlightAware. The archives start on February 16, 2023. Searches stream entire UTC days and can use substantial bandwidth. Set `TRACKS_ENABLED=false` to disable automatic downloads and recording. FlightAware remains the only live feed when configured.
 
@@ -43,7 +63,7 @@ TakeOff searches the adsb.lol archives for arrived flights from every source, in
 
 In **Settings > MCP access**, copy the URL and generate a token. Add a **Streamable HTTP** server to your agent using the copied URL (`https://flights.example.com/mcp`) and set `Authorization: Bearer <token>` in its secret settings. Use HTTPS outside loopback.
 
-The token grants full read and write access, including hidden trips, notes, public sharing and backup restore. It is shown once. Rotating or revoking it disconnects every agent using it. Changing owner credentials also revokes it. Passwords and browser sessions are not MCP credentials.
+The token grants read and write access to your logbook, including hidden trips, notes, public sharing and backup restore. Agents can use your provider allowance but cannot read or change keys. The token is shown once. Rotating or revoking it disconnects every agent using it. Browser sessions are not MCP credentials.
 
 ## Develop
 
