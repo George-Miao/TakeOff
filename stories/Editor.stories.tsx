@@ -94,12 +94,17 @@ const examples = {
       await portal(canvasElement).findByRole('tooltip');
     },
   },
-  NoServerKey: { args: { searchEnabled: false } },
-  OfflineManualEntry: { args: { online: false } },
-  OfflineSearch: {
-    args: { online: false },
-    play: async ({ canvasElement }) => press(await dialog(canvasElement), 'Back to search'),
+  NoProvider: {
+    args: { searchEnabled: false, checks: { defaultFrequency: 'mid', provider: 'None', alerts: false } },
+    async play({ canvasElement }) {
+      const form = await dialog(canvasElement);
+      await expect(await form.findByText('Manual entry')).toBeVisible();
+      await expect(form.getByRole('button', { name: 'Search flights' })).toBeDisabled();
+      await expect(form.queryByRole('radiogroup', { name: 'Status check frequency' })).toBeNull();
+      await expect(form.getByRole('button', { name: 'Add flight' })).toBeEnabled();
+    },
   },
+  OfflineManualEntry: { args: { online: false } },
   ManualEntry: {
     play: async ({ canvasElement }) => { await manual(canvasElement); },
   },

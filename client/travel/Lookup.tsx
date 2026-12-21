@@ -171,16 +171,10 @@ export function Lookup({
               Local date at departure.{route && ' Direct flights only.'}
             </small>
           </label>
-          {online && searchEnabled ? (
-            <Button variant="primary" type="submit">
-              <SearchIcon size={17} aria-hidden="true" />
-              {searching ? 'Searching…' : 'Search flights'}
-            </Button>
-          ) : online ? (
-            <p className="muted">Search needs a server key. See Settings for setup.</p>
-          ) : (
-            <p className="muted">Search needs a connection. You can still add a flight manually.</p>
-          )}
+          <Button variant="primary" type="submit" disabled={!online || !searchEnabled}>
+            <SearchIcon size={17} aria-hidden="true" />
+            {searching ? 'Searching…' : 'Search flights'}
+          </Button>
         </fieldset>
       </form>
       {error && (

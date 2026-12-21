@@ -28,7 +28,13 @@ function searchFailure(status: number, error: string) {
 const examples = {
   FlightNumber: {},
   DirectRoute: { play: ({ canvas }) => press(canvas, 'Route') },
-  NoServerKey: { args: { searchEnabled: false } },
+  NoProvider: {
+    args: { searchEnabled: false },
+    async play({ canvas }) {
+      await expect(canvas.getByRole('button', { name: 'Search flights' })).toBeDisabled();
+      await expect(canvas.getByRole('button', { name: 'Manual' })).toBeEnabled();
+    },
+  },
   Offline: { args: { online: false } },
   OfflineRoute: {
     args: { online: false },

@@ -1,7 +1,7 @@
 import { type FormEvent, useId, useMemo, useState } from 'react';
 import { Collapsible } from '@base-ui/react/collapsible';
 import { Tooltip } from '@base-ui/react/tooltip';
-import { ArrowLeft, BriefcaseBusiness, Info, Trash2 } from 'lucide-react';
+import { ArrowLeft, BriefcaseBusiness, Info, Search, Trash2 } from 'lucide-react';
 import { flightSchema, type Flight, type FlightActions } from '@shared/model';
 import { tripUpdates, type TripChoice } from '@shared/trips';
 import { Button } from '@/components/Button';
@@ -15,7 +15,6 @@ import { Lookup, manualFlight } from '@/travel/Lookup';
 import { initialTimes, instant, TimeFields, withTimes } from '@/travel/TimeFields';
 import { TripEditor, tripPlan } from '@/travel/Trip';
 import { dateLabel, today } from '@/travel/timing';
-import { mockPreview } from '@/utils/device';
 import '@/travel/editor.css';
 
 type EditorProps = FlightActions & { flight?: Flight; searchEnabled: boolean; checks: CheckPreferences; close: () => void };
@@ -28,11 +27,13 @@ const records = flightSchema.shape.outcome.options.map((value) => ({ value, labe
 function Entry({
   seed,
   back,
+  online,
+  searchEnabled,
   flights,
   checks,
   save,
   close,
-}: Pick<EditorProps, 'flights' | 'checks' | 'save' | 'close'> & {
+}: Pick<EditorProps, 'flights' | 'checks' | 'save' | 'close' | 'online' | 'searchEnabled'> & {
   seed: Flight;
   back?: () => void;
 }) {
@@ -149,10 +150,17 @@ function Entry({
       <fieldset className="tf-form-reset" disabled={busy}>
         {back && (
           <div className="tf-entry-title">
-            <Button autoFocus variant="quiet" onClick={back}>
-              <ArrowLeft size={16} aria-hidden="true" />
-              Back to search
-            </Button>
+            {online && searchEnabled ? (
+              <Button autoFocus variant="quiet" onClick={back}>
+                <ArrowLeft size={16} aria-hidden />
+                Back to search
+              </Button>
+            ) : (
+              <Button variant="quiet" disabled>
+                <Search size={16} aria-hidden />
+                Search flights
+              </Button>
+            )}
             <strong>{manual ? 'Manual entry' : 'Review flight'}</strong>
           </div>
         )}
@@ -193,7 +201,7 @@ function Entry({
           </label>
           {text('number', 'Flight number', true)}
         </div>
-        <Collapsible.Root open={outcome === 'planned'}>
+        <Collapsible.Root open={outcome === 'planned' && checks.provider !== 'None'}>
           <div className="field">
             <Dropdown
               label="Your flight record"
@@ -351,7 +359,7 @@ function SearchAllowance() {
 
 export function FlightEditor({ flight, ...props }: EditorProps) {
   const [selection, setSelection] = useState<Flight | undefined>(() =>
-    !flight && !props.online ? manualFlight(today('')) : undefined,
+    !flight && (!props.online || !props.searchEnabled) ? manualFlight(today('')) : undefined,
   );
   const entry = flight ?? selection;
   return (
@@ -361,7 +369,7 @@ export function FlightEditor({ flight, ...props }: EditorProps) {
       close={props.close}
     >
       {!flight && (
-        <Lookup online={props.online} searchEnabled={mockPreview || props.searchEnabled} choose={setSelection} hidden={!!selection} />
+        <Lookup online={props.online} searchEnabled={props.searchEnabled} choose={setSelection} hidden={!!selection} />
       )}
       {entry && (
         <Entry key={entry.id} seed={entry} back={flight ? undefined : () => setSelection(undefined)} {...props} />

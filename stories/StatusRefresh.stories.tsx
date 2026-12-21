@@ -32,6 +32,16 @@ async function refresh({ canvasElement }: { canvasElement: HTMLElement }) {
 
 const examples = {
   Ready: {},
+  NoProvider: {
+    args: {
+      usage: { provider: 'None', enabled: false, used: 0, limit: 0, china: false, chinaCalls: 0, japan: false },
+      board: report({ source: 'Avinor', gate: 'F16', terminal: '1' }),
+    },
+    async play({ canvas }) {
+      await expect(canvas.getByRole('button', { name: 'Refresh flight status' })).toBeDisabled();
+      await expect(canvas.getByText(/Avinor/)).toBeVisible();
+    },
+  },
   OutsideWindow: { args: { flight: onward[0] } },
   Disabled: { args: { disabled: true } },
   AllowanceExhausted: { args: { usage: { ...overview.usage, used: overview.usage.limit } } },

@@ -42,7 +42,7 @@ test.describe('Accessibility', { tag: '@a11y' }, () => {
     const dialog = owner.getByRole('dialog', { name: 'Add flight' });
     await expect(dialog).toBeVisible();
     await audit(owner, 'Add flight');
-    await dialog.getByRole('button', { name: 'Manual' }).press('Enter');
+    await expect(dialog.getByRole('button', { name: 'Search flights' })).toBeDisabled();
     const from = dialog.getByRole('combobox', { name: 'From', exact: true });
     await from.fill('RJTT');
     await expect(owner.getByRole('option', { name: /HND/ })).toBeVisible();

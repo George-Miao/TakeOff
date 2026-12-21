@@ -168,13 +168,14 @@ export function FlightRecord({
       <div>
         <header className="tf-detail-row tf-action-row">
           <h3 className="tf-carrier"><Carrier flight={flight} /></h3>
-          {eligible && (
+          {flight.outcome === 'planned' && (
             <Button
               aria-label={confirmed ? 'Flight status refreshed' : 'Refresh flight status'}
               aria-live="polite"
-              title={confirmed ? undefined : exhausted ? 'Monthly allowance used up' : 'Refresh flight status'}
+              title={confirmed ? undefined : !eligible ? 'Refresh unavailable for this flight'
+                : exhausted ? 'Monthly allowance used up' : 'Refresh flight status'}
               aria-busy={phase === 'checking'}
-              disabled={disabled || phase === 'checking' || exhausted}
+              disabled={disabled || !eligible || phase === 'checking' || exhausted}
               confirmed={confirmed}
               onClick={refresh}
             >
@@ -189,7 +190,7 @@ export function FlightRecord({
             <p className="tf-check-error error" role="alert">{error}</p>
           </Collapsible.Panel>
         </Collapsible.Root>
-        <AirportBoard flight={flight} report={eligible ? board : undefined} />
+        <AirportBoard flight={flight} report={flight.outcome === 'planned' && usage.provider !== 'FlightAware' ? board : undefined} />
       </div>
       <dl className="tf-facts">
         {flight.operatingNumber && <div><dt>Operating flight</dt><dd>{flight.operatingNumber}</dd></div>}

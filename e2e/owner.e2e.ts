@@ -136,7 +136,11 @@ test('Add flight is interactive over the wide flights panel', async ({ owner }) 
   await owner.setViewportSize({ width: 1000, height: 760 });
   await addButton(owner).click();
   const editor = owner.getByRole('dialog', { name: 'Add flight' });
-  const number = editor.getByLabel('Flight number');
+  const search = editor.getByRole('button', { name: 'Search flights' });
+  await expect(search).toBeVisible();
+  await expect(search).toBeDisabled();
+  await expect(editor.getByRole('combobox', { name: 'From', exact: true })).toBeVisible();
+  const number = editor.getByRole('textbox', { name: /^Flight number/ });
   await number.click({ position: { x: 20, y: 20 } });
   await expect(number).toBeFocused();
   await owner.mouse.click(80, 140);
@@ -149,7 +153,6 @@ test('the editor keeps its header while scrolling and dismisses only on an outsi
   const trigger = addButton(owner);
   await trigger.click();
   const editor = owner.getByRole('dialog', { name: 'Add flight' });
-  await editor.getByRole('button', { name: 'Manual' }).click();
   const from = editor.getByRole('combobox', { name: 'From', exact: true });
   await from.fill('NEW');
   const lastAirport = owner.getByRole('option').last();
@@ -307,7 +310,7 @@ test('a flight keeps its status check override until it rejoins the current defa
   await expect(inherit).toBeChecked();
 });
 
-test('flight details refresh only the open flight and disable refresh offline', async ({ owner }) => {
+test('flight details refresh only the open flight and disable refresh without a key or offline', async ({ owner }) => {
   await importItinerary(owner);
   const checks: string[] = [];
   owner.on('request', (req) => {
@@ -327,6 +330,19 @@ test('flight details refresh only the open flight and disable refresh offline', 
   const edit = (await owner.getByRole('button', { name: 'Edit flight' }).boundingBox())!;
   expect(button.x + button.width).toBeLessThan(edit.x);
   expect(button.y).toBeCloseTo(edit.y, 0);
+  await expect(refresh).toBeDisabled();
+  const link = owner.url();
+  // Without a flight number only regional feeds are eligible. This far-future
+  // leg is outside their live window, so no external service is contacted.
+  await owner.getByRole('button', { name: 'Edit flight' }).click();
+  await owner.getByRole('textbox', { name: /^Flight number/ }).clear();
+  await owner.getByRole('button', { name: 'Save changes' }).click();
+  await expect(owner.getByRole('dialog', { name: 'Edit flight' })).toBeHidden();
+  await owner.keyboard.press('Escape');
+  await owner.getByRole('link', { name: 'Settings' }).click();
+  await connectAero(owner);
+  await owner.goto(link);
+  await expect(refresh).toBeEnabled();
   expect(checks).toEqual([]);
   await refresh.click();
   await expect(owner.getByRole('alert')).toContainText('No matching flight report');

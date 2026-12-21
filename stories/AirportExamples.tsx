@@ -71,7 +71,8 @@ export const AirportExamples = memo(function AirportExamples() {
   };
   const editor = editing && (
     <FlightEditor
-      {...actions} flight={editing} searchEnabled close={() => edit(undefined)}
+      {...actions} flight={editing} close={() => edit(undefined)}
+      searchEnabled={overview.usage.enabled && overview.usage.used < overview.usage.limit}
       checks={{ defaultFrequency: overview.settings.checkFrequency, provider: overview.usage.provider, alerts: overview.health.alerts }}
     />
   );

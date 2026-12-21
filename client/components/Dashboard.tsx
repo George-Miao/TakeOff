@@ -110,7 +110,7 @@ export function Dashboard({ initial, exit, worker }: { initial: Overview; exit: 
     case 'edit':
       panel = (
         <FlightEditor
-          {...props} flight={overlay.flight} searchEnabled={data.usage.enabled} close={closeOverlay}
+          {...props} flight={overlay.flight} searchEnabled={data.usage.enabled && data.usage.used < data.usage.limit} close={closeOverlay}
           checks={{ defaultFrequency: data.settings.checkFrequency, provider: data.usage.provider, alerts: data.health.alerts }}
         />
       );
