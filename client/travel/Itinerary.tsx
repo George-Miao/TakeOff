@@ -4,6 +4,7 @@ import type { PublicLeg } from '@shared/http';
 import type { Flight, Status } from '@shared/model';
 import { StatusBadge, type StatusTone } from '@/components/StatusBadge';
 import { dateLabel } from '@/travel/timing';
+import { spriteStyle } from '@/utils/sprite';
 import { airlineCode } from '@shared/airline';
 import { codes, names, side } from '@shared/data/airlines.json';
 import '@/travel/itinerary.css';
@@ -83,10 +84,7 @@ function AirlineMark({ index, decorative }: { index: number | undefined; decorat
       aria-label={name}
       aria-hidden={!name || decorative}
       title={name}
-      style={{
-        backgroundSize: `${side * 100}%`,
-        backgroundPosition: `${(index % side) * 100 / (side - 1)}% ${Math.floor(index / side) * 100 / (side - 1)}%`,
-      }}
+      style={spriteStyle(index, side)}
     />
   );
 }
