@@ -1,5 +1,6 @@
 import { fn } from 'storybook/test';
 import type { Flight, FlightActions, Report, Track, TrackInfo } from '@shared/model';
+import { sectors } from '@shared/sample-flights';
 import type { Choice } from '../server/tracks/paths';
 
 export const now = Date.parse('2026-06-15T12:00:00Z');
@@ -48,24 +49,6 @@ export const onward = [
 ];
 
 // Service dates are local to the origin. Departures at 10 UTC keep each of these origins on that date.
-const sectors: [string, string, string, string, string, number][] = [
-  ['JFK', 'LHR', 'BA178', 'British Airways', '777-300ER', 420],
-  ['LHR', 'AMS', 'KL1002', 'KLM', 'E190', 80],
-  ['AMS', 'OSL', 'KL1199', 'KLM', '737-800', 110],
-  ['OSL', 'LHR', 'SK805', 'SAS', 'A320neo', 145],
-  ['LHR', 'JFK', 'BA117', 'British Airways', '777-300ER', 480],
-  ['JFK', 'SFO', 'B615', 'JetBlue', 'A321', 384],
-  ['SFO', 'HND', 'NH107', 'ANA', '787-9', 670],
-  ['HND', 'CTS', 'JL517', 'Japan Airlines', 'A350-900', 95],
-  ['CTS', 'HND', 'NH70', 'ANA', '777-200', 99],
-  ['HND', 'ICN', 'KE720', 'Korean Air', 'A330-300', 148],
-  ['ICN', 'TPE', 'BR159', 'EVA Air', 'A330-300', 170],
-  ['TPE', 'SIN', 'SQ877', 'Singapore Airlines', '787-10', 285],
-  ['SIN', 'SYD', 'QF2', 'Qantas', 'A380-800', 475],
-  ['SYD', 'LAX', 'QF11', 'Qantas', 'A380-800', 830],
-  ['LAX', 'JFK', 'DL415', 'Delta Air Lines', '767-300', 335],
-];
-
 export const history = Array.from({ length: 38 }, (_, index): Flight => {
   const [from, to, number, airline, aircraft, duration] = sectors[index % sectors.length];
   const start = Date.UTC(2023, index, 12, 10);

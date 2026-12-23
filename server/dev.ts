@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { repository } from '../package.json';
 import { localParts } from '../shared/airports';
+import { sampleHistory } from '../shared/sample-flights';
 import { monthlyUnits, statusUnits } from '../shared/status-checks';
 import type { Overview, SourceChange } from '../shared/http';
 import { defaults, settingsSchema, type Flight } from '../shared/model';
@@ -27,6 +28,7 @@ function sampleFlights(): Flight[] {
     };
   }
   const day = 1440;
+  const lastTrip = -28 * day;
   return [
     { ...leg('BA178', 'British Airways', 'JFK', 'LHR', 120, 420), tripId, aircraft: 'Boeing 777-300ER',
       seat: '17A', cabin: 'Premium economy', departureTerminal: '8', departureGate: '14', arrivalTerminal: '5', arrivalGate: 'B32' },
@@ -38,7 +40,8 @@ function sampleFlights(): Flight[] {
     leg('QF11', 'Qantas', 'SYD', 'LAX', -10 * day, 830),
     leg('SQ231', 'Singapore Airlines', 'SIN', 'SYD', -18 * day, 465),
     leg('SQ317', 'Singapore Airlines', 'LHR', 'SIN', -23 * day, 780),
-    leg('BA178', 'British Airways', 'JFK', 'LHR', -400 * day, 420),
+    leg('BA178', 'British Airways', 'JFK', 'LHR', lastTrip, 420),
+    ...sampleHistory(new Date(now + lastTrip * 60_000), () => crypto.randomUUID()),
   ];
 }
 
