@@ -191,7 +191,7 @@
   gap: 0;
 }
 .lb-records header { margin-bottom: var(--space-150); }
-.lb-records button {
+.lb-records :is(.lb-ticket, .lb-record) {
   position: relative;
   display: grid;
   align-items: center;
@@ -211,7 +211,8 @@
   inset: 0 var(--space-125) auto;
   border-top: var(--border-width) solid var(--color-border);
 }
-.lb-record:is(:hover, :focus-visible) { background: var(--color-background-neutral-hovered); }
+div.lb-record { grid-template-columns: 1fr auto; }
+button.lb-record:is(:hover, :focus-visible) { background: var(--color-background-neutral-hovered); }
 .lb-records button > svg { transition: transform var(--duration-feedback); }
 .lb-records button:hover > svg { transform: translateX(2px); }
 .lb-record > svg { color: var(--color-text-subtle); }
@@ -228,7 +229,7 @@
   font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
-.lb-ticket:is(:hover, :focus-visible) { transform: translateY(-2px); box-shadow: var(--shadow-raised); }
+button.lb-ticket:is(:hover, :focus-visible) { transform: translateY(-2px); box-shadow: var(--shadow-raised); }
 .lb-ticket > svg { grid-area: 1 / 2; }
 .lb-ticket > span:first-child { color: var(--color-text-inverse-subtle); }
 .lb-crossing, .lb-cities, .lb-ticket-stub {

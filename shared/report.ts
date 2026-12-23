@@ -1,12 +1,14 @@
-import { distanceKm } from '@shared/airports';
-import { start } from '@shared/journeys';
-import type { Flight } from '@shared/model';
-import { flightTimes, knownName, minutesBetween } from '@shared/stats';
+import { distanceKm } from './airports';
+import { start } from './journeys';
+import type { Flight } from './model';
+import { flightTimes, knownName, minutesBetween } from './stats';
 
 export type Measure = 'flights' | 'km' | 'minutes';
 export type Metric = Measure | 'delays';
 export type ActivityYear = Totals & { year: string; months: Totals[] };
-export type RecordEntry = { title: string; metric: Measure; value: number; flights: Flight[] };
+type RecordValue = { title: string; metric: Measure; value: number };
+export type RecordEntry = RecordValue & { flights: Flight[] };
+export type PublicRecord = RecordValue & { route?: Pick<Flight, 'from' | 'to'> };
 export type Totals = {
   flights: number;
   km: number;
@@ -16,18 +18,18 @@ export type Totals = {
   delays: number;
   measured: number;
 };
-type Ranked = Totals & { flight: Flight };
+export type Ranked = Totals & { name: string; aircraft?: string };
 type RecordFlight = { flight: Flight; value: number };
 // The first and last bins catch all arrivals outside [-30, 60) minutes.
 export const arrivalScale = { step: 5, zero: 7, hour: 19 } as const;
 const fields = ['airline', 'aircraft', 'registration'] as const;
 export type Group = typeof fields[number];
 
-export interface FlightReport {
+export interface FlightReport<Entry = RecordEntry | PublicRecord> {
   activity: ActivityYear[];
-  arrivals: { histogram: number[]; early: number; overHour: number; recovered: number; departures: number; airlines: Ranked[] };
-  rankings: Record<Group, Ranked[]>;
-  records: RecordEntry[];
+  arrivals: { histogram: number[]; early: number; overHour: number; recovered: number; departures: number };
+  rankings: { airline: Ranked[]; aircraft: Ranked[]; registration?: Ranked[] };
+  records: Entry[];
 }
 
 function emptyTotals(): Totals {
@@ -59,9 +61,13 @@ function add(row: Totals, km?: number, minutes?: number, delay?: number) {
   }
 }
 
-// Never attach these rows to Stats. They retain the owner's flight records.
-export function ownerReport(flights: Flight[], year: string): FlightReport {
-  const calendar = new Map<string, ActivityYear>();
+// A pre-filtered period can reuse the lifetime calendar. Records still contain private flights.
+export function flightReport(
+  flights: Flight[],
+  year: string | undefined,
+  rankName: (flight: Flight, group: Group) => string | undefined = (flight, group) => flight[group],
+): FlightReport<RecordEntry> {
+  const calendar = year && new Map<string, ActivityYear>();
   const rankings: Record<Group, Map<string, Ranked>> = {
     airline: new Map(), aircraft: new Map(), registration: new Map(),
   };
@@ -79,28 +85,32 @@ export function ownerReport(flights: Flight[], year: string): FlightReport {
 
   for (const flight of flights) {
     if (flight.outcome !== 'flown') continue;
-    const serviceYear = flight.date.slice(0, 4);
-    const selected = year === 'all' || year === serviceYear;
-    if (!selected && +serviceYear !== +year - 1) continue;
-    let row = calendar.get(serviceYear);
-    if (!row) {
-      row = { ...emptyTotals(), year: serviceYear, months: Array.from({ length: 12 }, emptyTotals) };
-      calendar.set(serviceYear, row);
-    }
+    const serviceYear = year && flight.date.slice(0, 4);
+    const selected = !year || year === 'all' || year === serviceYear;
+    if (!selected && Number(serviceYear) !== Number(year) - 1) continue;
     const km = distanceKm(flight.from, flight.divertedTo ?? flight.to);
     const { minutes, delay, airborne } = flightTimes(flight);
-    add(row, km, minutes, delay);
-    add(row.months[Number(flight.date.slice(5, 7)) - 1], km, minutes, delay);
+    if (calendar && serviceYear) {
+      let row = calendar.get(serviceYear);
+      if (!row) {
+        row = { ...emptyTotals(), year: serviceYear, months: Array.from({ length: 12 }, emptyTotals) };
+        calendar.set(serviceYear, row);
+      }
+      add(row, km, minutes, delay);
+      add(row.months[Number(flight.date.slice(5, 7)) - 1], km, minutes, delay);
+    }
     if (!selected) continue;
 
     for (const key of fields) {
-      const name = knownName(flight[key]);
-      if (!name) continue;
+      const name = rankName(flight, key);
+      const id = knownName(name);
+      if (!name || !id) continue;
       const rows = rankings[key];
-      let group = rows.get(name);
+      let group = rows.get(id);
       if (!group) {
-        group = { flight, ...emptyTotals() };
-        rows.set(name, group);
+        group = { name, ...emptyTotals() };
+        if (key === 'registration') group.aircraft = flight.aircraft;
+        rows.set(id, group);
       }
       add(group, km, minutes, delay);
     }
@@ -141,15 +151,13 @@ export function ownerReport(flights: Flight[], year: string): FlightReport {
     const legs = flights.filter((f) => f.outcome === 'flown' && f.date === busiest).sort((a, b) => start(a) - start(b));
     records.push({ title: 'Busiest day', metric: 'flights', value: legs.length, flights: legs });
   }
-  const airlines = [...rankings.airline.values()];
   return {
-    activity: [...calendar.values()].sort((a, b) => b.year.localeCompare(a.year)),
-    arrivals: {
-      histogram, early, overHour: histogram[arrivalScale.hour], recovered, departures,
-      airlines: airlines.filter((row) => row.measured).sort((a, b) => b.measured - a.measured),
-    },
+    activity: calendar ? [...calendar.values()].sort((a, b) => b.year.localeCompare(a.year)) : [],
+    arrivals: { histogram, early, overHour: histogram[arrivalScale.hour], recovered, departures },
     rankings: {
-      airline: airlines, aircraft: [...rankings.aircraft.values()], registration: [...rankings.registration.values()],
+      airline: [...rankings.airline.values()],
+      aircraft: [...rankings.aircraft.values()],
+      registration: [...rankings.registration.values()],
     },
     records,
   };

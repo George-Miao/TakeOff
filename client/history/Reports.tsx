@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { ArrowRight, ChevronRight, Plane } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { ArrowLeftRight, ArrowRight, ChevronRight, Plane } from 'lucide-react';
 import { airport } from '@shared/airports';
 import type { Flight, FlightActions } from '@shared/model';
 import type { Stats } from '@shared/stats';
@@ -11,7 +11,7 @@ import { Carrier } from '@/travel/Itinerary';
 import { compactDuration, dateLabel } from '@/travel/timing';
 import { Activity, measures, quantity } from './Activity';
 import { Flag } from './Flag';
-import { arrivalScale, coverage, type FlightReport, type Group, type Measure, type RecordEntry } from './report';
+import { arrivalScale, coverage, type FlightReport, type Group, type Measure, type Ranked, type RecordEntry } from '@shared/report';
 import './reports.css';
 
 const count = new Intl.NumberFormat('en', { maximumFractionDigits: 0 }).format;
@@ -45,11 +45,12 @@ function ArrivalTimes({ histogram }: { histogram: number[] }) {
   );
 }
 
-function ArrivalReport({ arrivals, stats }: { arrivals: FlightReport['arrivals']; stats: Stats }) {
+function ArrivalReport({ arrivals, carriers, stats }: { arrivals: FlightReport['arrivals']; carriers: Ranked[]; stats: Stats }) {
   const panel = useRef<HTMLElement>(null);
   const resize = useAnimatedResize();
   const [mode, setMode] = useState('overall');
-  const { early, overHour, recovered, departures, airlines } = arrivals;
+  const { early, overHour, recovered, departures } = arrivals;
+  const airlines = useMemo(() => carriers.filter((row) => row.measured).sort((a, b) => b.measured - a.measured), [carriers]);
   const { flights, delays: { measured, count: late, minutes: lost } } = stats;
   const bands = [
     { label: 'Early', count: early },
@@ -84,8 +85,8 @@ function ArrivalReport({ arrivals, stats }: { arrivals: FlightReport['arrivals']
           <small>On time · {airlines.length} {airlines.length === 1 ? 'airline' : 'airlines'}</small>
           <ol aria-label="On time by airline" tabIndex={0}>
             {airlines.map((row) => (
-              <li key={row.flight.airline}>
-                <span><Carrier flight={row.flight} /></span>
+              <li key={row.name}>
+                <span><Carrier airline={row.name} /></span>
                 <small>{row.measured - row.delays} of {row.measured}</small><b>{onTime(row.measured, row.delays)}</b>
               </li>
             ))}
@@ -108,61 +109,71 @@ function City({ code }: { code: string }) {
   return <span>{stop?.country && <Flag country={stop.country} />}{stop?.city}</span>;
 }
 
-function RecordRoute({ record }: { record: RecordEntry }) {
-  const [flight] = record.flights;
-  const to = flight.divertedTo ?? flight.to;
+function RecordRoute({ title, value, from, to, flight }: {
+  title: string; value: number; from: string; to: string; flight?: Flight;
+}) {
   return (
     <>
-      <span>{record.title}{flight.number && ` · ${flight.number}`}</span>
+      <span>{title}{flight?.number && ` · ${flight.number}`}</span>
       <span className="lb-crossing">
-        <abbr>{flight.from}</abbr>
-        <span className="lb-flight-line" role="img" aria-label="to">
+        <abbr>{from}</abbr>
+        <span className="lb-flight-line" role="img" aria-label={flight ? 'to' : 'and'}>
           <svg viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden>
             <path d="M1 26 Q50 -14 99 26" pathLength="100" />
           </svg>
-          <Plane size={18} fill="currentColor" aria-hidden />
+          {flight && <Plane size={18} fill="currentColor" aria-hidden />}
         </span>
         <abbr>{to}</abbr>
       </span>
       <span className="lb-cities">
-        <City code={flight.from} />
+        <City code={from} />
         <City code={to} />
       </span>
       <span className="lb-ticket-stub">
-        <strong>{count(record.value)} <span>km</span></strong>
-        <span>{dateLabel(flight.date)}</span>
+        <strong>{count(value)} <span>km</span></strong>
+        {flight && <span>{dateLabel(flight.date)}</span>}
       </span>
     </>
   );
 }
 
-function PersonalRecords({ records, inspect }: { records: RecordEntry[]; inspect?: FlightActions['inspect'] }) {
+function PersonalRecords({ records, inspect }: { records: FlightReport['records']; inspect?: FlightActions['inspect'] }) {
   const [selection, setSelection] = useState<RecordEntry>();
   return (
     <section className="panel lb-report lb-records" aria-label="Personal records">
       <header><h2>Personal records</h2></header>
       {records.map((record, index) => {
-        const { title, metric, value, flights } = record;
-        const first = flights[0];
-        const detail = flights.length === 1 && inspect;
-        const featured = index === 0 && metric === 'km' && value > 0;
+        const { title, metric, value } = record;
+        const first = 'flights' in record ? record.flights[0] : undefined;
+        const route = 'flights' in record ? first : record.route;
+        const to = first?.divertedTo ?? route?.to;
+        const featured = index === 0 && metric === 'km' && value > 0 && route && to;
+        const className = featured ? 'lb-ticket' : 'lb-record';
+        const content = featured ? (
+          <RecordRoute title={title} value={value} from={route.from} to={to} flight={first} />
+        ) : (
+          <>
+            <span>
+              <b>{title}</b>
+              {route && <small>
+                {'flights' in record && record.flights.length > 1 ? dateLabel(record.flights[0].date) : (
+                  <>
+                    <abbr>{route.from}</abbr>
+                    {first ? <ArrowRight size={13} role="img" aria-label="to" /> : <ArrowLeftRight size={13} role="img" aria-label="and" />}
+                    <abbr>{to}</abbr>{first?.number && ` · ${first.number}`}
+                  </>
+                )}
+              </small>}
+            </span>
+            <strong>{quantity(metric, value)}</strong>
+          </>
+        );
+        if (!('flights' in record)) return <div key={title} className={className}>{content}</div>;
+        const detail = record.flights.length === 1 && inspect;
         return (
-          <button key={title} type="button" className={featured ? 'lb-ticket' : 'lb-record'}
-            aria-haspopup={detail ? undefined : 'dialog'} onClick={() => detail ? detail(first) : setSelection(record)}>
-            {featured ? <RecordRoute record={record} /> : (
-              <>
-                <span>
-                  <b>{title}</b>
-                  <small>
-                    {flights.length === 1 ? (
-                      <><abbr>{first.from}</abbr><ArrowRight size={13} role="img" aria-label="to" />
-                        <abbr>{first.divertedTo ?? first.to}</abbr>{first.number && ` · ${first.number}`}</>
-                    ) : dateLabel(first.date)}
-                  </small>
-                </span>
-                <strong>{quantity(metric, value)}</strong>
-              </>
-            )}
+          <button key={title} type="button" className={className}
+            aria-haspopup={detail ? undefined : 'dialog'} onClick={() => detail ? detail(record.flights[0]) : setSelection(record)}>
+            {content}
             <ChevronRight size={17} aria-hidden />
           </button>
         );
@@ -194,10 +205,10 @@ function FleetShare({ share, measure }: { share: number; measure: Measure }) {
   );
 }
 
-function FleetName({ group, flight }: { group: Group; flight: Flight }) {
-  if (group === 'airline') return <Carrier flight={flight} />;
-  if (group === 'registration') return <><abbr>{flight.registration}</abbr><small>{flight.aircraft}</small></>;
-  return flight.aircraft;
+function FleetName({ group, row }: { group: Group; row: Ranked }) {
+  if (group === 'airline') return <Carrier airline={row.name} />;
+  if (group === 'registration') return <><abbr>{row.name}</abbr><small>{row.aircraft}</small></>;
+  return row.name;
 }
 
 function Fleet({ rankings, total }: { rankings: FlightReport['rankings']; total: number }) {
@@ -205,12 +216,13 @@ function Fleet({ rankings, total }: { rankings: FlightReport['rankings']; total:
   const resize = useAnimatedResize();
   const [group, setGroup] = useState<Group>('airline');
   const [choice, setOrder] = useState<Measure>('flights');
-  const available = (Object.keys(groups) as Group[]).filter((key) => rankings[key].length);
-  if (!available.length) return null;
+  const available = (Object.keys(groups) as Group[]).filter((key) => rankings[key]?.length);
   const selected = available.includes(group) ? group : available[0];
-  const items = measures.filter(({ value }) => rankings[selected].some((row) => coverage(row, value)));
+  const ranking = rankings[selected];
+  if (!ranking) return null;
+  const items = measures.filter(({ value }) => ranking.some((row) => coverage(row, value)));
   const order = items.some(({ value }) => value === choice) ? choice : 'flights';
-  const rows = rankings[selected].filter((row) => coverage(row, order)).sort((a, b) => b[order] - a[order]);
+  const rows = ranking.filter((row) => coverage(row, order)).sort((a, b) => b[order] - a[order]);
   let known = 0;
   let sum = 0;
   for (const row of rows) {
@@ -235,7 +247,7 @@ function Fleet({ rankings, total }: { rankings: FlightReport['rankings']; total:
       </div>
       <div className="lb-leader" key={`${selected}-${order}`}>
         <div>
-          <strong className="lb-fleet-name"><FleetName group={selected} flight={leader.flight} /></strong>
+          <strong className="lb-fleet-name"><FleetName group={selected} row={leader} /></strong>
           <b>{quantity(order, leader[order])}</b>
           <div className="lb-leader-stats">
             {measures.map(({ value }) => value !== order && coverage(leader, value) === leader.flights && (
@@ -248,9 +260,9 @@ function Fleet({ rankings, total }: { rankings: FlightReport['rankings']; total:
       {rows.length > 1 && (
         <ol aria-label={groups[selected]} start={2} key={`ranks-${selected}-${order}`} tabIndex={0}>
           {rows.map((row, index) => index > 0 && (
-            <li key={row.flight[selected]}>
+            <li key={row.name}>
               <span className="lb-rank">{String(index + 1).padStart(2, '0')}</span>
-              <span className="lb-fleet-name"><FleetName group={selected} flight={row.flight} /></span>
+              <span className="lb-fleet-name"><FleetName group={selected} row={row} /></span>
               <span className="lb-bar" aria-hidden>
                 {leader[order] > 0 && <span style={{ width: `${row[order] * 100 / leader[order]}%` }} />}
               </span>
@@ -278,7 +290,7 @@ export function Reports({ report, stats, year, inspect }: {
     <div className="lb-reports">
       <Activity years={activity} year={year} stats={stats} />
       <Fleet rankings={rankings} total={stats.flights} />
-      {stats.delays.measured > 0 && <ArrivalReport arrivals={arrivals} stats={stats} />}
+      {stats.delays.measured > 0 && <ArrivalReport arrivals={arrivals} carriers={rankings.airline} stats={stats} />}
       {records.length > 0 && <PersonalRecords records={records} inspect={inspect} />}
     </div>
   );

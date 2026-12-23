@@ -3,7 +3,7 @@ import type { Stats } from '@shared/stats';
 import { Dropdown } from '@/components/Dropdown';
 import { useAnimatedResize } from '@/hooks/useAnimatedResize';
 import { compactDuration } from '@/travel/timing';
-import { coverage, type ActivityYear, type Measure, type Metric, type Totals } from './report';
+import { coverage, type ActivityYear, type Measure, type Metric, type Totals } from '@shared/report';
 import './activity.css';
 
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

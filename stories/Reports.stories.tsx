@@ -7,7 +7,7 @@ import { Activity } from '@/history/Activity';
 import { Period } from '@/history/Period';
 import { Reports } from '@/history/Reports';
 import { Summary } from '@/history/Summary';
-import { ownerReport } from '@/history/report';
+import { flightReport } from '@shared/report';
 import { ownerRoutes } from '@/history/routes';
 import { useAnimatedResize } from '@/hooks/useAnimatedResize';
 import { useSplitView } from '@/hooks/useSplitView';
@@ -24,7 +24,7 @@ function ReportsPreview({ sample = 'Frequent', map = false }: { sample?: keyof t
   const years = useMemo(() => [...new Set(flights.map((f) => f.date.slice(0, 4)))].sort().reverse(), [flights]);
   const entries = useMemo(() => year === 'all' ? flights : flights.filter((leg) => leg.date.startsWith(year)), [year, flights]);
   const stats = useMemo(() => statistics(entries), [entries]);
-  const data = useMemo(() => ownerReport(flights, year), [flights, year]);
+  const data = useMemo(() => flightReport(flights, year), [flights, year]);
   const routes = useMemo(() => map ? ownerRoutes(entries, {}) : [], [map, entries]);
 
   function changeYear(next: string) {

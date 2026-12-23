@@ -6,7 +6,7 @@ import { Entries } from '@/history/Entries';
 import { Period } from '@/history/Period';
 import { Reports } from '@/history/Reports';
 import { Summary } from '@/history/Summary';
-import { ownerReport } from '@/history/report';
+import { flightReport } from '@shared/report';
 import { ownerRoutes } from '@/history/routes';
 import { useAnimatedResize } from '@/hooks/useAnimatedResize';
 import { Button } from '@/components/Button';
@@ -55,7 +55,7 @@ function OwnerSummary({ flights, tracks, edit, inspect, year, controls }: Flight
     [flights, year],
   );
   const stats = useMemo(() => statistics(entries), [entries]);
-  const report = useMemo(() => stats.flights ? ownerReport(flights, year) : undefined, [flights, year, stats.flights]);
+  const report = useMemo(() => stats.flights ? flightReport(flights, year) : undefined, [flights, year, stats.flights]);
   const routes = useMemo(() => ownerRoutes(entries, tracks), [entries, tracks]);
 
   return (

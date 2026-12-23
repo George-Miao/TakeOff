@@ -89,10 +89,10 @@ function AirlineMark({ index, decorative }: { index: number | undefined; decorat
   );
 }
 
-export function Carrier({ flight }: { flight: Flight }) {
-  const airline = flight.airline?.trim();
+export function Carrier(props: { flight: Flight } | { airline: string }) {
+  const airline = ('flight' in props ? props.flight : props).airline?.trim();
   const code = airline?.toUpperCase();
-  const designator = marks[airlineCode(flight.number.trim()) ?? ''];
+  const designator = marks['flight' in props ? airlineCode(props.flight.number.trim()) ?? '' : ''];
   // Only reuse a number's mark for a named carrier when the two agree.
   const index = code && code !== names[designator]?.toUpperCase() ? marks[code] : designator;
   return (
