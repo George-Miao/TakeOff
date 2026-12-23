@@ -2,6 +2,7 @@ import type { Meta } from '@storybook/react-vite';
 import { paths } from '@shared/navigation';
 import { PageSkeleton } from '@/components/Skeleton';
 import { useSplitView } from '@/hooks/useSplitView';
+import { narrow, phone } from './scenes';
 
 function Embedded({ page }: { page: string }) {
   const split = useSplitView();
@@ -24,3 +25,6 @@ const meta = {
 export default meta;
 
 export const Playground = { name: 'PageSkeleton' };
+export const Logbook = { args: { page: paths.logbook } };
+export const LogbookOnPhone = { ...Logbook, globals: phone };
+export const LogbookOnSmallPhone = { ...Logbook, globals: narrow };

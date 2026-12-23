@@ -394,7 +394,14 @@ test('public tabs show all shared trips and an aggregate logbook without owner c
   await period.click();
   await expect(page.getByRole('option', { name: '2099' })).toHaveCount(0);
   await page.getByRole('option', { name: '2024' }).click();
-  await expect(page.getByRole('region', { name: 'Flight map and totals' })).toContainText('2024');
+  const header = page.getByRole('region', { name: 'Flight map and totals' });
+  await expect(header).toContainText('2024');
+  await expect(header.getByText('Great-circle distance')).toBeVisible();
+  await expect(header.getByText('1h 10m')).toBeVisible();
+  const milestones = header.getByRole('region', { name: 'Milestones' });
+  await expect(milestones).toContainText(/0\.\d+× Around Earth/);
+  await expect(milestones).toContainText(/0\.\d+% To the Moon/);
+  await expect(page.getByRole('region', { name: /Personal records|Most flown|Flight activity/ })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: /Top routes/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Entries/ })).toHaveCount(0);
   await expect(page.getByRole('main')).not.toContainText('ICN');
@@ -548,6 +555,7 @@ test('the mobile Logbook header resizes smoothly into and out of a year without 
     const end = heights.at(-1)!;
     expect(heights.some(h => h > Math.min(start, end) && h < Math.max(start, end))).toBe(true);
     await expect(header.getByText('A sky unwritten')).toHaveCount(year === '2099' ? 1 : 0);
+    await expect(owner.getByRole('region', { name: 'Flight activity' })).toHaveCount(year === '2099' ? 0 : 1);
     await expect(period).toBeInViewport();
   }
 });
@@ -639,6 +647,26 @@ test('tablet panels leave room for the globe and switch directly to mobile', asy
       expect(globe.width).toBeGreaterThanOrEqual(320);
     }
     expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  }
+});
+
+test('Logbook records open the existing flight panel or phone sheet and preserve the chosen year', async ({ owner }) => {
+  await addArrival(owner);
+  await owner.getByRole('link', { name: 'Logbook' }).click();
+  const period = owner.getByRole('combobox', { name: 'Statistics period' });
+  await period.click();
+  await owner.getByRole('option', { name: '2024' }).click();
+  const record = owner.getByRole('button', { name: /Longest flight.*BA304/ });
+  for (const width of [720, 320]) {
+    await owner.setViewportSize({ width, height: 740 });
+    await expect(owner.locator('.app-shell')).toHaveAttribute('data-layout', width === 720 ? 'split' : 'mobile');
+    await expect(owner.getByRole('button', { name: 'Mar 2024: 1 flight' })).toBeVisible();
+    await record.press('Enter');
+    const detail = owner.getByRole(width === 720 ? 'region' : 'dialog', { name: /Flight details/ });
+    await expect(detail.getByRole('heading', { name: /BA304/ })).toBeVisible();
+    await owner.keyboard.press('Escape');
+    await expect(record).toBeFocused();
+    await expect(period).toHaveText('2024');
   }
 });
 

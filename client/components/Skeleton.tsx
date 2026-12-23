@@ -70,25 +70,28 @@ function LogbookSkeleton() {
             <Bar width={104} height={23} />
             <Bar width="53%" height={12} />
             <Bar width="80%" height="clamp(40px, 14cqi, 65px)" />
+            <div className="row lb-milestones">
+              <Bar width="35%" height={14} />
+              <Bar width="32%" height={14} />
+            </div>
             <div className="lb-totals">
               <div className="sk-pair"><Bar width={50} height={26} /><Bar width={54} height={12} /></div>
               <div className="sk-pair"><Bar width="36cqi" height={26} /><Bar width={62} height={12} /></div>
+            </div>
+            <div className="lb-facts">
+              <dl>
+                {[0, 1, 2, 3].map(i => (
+                  <div key={i} className="lb-fact">
+                    <dt><Bar width="17cqi" height={12} /></dt>
+                    <dd><Bar width="10cqi" height={24} /></dd>
+                  </div>
+                ))}
+              </dl>
             </div>
           </div>
         </div>
       </div>
       <div className="map-content">
-        <div className="panel lb-facts">
-          <dl>
-            {[0, 1, 2, 3].map(i => (
-              <div key={i} className="lb-fact">
-                <dt><Bar width="56%" /></dt>
-                <dd><Bar width="37%" height={30} /></dd>
-              </div>
-            ))}
-          </dl>
-          <div className="lb-delays"><Bar width="38%" /><Bar width="21%" /></div>
-        </div>
         <div className="lb-rankings">
           {[0, 1].map(i => (
             <div key={i} className="panel lb-ranking stack">

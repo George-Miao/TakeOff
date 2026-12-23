@@ -39,7 +39,16 @@ const FlightsAndStatistics: Story = {
   },
 };
 
-const LogbookTab = scene({ data: { settings: both } }, profilePath('morgan', true));
+const LogbookTab: Story = {
+  ...scene({ data: { settings: both } }, profilePath('morgan', true)),
+  async play({ canvasElement }) {
+    const canvas = within(canvasElement);
+    const header = within(await canvas.findByRole('region', { name: 'Flight map and totals' }));
+    await visible(header.getByRole('region', { name: 'Milestones' }));
+    await expect(canvas.queryByRole('region', { name: 'Personal records' })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole('region', { name: 'Most flown' })).not.toBeInTheDocument();
+  },
+};
 
 const SharedTrip: Story = {
   parameters: {

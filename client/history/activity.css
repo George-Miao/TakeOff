@@ -1,0 +1,149 @@
+.lb-calendar {
+  --year-width: 2.8rem;
+  --prior: #93afce;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-250);
+  color: var(--color-text-subtle);
+  font-weight: var(--font-weight-medium);
+  font-size: var(--font-size-caption);
+  animation: reveal var(--duration-reveal) var(--ease-standard);
+}
+.lb-reading {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-100);
+}
+.lb-reading > span {
+  display: grid;
+  align-content: start;
+  gap: var(--space-050);
+  animation: fade var(--duration-feedback) var(--ease-fade);
+}
+.lb-reading > span:only-child { grid-column: 1 / -1; }
+.lb-reading b {
+  font: var(--font-weight-bold) clamp(var(--font-size-heading), 7.1cqi, 2.2rem)/var(--font-leading-tight) var(--font-display);
+  color: var(--color-text);
+  letter-spacing: var(--font-tracking-display);
+  overflow-wrap: anywhere;
+}
+.lb-reading > span:first-child b { color: var(--color-flight-departure); }
+.lb-calendar[data-comparison] .lb-reading > span > span::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-round);
+  margin-right: var(--space-075);
+  background: var(--color-flight-departure);
+}
+.lb-calendar[data-comparison] .lb-reading > span + span > span::before { background: var(--prior); }
+.lb-axis, .lb-months {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+.lb-axis {
+  font-size: clamp(var(--font-size-micro), 2.85cqi, var(--font-size-caption));
+  text-align: center;
+}
+.lb-axis > span, .lb-months > span {
+  transition: color var(--duration-feedback), font-weight var(--duration-feedback);
+}
+.lb-axis [data-active], .lb-months:has([aria-pressed='true']) > span {
+  color: var(--color-flight-departure);
+  font-weight: var(--font-weight-bold);
+}
+.lb-months button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  border-radius: var(--radius-small);
+  transition: background-color var(--duration-feedback);
+}
+.lb-months button:focus-visible {
+  outline-offset: 0;
+  outline-width: var(--border-width-selected);
+  z-index: 1;
+}
+.lb-months i {
+  background: var(--color-flight-departure);
+  pointer-events: none;
+}
+.lb-matrix {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.lb-matrix :is(.lb-axis, .lb-months) {
+  grid-template-columns: var(--year-width) repeat(12, minmax(0, 1fr));
+}
+.lb-matrix .lb-axis { margin-bottom: var(--space-075); }
+.lb-matrix .lb-axis::before { content: ''; }
+.lb-matrix .lb-months {
+  min-height: clamp(27px, 8.5cqi, 36px);
+  flex: 1;
+}
+.lb-matrix .lb-months > span { align-self: center; }
+.lb-matrix button::after, .lb-matrix i {
+  width: min(72%, 23px);
+  aspect-ratio: 1;
+  border-radius: var(--radius-round);
+}
+.lb-matrix button::after {
+  content: '';
+  position: absolute;
+  outline: 2px solid var(--color-flight-departure);
+  outline-offset: 2px;
+  opacity: 0;
+  transform: scale(.75);
+  transition: opacity var(--duration-feedback), transform var(--duration-feedback) var(--ease-standard);
+}
+.lb-matrix button[aria-pressed='true']::after { opacity: 1; transform: none; }
+.lb-matrix i {
+  /* Area, not diameter, represents activity. */
+  scale: max(.26, sqrt(var(--level)));
+  background: color-mix(in oklab, #8fceff, var(--color-flight-departure) calc(100% * var(--level)));
+  animation: lb-dot var(--duration-expand) var(--ease-standard);
+}
+.lb-matrix i[data-zero] { scale: .2; background: var(--color-border-strong); }
+.lb-matrix i[data-unknown] {
+  scale: .55;
+  background: transparent;
+  border: 2px dashed var(--color-background-neutral-bold);
+}
+@keyframes lb-dot { from { opacity: 0; transform: scale(.4); } }
+.lb-columns {
+  flex: 1;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--space-100);
+}
+.lb-columns .lb-months {
+  flex: 1;
+  min-height: clamp(118px, 38cqi, 210px);
+  background: repeating-linear-gradient(to top, var(--color-background-neutral) 0 1px, transparent 1px 25%);
+}
+.lb-columns .lb-months > span { display: none; }
+.lb-columns button { align-items: flex-end; gap: 2px; }
+.lb-columns button[aria-pressed='true'] { background: var(--color-background-information); }
+.lb-columns i {
+  height: max(3px, calc(100% * var(--level)));
+  width: 32%;
+  border-radius: var(--radius-tiny) var(--radius-tiny) 1px 1px;
+  transform-origin: bottom;
+  animation: lb-rise var(--duration-emphasis) var(--ease-standard);
+}
+.lb-columns .lb-prior { background: var(--prior); }
+.lb-columns i:only-child { width: 58%; }
+.lb-columns i[data-zero] { background: var(--color-border-strong); }
+.lb-columns i[data-unknown] {
+  height: .6rem;
+  background: transparent;
+  border: 1px dashed var(--color-text-subtle);
+}
+@keyframes lb-rise { from { transform: scaleY(.25); opacity: 0; } }
+@container report (max-width: 385px) {
+  .lb-axis span span { display: none; }
+}

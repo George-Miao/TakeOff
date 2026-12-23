@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { statistics } from '@shared/stats';
 import { Ranking } from '@/history/Summary';
 import { history } from './fixtures';
+import { logbooks } from './reportData';
 import { narrow } from './scenes';
 import { scenarios } from './scenarios';
 
@@ -18,6 +19,7 @@ type Story = StoryObj<typeof meta>;
 const examples = {
   Routes: {},
   Airports: { args: { title: 'Top airports', rows: airports } },
+  International: { args: { title: 'Top airports', rows: statistics(logbooks.Frequent).airports } },
   SingleRoute: { args: { rows: routes.slice(0, 1) } },
   Empty: { args: { rows: [] } },
   SmallPhone: { args: { title: 'Top airports', rows: airports }, globals: narrow },

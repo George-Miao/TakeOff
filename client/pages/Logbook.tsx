@@ -1,20 +1,21 @@
 import { ReactNode, useMemo, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { Plus } from 'lucide-react';
 import type { FlightActions } from '@shared/model';
 import { statistics, type Stats } from '@shared/stats';
 import { Entries } from '@/history/Entries';
 import { Period } from '@/history/Period';
+import { Reports } from '@/history/Reports';
 import { Summary } from '@/history/Summary';
+import { ownerReport } from '@/history/report';
 import { ownerRoutes } from '@/history/routes';
-import { durationMs } from '@/styles/motion';
+import { useAnimatedResize } from '@/hooks/useAnimatedResize';
 import { Button } from '@/components/Button';
 import '@/history/logbook.css';
 
 export function Logbook(props: FlightActions | { years: Record<string, Stats> }) {
   const [selected, setSelected] = useState('all');
-  const tools = useRef<HTMLDivElement>(null);
-  const resize = useRef<Animation>(null);
+  const page = useRef<HTMLElement>(null);
+  const resize = useAnimatedResize();
   const flights = 'flights' in props ? props.flights : undefined;
   const shared = 'years' in props ? props.years : undefined;
   const years = useMemo(() => {
@@ -27,38 +28,14 @@ export function Logbook(props: FlightActions | { years: Record<string, Stats> })
 
   function changeYear(next: string) {
     if (next === year) return;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      resize.current?.cancel();
-      setSelected(next);
-      return;
-    }
-
-    // The globe stays live outside the text snapshots. Animate its sticky frame, not the canvas.
-    const hero = tools.current!.closest<HTMLElement>('.lb-hero')!;
-    const update = () => {
-      const from = hero.getBoundingClientRect().height;
-      resize.current?.cancel();
-      flushSync(() => setSelected(next));
-      const to = hero.getBoundingClientRect().height;
-      if (from === to) return;
-      const frame = (height: number) => ({ height: `${height}px`, overflow: 'hidden' });
-      const style = getComputedStyle(hero);
-      resize.current = hero.animate([frame(from), frame(to)], {
-        duration: durationMs(style, '--duration-layout'),
-        easing: style.getPropertyValue('--ease-standard'),
-      });
-    };
-    if (document.startViewTransition) document.startViewTransition(update);
-    else update();
+    // Keep the globe live outside the text snapshots and resize only its sticky frame.
+    const hero = page.current!.querySelector<HTMLElement>('.lb-hero')!;
+    resize(hero, () => setSelected(next), true);
   }
 
-  const controls = years.length > 0 && (
-    <div ref={tools} className="row lb-tools">
-      <Period years={years} value={year} onChange={changeYear} />
-    </div>
-  );
+  const controls = years.length > 0 && <Period years={years} value={year} onChange={changeYear} />;
   return (
-    <section className="lb map-page" aria-label="Flight statistics">
+    <section ref={page} className="lb map-page" aria-label="Flight statistics">
       <h1 className="visually-hidden">Logbook</h1>
       {'years' in props ? (
         <Summary year={year} stats={props.years[year]} routes={props.years[year].routes} controls={controls} />
@@ -78,32 +55,15 @@ function OwnerSummary({ flights, tracks, edit, inspect, year, controls }: Flight
     [flights, year],
   );
   const stats = useMemo(() => statistics(entries), [entries]);
+  const report = useMemo(() => stats.flights ? ownerReport(flights, year) : undefined, [flights, year, stats.flights]);
   const routes = useMemo(() => ownerRoutes(entries, tracks), [entries, tracks]);
-  const measured = useMemo(() => {
-    let flights = 0;
-    let km = 0;
-    for (const entry of entries) {
-      const saved = tracks[entry.id];
-      if (
-        entry.outcome !== 'flown' ||
-        saved?.state !== 'ready' ||
-        !saved.track ||
-        saved.track.partial ||
-        saved.track.distanceKm === undefined
-      )
-        continue;
-      km += saved.track.distanceKm;
-      flights++;
-    }
-    return flights ? { flights, km } : undefined;
-  }, [entries, tracks]);
 
   return (
     <Summary
       year={year}
       stats={stats}
       routes={routes}
-      measured={measured}
+      reports={report && <Reports report={report} stats={stats} year={year} inspect={inspect} />}
       entries={entries.length > 0 && <Entries flights={entries} inspect={inspect} />}
       controls={controls}
     >

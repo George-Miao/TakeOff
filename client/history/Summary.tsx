@@ -1,22 +1,23 @@
 import type { ReactNode } from 'react';
-import { ArrowLeftRight, Clock3, Route as RouteIcon } from 'lucide-react';
+import { ArrowLeftRight } from 'lucide-react';
 import { airport } from '@shared/airports';
 import type { Route } from '@shared/model';
 import type { Stats } from '@shared/stats';
 import { Globe } from '@/components/Globe';
 import { compactDuration } from '@/travel/timing';
+import { Flag } from './Flag';
 
 const number = new Intl.NumberFormat('en', { maximumFractionDigits: 0 }).format;
+const laps = new Intl.NumberFormat('en', { maximumSignificantDigits: 3 }).format;
+const fraction = new Intl.NumberFormat('en', { maximumSignificantDigits: 2 }).format;
 
 function Totals({ stats }: { stats: Stats }) {
   const { actual, scheduled } = stats.duration;
   const timed = actual.flights + scheduled.flights;
+  const moonPercent = (stats.distanceKm / 384_400) * 100;
   return (
     <>
-      <div className="lb-kicker">
-        <RouteIcon size={18} aria-hidden />
-        Great-circle distance
-      </div>
+      <div className="lb-kicker">Great-circle distance</div>
       <div className="lb-distance">
         {stats.distanceFlights ? (
           <>
@@ -26,6 +27,12 @@ function Totals({ stats }: { stats: Stats }) {
           'Unknown'
         )}
       </div>
+      {stats.distanceFlights > 0 && (
+        <section className="row lb-milestones" aria-label="Milestones">
+          <span><strong>{laps(stats.distanceKm / 40_075)}×</strong> Around Earth</span>{' '}
+          <span><strong>{moonPercent < 10 ? fraction(moonPercent) : number(moonPercent)}%</strong> To the Moon</span>
+        </section>
+      )}
       {stats.distanceFlights < stats.flights && (
         <p className="lb-coverage">
           {stats.distanceFlights
@@ -51,14 +58,13 @@ function Totals({ stats }: { stats: Stats }) {
   );
 }
 
-function Fact({ scene, label, value, note }: {
-  scene: 'tower' | 'atlas' | 'tails' | 'route' | 'jet';
+function Fact({ label, value, note }: {
   label: ReactNode;
   value: number;
   note?: string;
 }) {
   return (
-    <div className="lb-fact" data-scene={scene}>
+    <div className="lb-fact">
       <dt>{label}</dt>
       <dd>{value ? number(value) : <span>Unknown</span>}</dd>
       {note && <dd>{note}</dd>}
@@ -68,62 +74,57 @@ function Fact({ scene, label, value, note }: {
 
 function coverage(known: number, total: number, unit: 'flights' | 'airports') {
   if (!known || known === total) return;
-  return `From ${number(known)} of ${number(total)} ${unit}`;
+  return `${number(known)}/${number(total)} ${unit}`;
 }
 
-function Facts({ stats }: { stats: Stats }) {
+function Facts({ stats, showDelays }: { stats: Stats; showDelays: boolean }) {
   const { airports, routes, delays } = stats;
   return (
-    <section className="panel lb-facts" aria-label="Travel totals">
+    <section className="lb-facts" aria-label="Travel totals">
       <dl>
-        <Fact scene="tower" label="Airports" value={airports.length} />
+        <Fact label="Airports" value={airports.length} />
         <Fact
-          scene="atlas"
           label="Countries"
           value={stats.countries}
           note={coverage(stats.countryAirports, airports.length, 'airports')}
         />
         <Fact
-          scene="tails"
           label="Airlines"
           value={stats.airlines}
           note={coverage(stats.airlineFlights, stats.flights, 'flights')}
         />
         {stats.aircraft ? (
           <Fact
-            scene="jet"
             label="Aircraft types"
             value={stats.aircraft}
             note={coverage(stats.aircraftFlights, stats.flights, 'flights')}
           />
         ) : (
           <Fact
-            scene="route"
             label={<>Routes<span className="visually-hidden"> (both directions)</span></>}
             value={routes.length}
           />
         )}
       </dl>
-      <div className="lb-delays">
-        <span>
-          <Clock3 size={17} aria-hidden />
-          Arrivals 15+ min late
-        </span>
-        {delays.measured ? (
-          <>
-            <div className="lb-delay-rate">
-              <span className="lb-bar" aria-hidden>
-                <span style={{ width: `${(100 * delays.count) / delays.measured}%` }} />
-              </span>
-              <b>{number((100 * delays.count) / delays.measured)}%</b>
-              <span>{number(delays.count)} of {number(delays.measured)} measured</span>
-            </div>
-            {delays.count > 0 && <b>{compactDuration(delays.minutes)} total delay</b>}
-          </>
-        ) : (
-          <span>No comparable arrival times</span>
-        )}
-      </div>
+      {showDelays && (
+        <div className="lb-delays">
+          <span>Arrivals 15+ min late</span>
+          {delays.measured ? (
+            <>
+              <div className="lb-delay-rate">
+                <span className="lb-bar" aria-hidden>
+                  <span style={{ width: `${(100 * delays.count) / delays.measured}%` }} />
+                </span>
+                <b>{number((100 * delays.count) / delays.measured)}%</b>
+                <span>{number(delays.count)} of {number(delays.measured)} measured</span>
+              </div>
+              {delays.count > 0 && <b>{compactDuration(delays.minutes)} total delay</b>}
+            </>
+          ) : (
+            <span>No comparable arrival times</span>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -145,6 +146,7 @@ export function Ranking({ title, rows }: { title: string; rows: Stats['routes'] 
               <span className="lb-rank-label">
                 {'code' in row ? (
                   <>
+                    {stop?.country && <Flag country={stop.country} />}
                     <abbr>{row.code}</abbr>
                     <span>{stop?.city || stop?.name}</span>
                   </>
@@ -173,6 +175,7 @@ export function Summary({
   stats,
   routes,
   controls,
+  reports,
   entries,
   children = (
     <>
@@ -180,15 +183,14 @@ export function Summary({
       <p>This logbook starts with the first shared arrival.</p>
     </>
   ),
-  measured,
 }: {
   year: string;
   stats: Stats;
   routes: Route[];
   controls?: ReactNode;
+  reports?: ReactNode;
   entries?: ReactNode;
   children?: ReactNode;
-  measured?: { flights: number; km: number };
 }) {
   return (
     <>
@@ -196,21 +198,20 @@ export function Summary({
         <div className="lb-map">
           <Globe routes={routes} viewKey={year} />
           <div className="lb-summary">
-            {controls}
-            {stats.flights ? <Totals stats={stats} /> : <div className="lb-empty">{children}</div>}
-            {measured && (
-              <p className="lb-coverage">
-                Recorded distance: {number(measured.km)} km across {number(measured.flights)} complete{' '}
-                {measured.flights === 1 ? 'track' : 'tracks'}
-              </p>
-            )}
+            {controls && <div className="row lb-tools">{controls}</div>}
+            {stats.flights ? (
+              <>
+                <Totals stats={stats} />
+                <Facts stats={stats} showDelays={!reports || !stats.delays.measured} />
+              </>
+            ) : <div className="lb-empty">{children}</div>}
           </div>
         </div>
       </section>
       <div className="map-content">
         {stats.flights > 0 && (
           <>
-            <Facts stats={stats} />
+            {reports}
             <div className="lb-rankings">
               <Ranking title="Top routes" rows={stats.routes} />
               <Ranking title="Top airports" rows={stats.airports} />
