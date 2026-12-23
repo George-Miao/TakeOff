@@ -60,6 +60,7 @@
     "@types/topojson-client": "^3.1.5",
     "@types/web-push": "^3.6.4",
     "airlogos": "^1.0.7",
+    "flag-icons": "^7.9.0",
     "mockdate": "3",
     "msw": "2",
     "oauth2-mock-server": "^9.5.0",

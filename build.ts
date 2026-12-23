@@ -32,6 +32,7 @@ await Bun.write('dist/space-grotesk-license.txt', Bun.file('node_modules/@fontso
 await Bun.write('dist/victor-mono-license.txt', Bun.file('node_modules/@fontsource-variable/victor-mono/LICENSE'));
 await Bun.write('dist/airport-license.txt', Bun.file('shared/data/LICENSE'));
 await Bun.write('dist/airline-license.txt', Bun.file('node_modules/soaring-symbols/LICENSE'));
+await Bun.write('dist/flag-license.txt', Bun.file('node_modules/flag-icons/LICENSE'));
 await Bun.write('dist/map-license.txt', Bun.file('node_modules/world-atlas/LICENSE'));
 const assets = (await readdir('dist')).sort();
 const serviceWorker = await Bun.build({
