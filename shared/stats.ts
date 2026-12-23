@@ -22,7 +22,7 @@ export type Stats = {
   delays: { measured: number; count: number; minutes: number };
 };
 
-function minutesBetween(start?: string, end?: string) {
+export function minutesBetween(start?: string, end?: string) {
   return start && end ? (Date.parse(end) - Date.parse(start)) / 60_000 : undefined;
 }
 
@@ -31,11 +31,22 @@ function elapsed(start?: string, end?: string) {
   return minutes !== undefined && minutes > 0 ? minutes : undefined;
 }
 
-function countKnown(names: Set<string>, value?: string) {
+export function knownName(value?: string) {
   const name = value?.trim().replace(/\s+/g, ' ').toLowerCase();
-  if (!name || name === 'unknown' || name === 'n/a') return false;
-  names.add(name);
-  return true;
+  if (name && name !== 'unknown' && name !== 'n/a') return name;
+}
+
+// Use complete, like-for-like pairs. The original schedule does not describe a diversion.
+export function flightTimes(f: Flight) {
+  const diverted = f.divertedTo !== undefined && f.divertedTo !== f.to;
+  const airborne = elapsed(f.takeoff, f.landing);
+  const actual = elapsed(f.actualDeparture, f.actualArrival) ?? airborne;
+  const minutes = actual ?? (diverted
+    ? undefined
+    : (elapsed(f.departure, f.arrival) ?? elapsed(f.scheduledTakeoff, f.scheduledLanding)));
+  const delay = diverted ? undefined
+    : (minutesBetween(f.arrival, f.actualArrival) ?? minutesBetween(f.scheduledLanding, f.landing));
+  return { actual, minutes, airborne, delay };
 }
 
 // Callers select visibility: hidden trips still count in the owner's own logbook.
@@ -53,7 +64,6 @@ export function statistics(flights: Flight[], year?: number): Stats {
     if (f.outcome !== 'flown' || (year !== undefined && Number(f.date.slice(0, 4)) !== year)) continue;
     count++;
     const destination = f.divertedTo ?? f.to;
-    const diverted = destination !== f.to;
     // Count both directions together, independent of itinerary order.
     const from = f.from < destination ? f.from : destination;
     const to = f.from < destination ? destination : f.from;
@@ -62,28 +72,28 @@ export function statistics(flights: Flight[], year?: number): Stats {
     if (route) route.count++;
     else routes.set(key, { from, to, count: 1 });
 
-    if (countKnown(airlines, f.airline)) airlineFlights++;
-    if (countKnown(aircraft, f.aircraft)) aircraftFlights++;
+    const airline = knownName(f.airline);
+    const type = knownName(f.aircraft);
+    if (airline) {
+      airlines.add(airline);
+      airlineFlights++;
+    }
+    if (type) {
+      aircraft.add(type);
+      aircraftFlights++;
+    }
 
-    // Use complete, like-for-like pairs. The original schedule does not describe a diversion.
-    const actual = elapsed(f.actualDeparture, f.actualArrival) ?? elapsed(f.takeoff, f.landing);
-    const minutes =
-      actual ??
-      (diverted
-        ? undefined
-        : (elapsed(f.departure, f.arrival) ?? elapsed(f.scheduledTakeoff, f.scheduledLanding)));
+    const { actual, minutes, delay } = flightTimes(f);
     if (minutes !== undefined) {
       const total = actual === undefined ? duration.scheduled : duration.actual;
       total.minutes += minutes;
       total.flights++;
     }
-    if (diverted) continue;
-    const late = minutesBetween(f.arrival, f.actualArrival) ?? minutesBetween(f.scheduledLanding, f.landing);
-    if (late === undefined) continue;
+    if (delay === undefined) continue;
     delays.measured++;
-    if (late >= 15) {
+    if (delay >= 15) {
       delays.count++;
-      delays.minutes += late;
+      delays.minutes += delay;
     }
   }
 
