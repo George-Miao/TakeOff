@@ -1,4 +1,5 @@
 import type { CheckFrequency, Flight, FlightData, Provider, Report, Settings } from './model';
+import type { ActivityYear, FlightReport, PublicRecord } from './report';
 import type { Stats } from './stats';
 
 export type Source = Provider | 'None';
@@ -44,10 +45,16 @@ export interface PublicLeg extends Pick<Flight,
     | 'gate' | 'arrivalGate' | 'terminal' | 'arrivalTerminal'
   >;
 }
+type PublicPeriod = Stats & { report: Omit<FlightReport<PublicRecord>, 'activity' | 'rankings'> & {
+  rankings: Pick<FlightReport['rankings'], 'airline' | 'aircraft'>;
+} };
+// All period comparisons use the same monthly series.
+export type PublicYears = Record<string, PublicPeriod> & { all: PublicPeriod & { activity: ActivityYear[] } };
+
 export interface PublicProfile {
   name: string;
   avatar?: string;
   publicKey?: string;
   trips?: PublicLeg[][];
-  years?: Record<string, Stats>;
+  years?: PublicYears;
 }

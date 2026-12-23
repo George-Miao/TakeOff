@@ -7,7 +7,8 @@ import { Profile } from '@/pages/Profile';
 import { publicIdentity, publicTrip } from '../server/profile';
 import { connection, history, id, instant, now, onward, report } from './fixtures';
 import { failure } from './network';
-import { phone, scene, visible } from './scenes';
+import { logbooks } from './reportData';
+import { phone, scene, select, visible } from './scenes';
 import { pending, traveler, type Scenario } from './store';
 import { scenarios } from './scenarios';
 
@@ -45,8 +46,13 @@ const LogbookTab: Story = {
     const canvas = within(canvasElement);
     const header = within(await canvas.findByRole('region', { name: 'Flight map and totals' }));
     await visible(header.getByRole('region', { name: 'Milestones' }));
-    await expect(canvas.queryByRole('region', { name: 'Personal records' })).not.toBeInTheDocument();
-    await expect(canvas.queryByRole('region', { name: 'Most flown' })).not.toBeInTheDocument();
+    for (const name of ['Flight activity', 'Most flown', 'Arrival report', 'Personal records']) {
+      await visible(canvas.getByRole('region', { name }));
+    }
+    const records = within(canvas.getByRole('region', { name: 'Personal records' }));
+    await visible(records.getByText('Longest flight'));
+    await expect(records.queryByRole('button')).not.toBeInTheDocument();
+    await expect(canvas.queryByRole('heading', { name: 'Entries' })).not.toBeInTheDocument();
   },
 };
 
@@ -96,7 +102,19 @@ const examples = {
       msw: { handlers: [http.post('/api/trip', () => failure('Not shared.', 404))] },
     },
   },
-  StatisticsOnly: shared(stats),
+  StatisticsOnly: {
+    ...shared(stats, { flights: logbooks.Frequent }),
+    async play({ canvasElement }) {
+      const canvas = within(canvasElement);
+      await select(canvasElement, 'Statistics period', '2025');
+      await visible(await canvas.findByRole('button', { name: 'Sep 2025: 7 flights, 2024: 1 flight' }));
+      await expect(canvas.queryByRole('button', { name: 'Tails' })).not.toBeInTheDocument();
+      await userEvent.click(canvas.getByRole('button', { name: 'Aircraft' }));
+      await visible(await canvas.findByText('777-300ER'));
+      await select(canvasElement, 'Arrival breakdown', 'By airline');
+      await visible(await canvas.findByRole('list', { name: 'On time by airline' }));
+    },
+  },
   EmptyTrips: shared(trips, { flights: history }),
   EmptyStatistics: shared(stats, { flights: connection }),
   NoSharedFlights: shared(both, { flights: [] }),

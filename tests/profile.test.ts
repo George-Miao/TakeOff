@@ -41,6 +41,40 @@ test('visibility flags are independent, private by default, and can be revoked',
   expect(profile('Owner', defaults, flights, {}, now)).toBeNull();
 });
 
+test('public reports compare service months and rank known carriers and models without exposing a flight', () => {
+  const delayed = leg('SFO', 'LHR', '2024-12-31', {
+    outcome: 'flown', number: 'BA286', sourceId: 'PRIVATE_ID', airline: 'PRIVATE_AIRLINE', aircraft: 'Boeing 777-300ER',
+    departure: '2025-01-01T02:00Z', arrival: '2025-01-01T12:00Z', actualArrival: '2025-01-01T12:45Z',
+    takeoff: '2025-01-01T02:30Z', landing: '2025-01-01T12:30Z',
+  });
+  const sameDay = leg('LHR', 'AMS', delayed.date, {
+    outcome: 'flown', number: 'BA438', aircraft: 'A320 PRIVATE_NOTE', airline: 'BA', divertedTo: 'CDG',
+  });
+  const previous = leg('OSL', 'BGO', '2023-12-01', { outcome: 'flown', airline: 'PRIVATE', aircraft: 'PRIVATE' });
+  const hidden = leg('HND', 'JFK', delayed.date, { hidden: true, outcome: 'flown', aircraft: 'A350-900', number: 'JL6' });
+  const page = profile('Owner', { ...defaults, showStats: true }, [previous, delayed, sameDay, hidden, later], {}, now)!;
+  const { all, 2024: year, 2023: rejected } = page.years!;
+  expect(all.activity.map((row) => [row.year, row.months[11].flights])).toEqual([['2024', 2], ['2023', 1]]);
+  expect(rejected).toMatchObject({
+    airlines: 0, airlineFlights: 0, aircraft: 0, aircraftFlights: 0,
+    report: { rankings: { airline: [], aircraft: [] } },
+  });
+  for (const period of [year, all]) {
+    expect(period).toMatchObject({ airlines: 1, airlineFlights: 2, aircraft: 1, aircraftFlights: 1 });
+  }
+  expect(year.report.rankings.airline).toMatchObject([{ name: 'British Airways', flights: 2, measured: 1, delays: 1 }]);
+  expect(year.report.rankings.aircraft).toMatchObject([{ name: '777-300ER', flights: 1 }]);
+  expect(year.report.arrivals.histogram[16]).toBe(1);
+  expect(year.report.records).toMatchObject([
+    { title: 'Longest flight', route: { from: 'LHR', to: 'SFO' } },
+    { title: 'Shortest flight', route: { from: 'CDG', to: 'LHR' } },
+    { title: 'Longest time aloft', value: 600 },
+    { title: 'Longest delay', value: 45 },
+    { title: 'Busiest day', value: 2 },
+  ]);
+  expect(JSON.stringify(page)).not.toMatch(/PRIVATE|BA286|BA438|202\d-\d\d-|HND|JFK|A350|MAD|AMS|registration|sourceId|"id"|"flights":\[/);
+});
+
 test('show every upcoming trip in time order, keeping connecting flights together', () => {
   const flights = [
     { ...later, number: 'BA456', airline: 'PRIVATE_AIRLINE' },

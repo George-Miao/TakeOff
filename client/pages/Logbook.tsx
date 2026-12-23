@@ -1,7 +1,8 @@
 import { ReactNode, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
+import type { PublicYears } from '@shared/http';
 import type { FlightActions } from '@shared/model';
-import { statistics, type Stats } from '@shared/stats';
+import { statistics } from '@shared/stats';
 import { Entries } from '@/history/Entries';
 import { Period } from '@/history/Period';
 import { Reports } from '@/history/Reports';
@@ -12,7 +13,7 @@ import { useAnimatedResize } from '@/hooks/useAnimatedResize';
 import { Button } from '@/components/Button';
 import '@/history/logbook.css';
 
-export function Logbook(props: FlightActions | { years: Record<string, Stats> }) {
+export function Logbook(props: FlightActions | { years: PublicYears }) {
   const [selected, setSelected] = useState('all');
   const page = useRef<HTMLElement>(null);
   const resize = useAnimatedResize();
@@ -38,11 +39,24 @@ export function Logbook(props: FlightActions | { years: Record<string, Stats> })
     <section ref={page} className="lb map-page" aria-label="Flight statistics">
       <h1 className="visually-hidden">Logbook</h1>
       {'years' in props ? (
-        <Summary year={year} stats={props.years[year]} routes={props.years[year].routes} controls={controls} />
+        <PublicSummary years={props.years} year={year} controls={controls} />
       ) : (
         <OwnerSummary {...props} year={year} controls={controls} />
       )}
     </section>
+  );
+}
+
+function PublicSummary({ years, year, controls }: { years: PublicYears; year: string; controls: ReactNode }) {
+  const stats = years[year];
+  return (
+    <Summary
+      year={year}
+      stats={stats}
+      routes={stats.routes}
+      controls={controls}
+      reports={<Reports report={{ ...stats.report, activity: years.all.activity }} stats={stats} year={year} />}
+    />
   );
 }
 

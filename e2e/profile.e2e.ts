@@ -159,6 +159,9 @@ test('a visitor sees only shared statistics and loses access on revocation', asy
   expect(payload).not.toContain('BA304');
   const statistics = page.getByRole('region', { name: 'Flight statistics' });
   await expect(statistics).toContainText('LHR');
+  await expect(statistics.getByRole('button', { name: 'Mar 2024: 1 flight' })).toBeVisible();
+  await expect(statistics.getByRole('region', { name: 'Personal records' })).toContainText('Longest flight');
+  await expect(statistics.getByRole('button', { name: /Longest flight/ })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1, name: 'Flights' })).toHaveCount(0);
 

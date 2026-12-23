@@ -63,7 +63,14 @@ const examples = {
   },
   PrivateWithHandle: scene({ data: { settings: reserved } }),
   SharingTrips: scene({ data: { settings: { ...reserved, showTrips: true } } }),
-  SharingStatistics: scene({ data: { settings: { ...reserved, showStats: true } } }),
+  SharingStatistics: {
+    ...scene({ data: { settings: { ...reserved, showStats: true } } }),
+    async play({ canvasElement }) {
+      const canvas = within(canvasElement);
+      await visible(await canvas.findByRole('switch', { name: /Show statistics.*monthly activity/i }));
+      await expect(canvas.getByRole('link', { name: 'Public logbook' })).toHaveAttribute('href', '/profile/northbound/logbook');
+    },
+  },
   FullyShared,
   ProfileOnPhone: { ...FullyShared, globals: phone },
   CopiedProfile: {

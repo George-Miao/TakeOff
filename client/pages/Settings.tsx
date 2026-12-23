@@ -214,7 +214,7 @@ export function Preferences({
               </Toggle>
               <Toggle checked={settings.showStats} disabled={locked || !settings.handle} change={(showStats) => change({ showStats })}>
                 Show statistics
-                <small>Logbook totals, routes and rankings without individual entries.</small>
+                <small>Monthly activity, routes, rankings, arrivals and records. Entries and tail numbers stay private.</small>
               </Toggle>
               {profile && (
                 <Collapsible.Root open={sharing}>

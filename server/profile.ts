@@ -1,6 +1,8 @@
 import { airlineCode } from '../shared/airline';
+import { codes, names } from '../shared/data/airlines.json';
 import { isUpcoming, journeys } from '../shared/journeys';
 import { publishable, resolve } from '../shared/live';
+import { flightReport, type FlightReport, type Group, type PublicRecord, type RecordEntry } from '../shared/report';
 import { statistics } from '../shared/stats';
 import type { PublicLeg, PublicProfile } from '../shared/http';
 import type { Flight, Report, Settings } from '../shared/model';
@@ -56,6 +58,40 @@ export function publicIdentity(name: string, settings: Settings) {
   return { name: settings.displayName ?? name, avatar: settings.avatar || undefined };
 }
 
+const carriers: Record<string, number> = codes;
+// Aircraft is a free-text field. Publish only recognizable model designations, never a tail or a note.
+const model = /^(?:AIRBUS |BOEING |EMBRAER |BOMBARDIER )?((?:A(?:220|3[0-5]0|318|319|321|380)|B?7[0-8]7|E1[79][05]|CRJ(?:100|200|700|900|1000)|ATR ?(?:42|72))(?:-\d{1,3})?(?:NEO|CEO|ER|LR|XLR|F| MAX (?:7|8|9|10))?)$/;
+
+function publicRank(flight: Flight, group: Group) {
+  if (flight.source === 'aerodatabox' || group === 'registration') return;
+  if (group === 'aircraft') {
+    const code = flight.aircraft?.trim().toUpperCase();
+    return code && model.exec(code)?.[1].replace(/^B7/, '7').replace(/(?:NEO|CEO)$/, (suffix) => suffix.toLowerCase());
+  }
+  const airline = flight.airline?.trim().toUpperCase();
+  const key = airline && Object.hasOwn(carriers, airline) ? airline : airlineCode(flight.number.trim());
+  if (key && Object.hasOwn(carriers, key)) return names[carriers[key]] ?? key;
+}
+
+function publicRecord({ title, metric, value, flights }: RecordEntry): PublicRecord {
+  const record: PublicRecord = { title, metric, value: Math.round(value) };
+  // Only distance records describe a route already in the undirected route list.
+  if (metric === 'km') {
+    const { from, to, divertedTo } = flights[0];
+    const end = divertedTo ?? to;
+    record.route = from < end ? { from, to: end } : { from: end, to: from };
+  }
+  return record;
+}
+
+function publicPeriod(flights: Flight[], { arrivals, rankings, records }: FlightReport<RecordEntry>) {
+  const { airline, aircraft } = rankings;
+  return {
+    ...statistics(flights, undefined, publicRank),
+    report: { arrivals, rankings: { airline, aircraft }, records: records.map(publicRecord) },
+  };
+}
+
 export function profile(
   name: string,
   settings: Settings,
@@ -84,8 +120,12 @@ export function profile(
       if (group) group.push(flight);
       else byYear.set(year, [flight]);
     }
-    view.years = { all: statistics(visible) };
-    for (const [year, legs] of byYear) view.years[year] = statistics(legs);
+    const lifetime = flightReport(visible, 'all', publicRank);
+    const all = { ...publicPeriod(visible, lifetime), activity: lifetime.activity };
+    view.years = { all };
+    for (const [year, legs] of byYear) {
+      view.years[year] = publicPeriod(legs, flightReport(legs, undefined, publicRank));
+    }
   }
   return view;
 }

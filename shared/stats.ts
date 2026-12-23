@@ -5,7 +5,7 @@ type Duration = { flights: number; minutes: number };
 type Connection = { from: string; to: string; count: number };
 type Stop = { code: string; count: number };
 
-// This is also the public payload. Only airport codes leave the logbook as text.
+// Only airport codes appear as text in the totals.
 export type Stats = {
   flights: number;
   distanceKm: number;
@@ -50,7 +50,11 @@ export function flightTimes(f: Flight) {
 }
 
 // Callers select visibility: hidden trips still count in the owner's own logbook.
-export function statistics(flights: Flight[], year?: number): Stats {
+export function statistics(
+  flights: Flight[],
+  year?: number,
+  rankName?: (flight: Flight, group: 'airline' | 'aircraft') => string | undefined,
+): Stats {
   const routes = new Map<string, Connection>();
   const airlines = new Set<string>();
   const aircraft = new Set<string>();
@@ -72,8 +76,8 @@ export function statistics(flights: Flight[], year?: number): Stats {
     if (route) route.count++;
     else routes.set(key, { from, to, count: 1 });
 
-    const airline = knownName(f.airline);
-    const type = knownName(f.aircraft);
+    const airline = knownName(rankName ? rankName(f, 'airline') : f.airline);
+    const type = knownName(rankName ? rankName(f, 'aircraft') : f.aircraft);
     if (airline) {
       airlines.add(airline);
       airlineFlights++;

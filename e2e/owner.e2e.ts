@@ -401,7 +401,17 @@ test('public tabs show all shared trips and an aggregate logbook without owner c
   const milestones = header.getByRole('region', { name: 'Milestones' });
   await expect(milestones).toContainText(/0\.\d+× Around Earth/);
   await expect(milestones).toContainText(/0\.\d+% To the Moon/);
-  await expect(page.getByRole('region', { name: /Personal records|Most flown|Flight activity/ })).toHaveCount(0);
+  const activity = page.getByRole('region', { name: 'Flight activity' });
+  await expect(activity.getByRole('button', { name: 'Mar 2024: 1 flight' })).toBeVisible();
+  await activity.getByRole('combobox', { name: 'Activity metric' }).click();
+  await page.getByRole('option', { name: 'Flight time' }).click();
+  await expect(activity.getByRole('button', { name: 'Mar 2024: 1h 10m' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Most flown' })).toContainText('British Airways');
+  const records = page.getByRole('region', { name: 'Personal records' });
+  await expect(records).toContainText('Longest flight');
+  await expect(records.getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Tails' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Arrival report' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: /Top routes/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Entries/ })).toHaveCount(0);
   await expect(page.getByRole('main')).not.toContainText('ICN');
